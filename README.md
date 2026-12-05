@@ -1,76 +1,84 @@
-# Travel Master
+# TripFlow
 
-Travel Master is a smart travel planning platform centered around three ideas:
+**Turn the places in a YouTube travel video into a day-by-day, map-checked trip plan.**
 
-- `Video-to-Itinerary`: turn travel videos into place candidates
-- `Smart Routing`: optimize routes with travel time and fatigue feedback
-- `Route Forking`: remix other travelers' routes into your own plan
+TripFlow reads a travel video's subtitles, pulls out the places it mentions, and lets you drop them onto the days of your trip. Each day becomes its own route line on the map, with travel time and distance between stops, so you can see whether a day actually works before you go. Finished routes can be shared, and other travellers can import ("fork") them into their own trip.
 
-## Workspace
+> Team graduation project. [한국어 요약은 아래에 있습니다.](#한국어-요약)
 
-- `apps/web`: React + Vite frontend
-- `apps/api`: Node.js + Express API
-- `packages/shared`: shared types and constants
-- `compose.yaml`: local Redis for team development
+<!-- Screenshots: docs/screenshots/*.png are added after the redesign is captured. -->
 
-## Local setup
+## The flow
 
-1. Install dependencies
+1. **Extract places from a video.** Paste a YouTube link. The API fetches subtitles (yt-dlp), asks Gemini for the places mentioned, and matches each one against Google Maps (overseas) or Kakao Maps (Korea). You review the candidates and save the ones you want.
+2. **Arrange them into days.** Set the trip basics (region, number of days, start and end time, transport) and assign places to days.
+3. **Check the route.** The optimizer orders each day's stops and computes legs with Haversine distance, walking clusters and a car penalty, using Google Routes or Kakao Mobility for real travel times when keys are present. The planner shows each day as a coloured line on the map.
+4. **Share or fork.** Publish a route to the community, where others can like, bookmark, comment and import it into their own trip as an editable copy.
+
+What TripFlow does **not** do: it does not generate a whole itinerary from a video on its own. The video step stops at place candidates; you decide which ones go on which day.
+
+## Features
+
+| Area | What exists |
+| --- | --- |
+| Place extraction | YouTube URL → subtitles → Gemini place extraction → map normalisation, save to your places |
+| Planner | Trips with days and stops, visit times, stay durations, reorder, optimise, weather panel |
+| Route checking | Per-day legs with distance and time; Google Routes / Kakao Mobility when keys are set, Haversine fallback otherwise |
+| Community | Route feed, route detail with map, likes, bookmarks, comments, import a route into your own trip |
+| Accounts | Email sign-up and login, sessions in Redis with httpOnly cookies, profile, admin page |
+| Interface | English and Korean, keyboard accessible, works down to 360 px width |
+
+## Architecture
+
+```
+React 18 + Vite + TypeScript  (apps/web)
+            │  REST, cookie session
+            ▼
+Node.js + Express             (apps/api)
+   ├─ ai-lab     YouTube subtitles → Gemini → place candidates
+   ├─ trips      days, stops, optimiser (Haversine, Google Routes, Kakao Mobility)
+   ├─ community  routes, likes, bookmarks, comments, import
+   └─ auth       sessions in Redis
+            │
+     MySQL 8 + Redis 7        (compose.yaml)
+```
+
+Shared types live in `packages/shared`.
+
+## Run it locally
+
+Requirements: Node.js 20+, Docker Desktop, and (for place extraction) [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) on your `PATH` or at `YT_DLP_PATH`.
 
 ```bash
 npm install
+docker compose up -d --wait      # MySQL (schema + demo data on first start) and Redis
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+npm run dev:api                  # http://localhost:4000
+npm run dev:web                  # http://localhost:5173
 ```
 
-2. Start Redis with Docker Desktop
+The demo database lives only in the `mysql-data` Docker volume. Reset it with `docker compose down -v && docker compose up -d --wait`.
+
+Create an admin account (the seed contains no loginable accounts):
 
 ```bash
-npm run infra:up
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='at-least-12-characters' node tools/create-admin.mjs
 ```
 
-3. Start the API server
+API keys are optional. Without a Gemini key, place extraction falls back to a rule-based matcher on the subtitles (fewer and rougher candidates); without map keys, travel legs fall back to a Haversine estimate and maps do not render. See `apps/api/.env.example` and `apps/web/.env.example`.
 
-```bash
-npm run dev:api
-```
+## Team and my role
 
-4. Start the web app
+TripFlow was built by a team as a university graduation project. I was the team lead, responsible for overall planning and the content and UX design of the service.
 
-```bash
-npm run dev:web
-```
+## 한국어 요약
 
-## Redis notes
+TripFlow는 유튜브 여행 영상의 자막에서 장소를 뽑아, 날짜별 일정과 지도 위 동선으로 정리해 주는 여행 플래너입니다. 팀 졸업작품이며, 저는 팀장으로서 전체 기획과 서비스의 내용·화면 설계를 맡았습니다.
 
-- Redis runs on `127.0.0.1:6379`
-- API session storage defaults to `SESSION_STORE=redis`
-- Redis data is persisted in the Docker volume `redis-data`
+- **영상에서 장소 추출:** 유튜브 링크를 넣으면 자막을 받아 Gemini로 장소를 찾고, Google 지도(해외)나 카카오맵(국내)과 맞춰 후보를 보여 줍니다.
+- **날짜별 배치와 동선 확인:** 장소를 날짜에 넣으면 날짜마다 다른 색의 노선으로 지도에 그리고, 이동 시간과 거리를 계산합니다(Haversine, Google Routes, Kakao Mobility).
+- **공유와 가져오기:** 완성한 경로를 커뮤니티에 올리고, 다른 사람의 경로를 내 일정으로 가져와 고칠 수 있습니다.
+- 영상만으로 일정 전체를 자동으로 만들지는 않습니다. 영상 단계는 장소 후보까지이고, 어느 날에 넣을지는 사용자가 정합니다.
 
-## Useful commands
-
-```bash
-npm run infra:up
-npm run infra:logs
-npm run infra:down
-```
-
-## Showcase reseed
-
-If you want the same demo/community data used in the current local showcase, apply the reset file first and then the snapshot seed.
-
-PowerShell:
-
-```powershell
-$repo = (Get-Location).Path.Replace('\', '/')
-mysql -h 127.0.0.1 -P 3306 -u root -p -D travel --default-character-set=utf8mb4 -e "source $repo/apps/api/src/database/sql/011_reset_to_admin_only.sql"
-mysql -h 127.0.0.1 -P 3306 -u root -p -D travel --default-character-set=utf8mb4 -e "source $repo/apps/api/src/database/sql/013_showcase_snapshot.sql"
-```
-
-Do not use `Get-Content ... | mysql ...` on Windows PowerShell for these seed files.
-That can corrupt Korean text during stdin piping.
-
-The snapshot contains:
-
-- 10 showcase community routes
-- Korean and overseas car-route examples
-- likes, bookmarks, comments, trend cards
-- planner/community-linked trip, day, stop, and analysis data
+실행 방법은 위 [Run it locally](#run-it-locally)를 따르면 됩니다.
