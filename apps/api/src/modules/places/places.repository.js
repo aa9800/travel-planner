@@ -1,4 +1,5 @@
 import { getDbPool } from "../../database/mysql.js";
+import { toSafeHttpUrl } from "../../lib/safeUrl.js";
 
 function parseJsonValue(value, fallback) {
   if (!value) {
@@ -107,8 +108,8 @@ export async function getPlaceDetail(placeId) {
     provider: normalizeProvider(place.provider),
     providerPlaceId: place.provider_place_id ?? "",
     phone: place.phone ?? "",
-    websiteUrl: place.website_url ?? "",
-    providerUrl: place.provider_url || buildFallbackProviderUrl(place),
+    websiteUrl: toSafeHttpUrl(place.website_url) ?? "",
+    providerUrl: toSafeHttpUrl(place.provider_url) ?? buildFallbackProviderUrl(place),
     openingHours: parseJsonValue(place.opening_hours_json, []),
     sourceType: place.source_type ?? "internal",
     lastSyncedAt: place.last_synced_at,
