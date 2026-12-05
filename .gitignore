@@ -7,3 +7,5 @@ coverage
 .turbo~
 *.log
 
+tools/yt-dlp
+tools/yt-dlp.exe

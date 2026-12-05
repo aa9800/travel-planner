@@ -14,10 +14,14 @@ import {
 const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+// yt-dlp is not bundled. Set YT_DLP_PATH, put yt-dlp on PATH, or drop a local
+// (git-ignored) binary into tools/.
 const ytDlpExecutableCandidates = [
+  process.env.YT_DLP_PATH,
+  "yt-dlp",
   path.resolve(__dirname, "../../../../../tools/yt-dlp.exe"),
-  path.resolve(__dirname, "../../../../tools/yt-dlp.exe"),
-];
+  path.resolve(__dirname, "../../../../../tools/yt-dlp"),
+].filter(Boolean);
 
 const KOREAN_PLACE_SUFFIXES = [
   "공항",
