@@ -1,33 +1,73 @@
-import { Filter, Share2 } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { useEffect, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import { RouteMarketCard } from "@/components/cards/RouteMarketCard";
-import { marketRoutes } from "@/data/mockData";
+import { fetchCommunityRoutes, type CommunityRouteSummary } from "@/lib/contentApi";
 
 export function CommunityPage() {
+  const [routes, setRoutes] = useState<CommunityRouteSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadRoutes() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const data = await fetchCommunityRoutes();
+
+        if (!isMounted) {
+          return;
+        }
+
+        setRoutes(data.routes);
+      } catch (loadError) {
+        if (!isMounted) {
+          return;
+        }
+
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "커뮤니티 피드를 불러오는 중 오류가 발생했습니다.",
+        );
+        setRoutes([]);
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadRoutes();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   return (
     <div className="single-column-page">
-      <PageHeader
-        eyebrow="루트 마켓"
-        title="다른 여행자의 동선을 발견하고 내 일정으로 포크해보세요"
-        description="이 영역은 앞으로 재사용률, 저장 수, 검증 배지, 지역 큐레이션 기준까지 붙는 여행 경로 마켓으로 확장될 수 있습니다."
-        actions={
-          <>
-            <button className="button button--secondary">
-              <Filter size={16} />
-              정렬 기준
-            </button>
-            <button className="button button--primary">
-              <Share2 size={16} />내 일정 공유
-            </button>
-          </>
-        }
-      />
+      {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
 
-      <section className="route-grid">
-        {marketRoutes.map((route) => (
-          <RouteMarketCard key={route.id} route={route} />
-        ))}
-      </section>
+      {loading ? (
+        <section className="community-feed-empty">
+          <LoaderCircle size={18} className="spin" />
+          <p>커뮤니티 피드를 불러오는 중입니다.</p>
+        </section>
+      ) : routes.length > 0 ? (
+        <section className="community-post-feed">
+          {routes.map((route) => (
+            <RouteMarketCard key={route.id} route={route} />
+          ))}
+        </section>
+      ) : (
+        <section className="community-feed-empty">
+          <p>아직 공개된 루트가 없습니다.</p>
+        </section>
+      )}
     </div>
   );
 }

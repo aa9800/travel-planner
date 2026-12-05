@@ -1,37 +1,63 @@
 # Travel Master
 
-확장형 여행 일정 서비스의 초기 워크스페이스입니다.
+**Plan a trip from a YouTube travel video.** Paste a video link and the AI lab pulls the places mentioned in it, matches them to real map entries, and drops them into a day-by-day planner with travel times between stops.
 
-## 구조
+Graduation project (team), 2026. This repository holds the web app and API as of April 2026.
 
-- `apps/web`: React + Vite 기반 프론트엔드
-- `apps/api`: Node.js + Express 기반 API 서버 뼈대
-- `packages/shared`: 프론트/백엔드가 함께 쓰는 타입과 상수
+| | |
+|---|---|
+| **AI lab** | Reads a YouTube video's captions, extracts place names with Gemini plus rule-based Korean/English patterns, and verifies each candidate against Kakao Local or Google Places. |
+| **Planner** | Day-by-day itinerary with visit times, stay length and drag-to-edit stops. Travel legs between stops come from the Google Routes API, with a straight-line fallback. |
+| **Region-aware maps** | Kakao Maps for trips in Korea, Google Maps elsewhere. |
+| **Community** | Share a finished route, browse others' routes and copy one into your own planner. |
+| **Accounts** | Email login with an `httpOnly` session cookie; sessions in memory or Redis. |
 
-## 왜 이렇게 시작했나
+## Stack
 
-- 지금은 프론트 데모를 빠르게 발전시키되,
-- 이후 `MySQL`, `Redis`, `S3`, `Queue`, `Auth`, `Next.js` 전환 여부까지 감안해
-- 기능 단위로 분리하기 쉬운 형태로 잡아두기 위함입니다.
+- **Web** (`apps/web`): React 18, TypeScript, Vite, React Router
+- **API** (`apps/api`): Node.js, Express, MySQL (`mysql2`), Redis sessions
+- **Shared types** (`packages/shared`): types used by both sides
+- **External APIs**: Gemini, Google Maps / Places / Routes, Kakao Maps / Local, YouTube captions
 
-## 시작 명령
+## Structure
+
+```text
+apps/
+  api/   Express API. src/modules/{auth, ai-lab, trips, places, planner, community, home, my}
+         SQL schema and demo seed data in src/database/sql/
+  web/   React app. Pages: home, setup, planner, ai-lab, community, login, signup, my
+packages/
+  shared/  shared TypeScript types
+```
+
+## Run locally
+
+Requires Node.js 20+ and MySQL 8. Redis is optional (`SESSION_STORE=memory` works without it).
 
 ```bash
 npm install
-npm run dev:web
+cp apps/api/.env.example apps/api/.env   # fill in MySQL and API keys
+cp apps/web/.env.example apps/web/.env
 ```
 
-API 서버도 별도로 실행하려면:
+Run the SQL files in `apps/api/src/database/sql/` in order (`001` to `007`) against your database, then:
 
 ```bash
 npm run dev:api
+npm run dev:web
 ```
 
-## 다음 추천 단계
+`npm run build` type-checks and builds the web app.
 
-1. `apps/api`에 실제 MySQL ORM 도입
-2. 인증 모듈과 사용자/일정/장소 도메인 분리
-3. 유튜브 장소 추출 파이프라인을 비동기 잡 구조로 분리
-4. Redis를 캐시와 작업 큐 용도로 추가
-5. 프론트에서 mock data를 실제 API query layer로 교체
+---
 
+## 한국어 요약
+
+유튜브 여행 영상 링크를 넣으면, 영상 자막에서 장소를 뽑아 실제 지도의 장소와 맞춰 보고 날짜별 여행 일정으로 만들어 주는 서비스입니다. 졸업작품(팀 프로젝트)이며, 이 저장소에는 2026년 4월 시점의 웹과 API가 들어 있습니다.
+
+- **AI 랩:** 자막을 읽어 Gemini와 한·영 규칙으로 장소 후보를 뽑고, 카카오 로컬 또는 Google Places로 실제 장소인지 확인합니다.
+- **플래너:** 날짜별 방문 시간과 체류 시간을 정하고, 장소 사이 이동은 Google Routes API로 계산합니다.
+- **지도:** 국내 여행은 카카오맵, 해외 여행은 Google 지도를 씁니다.
+- **커뮤니티:** 완성한 경로를 공유하고, 다른 사람의 경로를 내 플래너로 가져올 수 있습니다.
+
+실행 방법은 위 "Run locally"를 따르면 됩니다. API 키와 DB 정보는 `.env`에만 넣고 커밋하지 않습니다.
