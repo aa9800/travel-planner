@@ -25,8 +25,27 @@ function readEnv(name) {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function readBoolean(name, fallback) {
+  const value = readEnv(name)?.toLowerCase();
+
+  if (["1", "true", "yes", "on"].includes(value)) {
+    return true;
+  }
+
+  if (["0", "false", "no", "off"].includes(value)) {
+    return false;
+  }
+
+  return fallback;
+}
+
 export const env = {
   port: Number(readEnv("PORT") ?? 4000),
+  // Set TRUST_PROXY only behind one reverse proxy (TLS terminator) that sets X-Forwarded-*.
+  trustProxy: readBoolean("TRUST_PROXY", false),
+  cookie: {
+    secure: readBoolean("COOKIE_SECURE", readEnv("NODE_ENV") === "production"),
+  },
   clientOrigin: readEnv("CLIENT_ORIGIN") ?? "http://127.0.0.1:5173",
   mysql: {
     host: requireEnv("MYSQL_HOST"),

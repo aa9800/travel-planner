@@ -6,6 +6,10 @@ import { apiRouter } from "./routes/index.js";
 
 export function createApp() {
   const app = express();
+
+  if (env.trustProxy) {
+    app.set("trust proxy", 1);
+  }
   const allowedOrigins = env.clientOrigin
     .split(",")
     .map((origin) => origin.trim())

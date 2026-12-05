@@ -1,34 +1,6 @@
-import "./helpers/testEnv.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-
-let loadCount = 0;
-
-// Loads a fresh copy of env.js with the given variables (undefined deletes one).
-async function loadEnv(vars) {
-  const saved = {};
-  for (const [name, value] of Object.entries(vars)) {
-    saved[name] = process.env[name];
-    if (value === undefined) {
-      delete process.env[name];
-    } else {
-      process.env[name] = value;
-    }
-  }
-
-  try {
-    loadCount += 1;
-    return (await import(`../src/config/env.js?load=${loadCount}`)).env;
-  } finally {
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) {
-        delete process.env[name];
-      } else {
-        process.env[name] = value;
-      }
-    }
-  }
-}
+import { loadEnv } from "./helpers/loadEnv.js";
 
 test("item5: empty or blank variables fall back to defaults", async () => {
   const env = await loadEnv({
