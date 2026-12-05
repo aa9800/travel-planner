@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "build": "echo \"Add TS/Build pipeline when API implementation starts\"",
-    "lint": "echo \"API lint not configured yet\""
+    "lint": "echo \"API lint not configured yet\"",
+    "test": "node --test"
   },
   "dependencies": {
     "@travel/shared": "0.1.0",
