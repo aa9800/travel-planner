@@ -1,4 +1,3 @@
-USE travel;
 
 -- Reset script for local development.
 -- This removes seeded/demo/app data and leaves only admin accounts in `users`.

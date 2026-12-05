@@ -1,6 +1,7 @@
 import mysql from "mysql2/promise";
+import { dbConfig } from "./db-config.mjs";
 
-const PASSWORD_HASH = "$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC";
+const PASSWORD_HASH = "!disabled";
 
 const categoryLabels = {
   cafe: "카페",
@@ -1276,14 +1277,7 @@ function pickUsers(excludedUserId, count, seed, pool) {
   return ordered.slice(0, count);
 }
 
-const connection = await mysql.createConnection({
-  host: "127.0.0.1",
-  port: 3306,
-  user: "root",
-  password: process.env.MYSQL_PASSWORD ?? "",
-  database: "travel",
-  charset: "utf8mb4",
-});
+const connection = await mysql.createConnection(dbConfig);
 
 try {
   await connection.beginTransaction();

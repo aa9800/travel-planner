@@ -1,4 +1,3 @@
-USE travel;
 
 CREATE TABLE IF NOT EXISTS community_route_likes (
   id BIGINT UNSIGNED NOT NULL,

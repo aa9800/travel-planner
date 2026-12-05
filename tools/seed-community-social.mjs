@@ -1,4 +1,5 @@
 import mysql from "mysql2/promise";
+import { dbConfig } from "./db-config.mjs";
 
 const likeMap = {
   16001: [2009, 12002, 12003, 12004, 12005, 12008, 12010],
@@ -66,14 +67,7 @@ const routeMeta = {
   16010: { forks: 3, views: 173 },
 };
 
-const connection = await mysql.createConnection({
-  host: "127.0.0.1",
-  port: 3306,
-  user: "root",
-  password: process.env.MYSQL_PASSWORD ?? "",
-  database: "travel",
-  charset: "utf8mb4",
-});
+const connection = await mysql.createConnection(dbConfig);
 
 try {
   await connection.beginTransaction();

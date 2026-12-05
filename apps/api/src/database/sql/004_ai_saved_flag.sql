@@ -1,4 +1,3 @@
-USE travel;
 
 SET @has_is_saved_column = (
   SELECT COUNT(*)

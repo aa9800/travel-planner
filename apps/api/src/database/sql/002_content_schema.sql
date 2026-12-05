@@ -1,4 +1,3 @@
-USE travel;
 
 CREATE TABLE IF NOT EXISTS places (
   id BIGINT UNSIGNED NOT NULL,

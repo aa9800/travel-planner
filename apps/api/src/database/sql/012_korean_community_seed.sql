@@ -1,4 +1,3 @@
-USE travel;
 SET NAMES utf8mb4;
 
 INSERT INTO users (
@@ -13,16 +12,16 @@ INSERT INTO users (
   updated_at
 )
 VALUES
-  (12001, 'seongsu@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '성수러버', 'local', 'active', NOW(), NOW(), NOW()),
-  (12002, 'nightwalk@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '야경산책러', 'local', 'active', NOW(), NOW(), NOW()),
-  (12003, 'busansea@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '바다한입', 'local', 'active', NOW(), NOW(), NOW()),
-  (12004, 'gangneung@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '카페헌터', 'local', 'active', NOW(), NOW(), NOW()),
-  (12005, 'jejueast@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '주말드라이버', 'local', 'active', NOW(), NOW(), NOW()),
-  (12006, 'gyeongju@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '역사산책가', 'local', 'active', NOW(), NOW(), NOW()),
-  (12007, 'jeonju@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '한옥취향', 'local', 'active', NOW(), NOW(), NOW()),
-  (12008, 'yeosu@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '밤바다메이트', 'local', 'active', NOW(), NOW(), NOW()),
-  (12009, 'sokcho@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '사진한장', 'local', 'active', NOW(), NOW(), NOW()),
-  (12010, 'suwon@travel-master.local', '$2b$12$0PSr8g1Q/dma6RHYMV5Qm.BkZktCAV85oU1412FzmDBPz5OvdVIRC', '느린여행자', 'local', 'active', NOW(), NOW(), NOW())
+  (12001, 'seongsu@travel-master.local', '!disabled', '성수러버', 'local', 'active', NOW(), NOW(), NOW()),
+  (12002, 'nightwalk@travel-master.local', '!disabled', '야경산책러', 'local', 'active', NOW(), NOW(), NOW()),
+  (12003, 'busansea@travel-master.local', '!disabled', '바다한입', 'local', 'active', NOW(), NOW(), NOW()),
+  (12004, 'gangneung@travel-master.local', '!disabled', '카페헌터', 'local', 'active', NOW(), NOW(), NOW()),
+  (12005, 'jejueast@travel-master.local', '!disabled', '주말드라이버', 'local', 'active', NOW(), NOW(), NOW()),
+  (12006, 'gyeongju@travel-master.local', '!disabled', '역사산책가', 'local', 'active', NOW(), NOW(), NOW()),
+  (12007, 'jeonju@travel-master.local', '!disabled', '한옥취향', 'local', 'active', NOW(), NOW(), NOW()),
+  (12008, 'yeosu@travel-master.local', '!disabled', '밤바다메이트', 'local', 'active', NOW(), NOW(), NOW()),
+  (12009, 'sokcho@travel-master.local', '!disabled', '사진한장', 'local', 'active', NOW(), NOW(), NOW()),
+  (12010, 'suwon@travel-master.local', '!disabled', '느린여행자', 'local', 'active', NOW(), NOW(), NOW())
 ON DUPLICATE KEY UPDATE
   nickname = VALUES(nickname),
   status = VALUES(status),
