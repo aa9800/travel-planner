@@ -1,14 +1,31 @@
+import { translate } from "@/i18n/LanguageProvider";
 import type { PlaceCategoryKey } from "@travel/shared";
 
 export const placeCategoryLabels: Record<PlaceCategoryKey, string> = {
-  restaurant: "식당",
-  cafe: "카페",
-  attraction: "관광지",
-  shopping: "쇼핑",
-  transport: "교통",
-  lodging: "숙소",
-  activity: "액티비티",
-  view: "뷰 포인트",
+  get restaurant() {
+    return translate("category.restaurant");
+  },
+  get cafe() {
+    return translate("category.cafe");
+  },
+  get attraction() {
+    return translate("category.attraction");
+  },
+  get shopping() {
+    return translate("category.shopping");
+  },
+  get transport() {
+    return translate("category.transport");
+  },
+  get lodging() {
+    return translate("category.lodging");
+  },
+  get activity() {
+    return translate("category.activity");
+  },
+  get view() {
+    return translate("category.view");
+  },
 };
 
 export const editablePlaceCategories: PlaceCategoryKey[] = [

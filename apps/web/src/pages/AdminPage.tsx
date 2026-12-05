@@ -1,3 +1,4 @@
+import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -50,11 +51,13 @@ function SectionToggle({
   open: boolean;
   onToggle: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   return (
     <button type="button" className="admin-section-toggle" onClick={onToggle}>
       <span>
         <strong>{title}</strong>
-        <small>{count.toLocaleString("ko-KR")}개 항목</small>
+        <small>{t("admin.itemCount", { count: count.toLocaleString(locale) })}</small>
       </span>
       {open ? <Minus size={18} /> : <Plus size={18} />}
     </button>
@@ -62,6 +65,8 @@ function SectionToggle({
 }
 
 export function AdminPage() {
+  const t = useT();
+  const locale = useLocale();
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -81,7 +86,7 @@ export function AdminPage() {
       const me = await fetchMe();
 
       if (me.user.role !== "admin") {
-        throw new Error("관리자 계정으로 로그인해야 접근할 수 있습니다.");
+        throw new Error(t("admin.needAdmin"));
       }
 
       const data = await fetchAdminOverview();
@@ -89,7 +94,7 @@ export function AdminPage() {
       setErrorMessage("");
     } catch (error) {
       setOverview(null);
-      setErrorMessage(error instanceof Error ? error.message : "관리자 페이지를 불러오지 못했습니다.");
+      setErrorMessage(error instanceof Error ? error.message : t("admin.loadError"));
     } finally {
       setIsLoading(false);
     }
@@ -109,7 +114,7 @@ export function AdminPage() {
       setFeedback(result.message);
       await loadAdmin();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "관리자 작업 중 오류가 발생했습니다.");
+      setErrorMessage(error instanceof Error ? error.message : t("admin.actionError"));
     } finally {
       setActionKey("");
     }
@@ -152,8 +157,8 @@ export function AdminPage() {
     return (
       <div className="admin-page">
         <section className="panel admin-hero">
-          <p className="eyebrow">ADMIN</p>
-          <h1>관리자 정보를 불러오는 중</h1>
+          <p className="eyebrow">{t("admin.eyebrow")}</p>
+          <h1>{t("admin.loading")}</h1>
         </section>
       </div>
     );
@@ -163,11 +168,11 @@ export function AdminPage() {
     return (
       <div className="admin-page">
         <section className="panel admin-hero">
-          <p className="eyebrow">ADMIN</p>
-          <h1>접근 권한이 없습니다</h1>
+          <p className="eyebrow">{t("admin.eyebrow")}</p>
+          <h1>{t("admin.denied")}</h1>
           <p>{errorMessage}</p>
           <Link to="/login" className="button button--primary">
-            로그인으로 이동
+            {t("admin.toLogin")}
           </Link>
         </section>
       </div>
@@ -179,12 +184,12 @@ export function AdminPage() {
   }
 
   const statCards = [
-    { label: "활성 사용자", value: overview.stats.activeUsers, icon: UsersRound },
-    { label: "관리자", value: overview.stats.adminUsers, icon: ShieldCheck },
-    { label: "여행 일정", value: overview.stats.trips, icon: Map },
-    { label: "커뮤니티 글", value: overview.stats.communityRoutes, icon: Activity },
-    { label: "장소추출", value: overview.stats.videoExtractions, icon: Database },
-    { label: "저장 장소", value: overview.stats.savedPlaces, icon: UserRound },
+    { label: t("admin.stat.activeUsers"), value: overview.stats.activeUsers, icon: UsersRound },
+    { label: t("admin.stat.admins"), value: overview.stats.adminUsers, icon: ShieldCheck },
+    { label: t("admin.stat.trips"), value: overview.stats.trips, icon: Map },
+    { label: t("admin.stat.posts"), value: overview.stats.communityRoutes, icon: Activity },
+    { label: t("admin.stat.extractions"), value: overview.stats.videoExtractions, icon: Database },
+    { label: t("admin.stat.savedPlaces"), value: overview.stats.savedPlaces, icon: UserRound },
   ];
 
   return (
@@ -194,9 +199,9 @@ export function AdminPage() {
 
       <section className="panel admin-hero">
         <div>
-          <p className="eyebrow">ADMIN</p>
-          <h1>서비스 운영 대시보드</h1>
-          <p>검색으로 항목을 좁히고 필요한 관리 영역만 펼쳐서 조작합니다.</p>
+          <p className="eyebrow">{t("admin.eyebrow")}</p>
+          <h1>{t("admin.title")}</h1>
+          <p>{t("admin.subtitle")}</p>
         </div>
       </section>
 
@@ -208,7 +213,7 @@ export function AdminPage() {
             <article key={card.label} className="admin-stat-card">
               <Icon size={20} />
               <span>{card.label}</span>
-              <strong>{card.value.toLocaleString("ko-KR")}</strong>
+              <strong>{card.value.toLocaleString(locale)}</strong>
             </article>
           );
         })}
@@ -220,7 +225,7 @@ export function AdminPage() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="이름, 이메일, 제목, 작성자, 상태로 검색"
+            placeholder={t("admin.searchPlaceholder")}
           />
         </label>
       </section>
@@ -228,7 +233,7 @@ export function AdminPage() {
       <section className="admin-grid">
         <article className="panel admin-table-card">
           <SectionToggle
-            title="사용자 관리"
+            title={t("admin.users")}
             count={filteredUsers.length}
             open={openSections.users}
             onToggle={() => toggleSection("users")}
@@ -267,7 +272,7 @@ export function AdminPage() {
                       }
                     >
                       {isBlocked ? <UserCheck size={14} /> : <Ban size={14} />}
-                      {isBlocked ? "해제" : "차단"}
+                      {isBlocked ? t("admin.unblock") : t("admin.block")}
                     </button>
                   </div>
                 );
@@ -278,7 +283,7 @@ export function AdminPage() {
 
         <article className="panel admin-table-card">
           <SectionToggle
-            title="일정 관리"
+            title={t("admin.trips")}
             count={filteredTrips.length}
             open={openSections.trips}
             onToggle={() => toggleSection("trips")}
@@ -304,14 +309,14 @@ export function AdminPage() {
                       disabled={actionKey === key}
                       onClick={() => {
                         if (
-                          window.confirm("이 일정을 삭제할까요? 연결된 커뮤니티 글도 함께 삭제됩니다.")
+                          window.confirm(t("admin.confirmDelete"))
                         ) {
                           void runAction(key, () => deleteAdminTrip(trip.id));
                         }
                       }}
                     >
                       <Trash2 size={14} />
-                      삭제
+                      {t("common.delete")}
                     </button>
                   </div>
                 );
@@ -322,7 +327,7 @@ export function AdminPage() {
 
         <article className="panel admin-table-card">
           <SectionToggle
-            title="커뮤니티 관리"
+            title={t("admin.routes")}
             count={filteredRoutes.length}
             open={openSections.routes}
             onToggle={() => toggleSection("routes")}
@@ -340,8 +345,8 @@ export function AdminPage() {
                       <strong>{route.title}</strong>
                       <span>{route.author}</span>
                       <div className="admin-row__meta">
-                        <small>좋아요 {route.likes}</small>
-                        <small>댓글 {route.comments}</small>
+                        <small>{t("admin.likes", { count: route.likes })}</small>
+                        <small>{t("admin.comments", { count: route.comments })}</small>
                         <small>{route.status}</small>
                       </div>
                     </div>
@@ -356,7 +361,7 @@ export function AdminPage() {
                       }
                     >
                       {isHidden ? <Eye size={14} /> : <EyeOff size={14} />}
-                      {isHidden ? "공개" : "숨김"}
+                      {isHidden ? t("admin.publish") : t("admin.hide")}
                     </button>
                   </div>
                 );

@@ -1,3 +1,4 @@
+import { translate } from "@/i18n/LanguageProvider";
 import { API_BASE_URL } from "./authApi";
 
 export type AdminOverview = {
@@ -44,7 +45,7 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : "관리자 정보를 불러오지 못했습니다.";
+      typeof data.message === "string" ? data.message : translate("admin.apiError");
     throw new Error(message);
   }
 

@@ -1,3 +1,4 @@
+import { translate } from "@/i18n/LanguageProvider";
 import type { MarketRoute, PlannerStop, SavedPlan, TrendSpot, TripConfig } from "@travel/shared";
 import { API_BASE_URL } from "./authApi";
 
@@ -149,7 +150,7 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : "데이터를 불러오는 중 오류가 발생했습니다.";
+      typeof data.message === "string" ? data.message : translate("common.loadError");
 
     throw new Error(message);
   }

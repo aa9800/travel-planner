@@ -1,3 +1,4 @@
+import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 import {
   Bookmark,
@@ -37,6 +38,7 @@ type ProfileState = {
 type AccountDialog = "profile" | "password" | null;
 
 export function MyPage() {
+  const t = useT();
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -105,7 +107,7 @@ export function MyPage() {
       navigate("/home");
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "로그아웃 중 오류가 발생했습니다.",
+        error instanceof Error ? error.message : t("my.logoutError"),
       );
     } finally {
       setIsSubmitting(false);
@@ -114,7 +116,7 @@ export function MyPage() {
 
   async function handleSaveProfile() {
     if (!nickname.trim()) {
-      setErrorMessage("닉네임을 입력해 주세요.");
+      setErrorMessage(t("my.nicknameRequired"));
       return;
     }
 
@@ -134,7 +136,7 @@ export function MyPage() {
       window.dispatchEvent(new Event("auth-changed"));
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "프로필 저장 중 오류가 발생했습니다.",
+        error instanceof Error ? error.message : t("my.profileError"),
       );
     } finally {
       setIsSavingProfile(false);
@@ -143,12 +145,12 @@ export function MyPage() {
 
   async function handleChangePassword() {
     if (!currentPassword || !nextPassword || !nextPasswordConfirm) {
-      setErrorMessage("비밀번호 입력칸을 모두 채워 주세요.");
+      setErrorMessage(t("my.passwordFieldsRequired"));
       return;
     }
 
     if (nextPassword !== nextPasswordConfirm) {
-      setErrorMessage("새 비밀번호 확인이 일치하지 않습니다.");
+      setErrorMessage(t("my.passwordMismatch"));
       return;
     }
 
@@ -169,7 +171,7 @@ export function MyPage() {
       setAccountDialog(null);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "비밀번호 변경 중 오류가 발생했습니다.",
+        error instanceof Error ? error.message : t("my.passwordError"),
       );
     } finally {
       setIsChangingPassword(false);
@@ -178,12 +180,12 @@ export function MyPage() {
 
   async function handleDeleteAccount() {
     if (!deletePassword) {
-      setErrorMessage("회원 탈퇴를 위해 현재 비밀번호를 입력해 주세요.");
+      setErrorMessage(t("my.deletePasswordRequired"));
       return;
     }
 
     const shouldDelete = window.confirm(
-      "정말 회원 탈퇴할까요? 현재 계정으로 다시 로그인할 수 없습니다.",
+      t("my.deleteConfirm"),
     );
 
     if (!shouldDelete) {
@@ -202,7 +204,7 @@ export function MyPage() {
       navigate("/home");
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "회원 탈퇴 중 오류가 발생했습니다.",
+        error instanceof Error ? error.message : t("my.deleteError"),
       );
     } finally {
       setIsDeletingAccount(false);
@@ -210,7 +212,7 @@ export function MyPage() {
   }
 
   async function handleDeleteTrip(tripId: string) {
-    const shouldDelete = window.confirm("이 일정을 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.");
+    const shouldDelete = window.confirm(t("my.tripDeleteConfirm"));
 
     if (!shouldDelete) {
       return;
@@ -226,7 +228,7 @@ export function MyPage() {
       setSuccessMessage(result.message);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "일정 삭제 중 오류가 발생했습니다.",
+        error instanceof Error ? error.message : t("my.tripDeleteError"),
       );
     } finally {
       setDeletingTripId(null);
@@ -275,7 +277,7 @@ export function MyPage() {
   }
 
   function formatSavedPlanMeta(plan: SavedPlan) {
-    return `${plan.date} | ${plan.days}d | ${plan.placeCount} spots`;
+    return t("my.planMeta", { date: plan.date, days: plan.days, count: plan.placeCount });
   }
 
   function togglePlannerPickerPlan(planId: string) {
@@ -293,7 +295,7 @@ export function MyPage() {
       navigate(`/setup?tripId=${result.imported.tripId}`);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "루트를 가져오는 중 오류가 발생했습니다.",
+        error instanceof Error ? error.message : t("route.importError"),
       );
     } finally {
       setImportingRouteId(null);
@@ -314,9 +316,9 @@ export function MyPage() {
             <UserRound size={26} />
           </div>
           <div>
-            <span className="my-hero__eyebrow">MY PAGE</span>
-            <h1>{profile?.nickname ?? "여행자"}</h1>
-            <p>{profile?.email ?? "로그인 정보를 불러오는 중입니다."}</p>
+            <span className="my-hero__eyebrow">{t("my.eyebrow")}</span>
+            <h1>{profile?.nickname ?? t("my.defaultName")}</h1>
+            <p>{profile?.email ?? t("my.profileLoading")}</p>
           </div>
         </div>
 
@@ -327,7 +329,7 @@ export function MyPage() {
             onClick={() => openAccountDialog("profile")}
           >
             <PencilLine size={16} />
-            프로필 수정
+            {t("my.editProfile")}
           </button>
           <button
             type="button"
@@ -335,7 +337,7 @@ export function MyPage() {
             onClick={() => openAccountDialog("password")}
           >
             <LockKeyhole size={16} />
-            비밀번호 변경
+            {t("my.changePassword")}
           </button>
           <button
             type="button"
@@ -344,7 +346,7 @@ export function MyPage() {
             disabled={isSubmitting}
           >
             <LogOut size={16} />
-            {isSubmitting ? "로그아웃 중..." : "로그아웃"}
+            {isSubmitting ? t("my.loggingOut") : t("my.logout")}
           </button>
         </div>
       </section>
@@ -356,19 +358,19 @@ export function MyPage() {
 
       <section className="my-overview-grid">
         <article className="my-stat-card">
-          <span>여행 보관함</span>
+          <span>{t("my.vault")}</span>
           <strong>{savedPlans.length + savedRoutes.length}</strong>
-          <p>내 일정과 보관한 커뮤니티 루트</p>
+          <p>{t("my.vaultHint")}</p>
         </article>
         <article className="my-stat-card">
-          <span>저장 장소</span>
+          <span>{t("my.savedPlaces")}</span>
           <strong>{savedPlaces.length}</strong>
-          <p>장소추출과 커뮤니티에서 담은 장소</p>
+          <p>{t("my.savedPlacesHint")}</p>
         </article>
         <article className="my-stat-card">
-          <span>내 일정</span>
+          <span>{t("my.trips")}</span>
           <strong>{savedPlans.length}</strong>
-          <p>직접 만들거나 가져온 여행 계획</p>
+          <p>{t("my.tripsHint")}</p>
         </article>
       </section>
 
@@ -376,11 +378,11 @@ export function MyPage() {
         <article className="panel my-section-card">
           <div className="my-section-card__header">
             <div>
-              <span>Travel Vault</span>
-              <h2>내 여행 보관함</h2>
+              <span>{t("my.travelVault")}</span>
+              <h2>{t("my.libraryTitle")}</h2>
             </div>
             <Link to="/setup" className="button button--secondary">
-              새 일정 만들기
+              {t("planner.newTrip")}
             </Link>
           </div>
 
@@ -390,15 +392,15 @@ export function MyPage() {
                 <article key={plan.id} className="my-list-item">
                   <div className="my-list-item__icon">{plan.emoji}</div>
                   <div className="my-list-item__body">
-                    <span className="my-list-item__badge">내 일정</span>
+                    <span className="my-list-item__badge">{t("my.trips")}</span>
                     <h3>{plan.title}</h3>
                     <p>
-                      {plan.date} | 장소 {plan.placeCount}개
+                      {t("my.planLine", { date: plan.date, count: plan.placeCount })}
                     </p>
                   </div>
                   <div className="my-list-item__actions">
                     <Link to={`/setup?tripId=${plan.id}`} className="button button--secondary">
-                      다시 편집
+                      {t("my.reEdit")}
                     </Link>
                     <button
                       type="button"
@@ -407,7 +409,7 @@ export function MyPage() {
                       disabled={deletingTripId === plan.id}
                     >
                       <Trash2 size={16} />
-                      {deletingTripId === plan.id ? "삭제 중..." : "삭제"}
+                      {deletingTripId === plan.id ? t("my.deleting") : t("common.delete")}
                     </button>
                   </div>
                 </article>
@@ -418,18 +420,18 @@ export function MyPage() {
                     <Bookmark size={18} />
                   </div>
                   <div className="my-list-item__body">
-                    <span className="my-list-item__badge">커뮤니티 루트</span>
+                    <span className="my-list-item__badge">{t("my.communityRoute")}</span>
                     <h3>{route.title}</h3>
                     <p>
-                      {route.destination} | {route.days}박 {route.days + 1}일
+                      {t("my.routeLine", { destination: route.destination, nights: route.days, days: route.days + 1 })}
                     </p>
                     <small>
-                      {route.author} · 좋아요 {route.likes} · 댓글 {route.comments}
+                      {t("my.routeStats", { author: route.author, likes: route.likes, comments: route.comments })}
                     </small>
                   </div>
                   <div className="my-list-item__actions">
                     <Link to={`/community/${route.id}`} className="button button--secondary">
-                      상세 보기
+                      {t("planner.stop.details")}
                     </Link>
                     <button
                       type="button"
@@ -438,7 +440,7 @@ export function MyPage() {
                       disabled={importingRouteId === route.id}
                     >
                       <GitFork size={16} />
-                      {importingRouteId === route.id ? "가져오는 중..." : "가져오기"}
+                      {importingRouteId === route.id ? t("route.importing") : t("my.import")}
                     </button>
                   </div>
                 </article>
@@ -446,7 +448,7 @@ export function MyPage() {
             </div>
           ) : (
             <div className="empty-state">
-              <p>아직 보관한 여행이 없습니다. 새 일정을 만들거나 커뮤니티 루트를 저장해 보세요.</p>
+              <p>{t("my.emptyVault")}</p>
             </div>
           )}
         </article>
@@ -454,11 +456,11 @@ export function MyPage() {
         <article className="panel my-section-card">
           <div className="my-section-card__header">
             <div>
-              <span>Places</span>
-              <h2>저장 장소</h2>
+              <span>{t("my.places")}</span>
+              <h2>{t("my.savedPlaces")}</h2>
             </div>
             <Link to="/place-extraction" className="button button--secondary">
-              장소 찾기
+              {t("my.findPlaces")}
             </Link>
           </div>
 
@@ -484,7 +486,7 @@ export function MyPage() {
                         }
                       }}
                     >
-                      상세 보기
+                      {t("planner.stop.details")}
                     </button>
                     <button
                       type="button"
@@ -492,7 +494,7 @@ export function MyPage() {
                       onClick={() => handleAddSavedPlace(place)}
                     >
                       <Plus size={16} />
-                      플래너에 추가
+                      {t("my.addToPlanner")}
                     </button>
                   </div>
                 </article>
@@ -500,7 +502,7 @@ export function MyPage() {
             </div>
           ) : (
             <div className="empty-state">
-              <p>아직 저장한 장소가 없습니다. 장소추출이나 커뮤니티에서 장소를 담아보세요.</p>
+              <p>{t("my.emptyPlaces")}</p>
             </div>
           )}
         </article>
@@ -526,17 +528,16 @@ export function MyPage() {
               type="button"
               className="account-modal__close"
               onClick={closePlannerPicker}
-              aria-label="닫기"
+              aria-label={t("common.close")}
             >
               <X size={18} />
             </button>
 
             <div className="account-modal__header planner-picker-modal__header">
-              <span>Planner</span>
-              <h2>어느 일정에 담을까요?</h2>
+              <span>{t("my.planner")}</span>
+              <h2>{t("my.pickerTitle")}</h2>
               <p>
-                <strong>{plannerPickerPlace.title}</strong> 장소를 새 플래너에 담거나 기존
-                일정에 바로 추가할 수 있습니다.
+                {t("my.pickerBody", { name: plannerPickerPlace.title })}
               </p>
             </div>
 
@@ -547,14 +548,14 @@ export function MyPage() {
                 onClick={() => moveSavedPlaceToPlanner(plannerPickerPlace)}
               >
                 <Plus size={16} />
-                새 플래너에 담기
+                {t("my.newPlanner")}
               </button>
             </div>
 
             <div className="planner-picker-modal__section">
               <div className="planner-picker-modal__section-header">
-                <strong>기존 일정에 바로 추가</strong>
-                <span>{savedPlans.length}개 일정</span>
+                <strong>{t("my.addExisting")}</strong>
+                <span>{t("my.tripCount", { count: savedPlans.length })}</span>
               </div>
 
               {savedPlans.length > 0 ? (
@@ -579,7 +580,7 @@ export function MyPage() {
                           <p>{formatSavedPlanMeta(plan)}</p>
                         </div>
                         <span className="planner-picker-plan__action">
-                          {plannerPickerPlanId === plan.id ? "Day 선택 중" : "일차 선택"}
+                          {plannerPickerPlanId === plan.id ? t("my.pickingDay") : t("my.pickDay")}
                         </span>
                       </button>
 
@@ -592,7 +593,7 @@ export function MyPage() {
                               className="planner-picker-day"
                               onClick={() => moveSavedPlaceToPlanner(plannerPickerPlace, plan.id, day)}
                             >
-                              {day}일차에 담기
+                              {t("my.addToDay", { day })}
                             </button>
                           ))}
                         </div>
@@ -602,7 +603,7 @@ export function MyPage() {
                 </div>
               ) : (
                 <div className="planner-picker-modal__empty">
-                  <p>아직 저장한 일정이 없어서 새 플래너로 먼저 담아둘게요.</p>
+                  <p>{t("my.noPlansForPicker")}</p>
                 </div>
               )}
             </div>
@@ -625,7 +626,7 @@ export function MyPage() {
               type="button"
               className="account-modal__close"
               onClick={() => setAccountDialog(null)}
-              aria-label="닫기"
+              aria-label={t("common.close")}
             >
               <X size={18} />
             </button>
@@ -633,21 +634,21 @@ export function MyPage() {
             {accountDialog === "profile" ? (
               <>
                 <div className="account-modal__header">
-                  <span>Profile</span>
-                  <h2>프로필 수정</h2>
-                  <p>마이페이지와 상단 메뉴에 표시될 닉네임을 변경합니다.</p>
+                  <span>{t("my.profile")}</span>
+                  <h2>{t("my.editProfile")}</h2>
+                  <p>{t("my.profileHint")}</p>
                 </div>
                 <label className="profile-field">
-                  <span>닉네임</span>
+                  <span>{t("auth.signup.nickname")}</span>
                   <input
                     type="text"
                     value={nickname}
                     onChange={(event) => setNickname(event.target.value)}
-                    placeholder="닉네임을 입력해 주세요"
+                    placeholder={t("my.nicknamePlaceholder")}
                   />
                 </label>
                 <div className="profile-field profile-field--readonly">
-                  <span>이메일</span>
+                  <span>{t("auth.email")}</span>
                   <strong>{profile?.email ?? "-"}</strong>
                 </div>
                 <button
@@ -657,22 +658,22 @@ export function MyPage() {
                   disabled={isSavingProfile}
                 >
                   <PencilLine size={16} />
-                  {isSavingProfile ? "저장 중..." : "프로필 저장"}
+                  {isSavingProfile ? t("planner.vault.saving") : t("my.saveProfile")}
                 </button>
 
                 <div className="account-modal__danger-box">
                   <div className="account-modal__header account-modal__header--danger">
-                    <span>Danger Zone</span>
-                    <h2>회원 탈퇴</h2>
-                    <p>탈퇴하면 현재 계정으로 다시 로그인할 수 없습니다.</p>
+                    <span>{t("my.dangerZone")}</span>
+                    <h2>{t("my.deleteAccount")}</h2>
+                    <p>{t("my.deleteHint")}</p>
                   </div>
                   <label className="profile-field">
-                    <span>현재 비밀번호</span>
+                    <span>{t("my.currentPassword")}</span>
                     <input
                       type="password"
                       value={deletePassword}
                       onChange={(event) => setDeletePassword(event.target.value)}
-                      placeholder="탈퇴 확인용 비밀번호"
+                      placeholder={t("my.deletePasswordPlaceholder")}
                       autoComplete="current-password"
                     />
                   </label>
@@ -683,7 +684,7 @@ export function MyPage() {
                     disabled={isDeletingAccount}
                   >
                     <Trash2 size={16} />
-                    {isDeletingAccount ? "탈퇴 처리 중..." : "회원 탈퇴"}
+                    {isDeletingAccount ? t("my.deletingAccount") : t("my.deleteAccount")}
                   </button>
                 </div>
               </>
@@ -692,37 +693,37 @@ export function MyPage() {
             {accountDialog === "password" ? (
               <>
                 <div className="account-modal__header">
-                  <span>Security</span>
-                  <h2>비밀번호 변경</h2>
-                  <p>현재 비밀번호 확인 후 새 비밀번호로 교체합니다.</p>
+                  <span>{t("my.security")}</span>
+                  <h2>{t("my.changePassword")}</h2>
+                  <p>{t("my.passwordHint")}</p>
                 </div>
                 <label className="profile-field">
-                  <span>현재 비밀번호</span>
+                  <span>{t("my.currentPassword")}</span>
                   <input
                     type="password"
                     value={currentPassword}
                     onChange={(event) => setCurrentPassword(event.target.value)}
-                    placeholder="현재 비밀번호"
+                    placeholder={t("my.currentPassword")}
                     autoComplete="current-password"
                   />
                 </label>
                 <label className="profile-field">
-                  <span>새 비밀번호</span>
+                  <span>{t("my.newPassword")}</span>
                   <input
                     type="password"
                     value={nextPassword}
                     onChange={(event) => setNextPassword(event.target.value)}
-                    placeholder="8자 이상 입력"
+                    placeholder={t("my.newPasswordPlaceholder")}
                     autoComplete="new-password"
                   />
                 </label>
                 <label className="profile-field">
-                  <span>새 비밀번호 확인</span>
+                  <span>{t("my.confirmNewPassword")}</span>
                   <input
                     type="password"
                     value={nextPasswordConfirm}
                     onChange={(event) => setNextPasswordConfirm(event.target.value)}
-                    placeholder="새 비밀번호 재입력"
+                    placeholder={t("my.confirmNewPlaceholder")}
                     autoComplete="new-password"
                   />
                 </label>
@@ -733,7 +734,7 @@ export function MyPage() {
                   disabled={isChangingPassword}
                 >
                   <LockKeyhole size={16} />
-                  {isChangingPassword ? "변경 중..." : "비밀번호 변경"}
+                  {isChangingPassword ? t("my.changing") : t("my.changePassword")}
                 </button>
               </>
             ) : null}

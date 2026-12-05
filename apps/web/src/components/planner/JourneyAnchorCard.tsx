@@ -1,3 +1,4 @@
+import { useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
 import { MapPin, Navigation } from "lucide-react";
 import type { DayAccent } from "@/lib/dayAccent";
@@ -23,10 +24,11 @@ export function JourneyAnchorCard({
   moveModeLabel = null,
   moveMinutes = 0,
   accent = null,
-  label = "출발지",
-  statusLabel = "고정",
-  chipLabel = "최적화 시작점",
+  label,
+  statusLabel,
+  chipLabel,
 }: JourneyAnchorCardProps) {
+  const t = useT();
   const style = {
     "--timeline-accent": accent?.solid ?? "#1d4ed8",
     "--timeline-accent-deep": accent?.deep ?? "#0f766e",
@@ -44,16 +46,16 @@ export function JourneyAnchorCard({
         <div className="timeline-stop__header">
           <div>
             <h3>{title}</h3>
-            <p>{label}</p>
+            <p>{label ?? t("planner.anchor.start")}</p>
           </div>
-          <span>{statusLabel}</span>
+          <span>{statusLabel ?? t("planner.anchor.fixed")}</span>
         </div>
 
         <div className="timeline-stop__details">
           {address ? <span>{address}</span> : null}
           <span className="status-chip status-chip--anchor">
             <MapPin size={12} />
-            {chipLabel}
+            {chipLabel ?? t("planner.anchor.optimizeStart")}
           </span>
         </div>
       </article>
@@ -62,7 +64,7 @@ export function JourneyAnchorCard({
         <div className="timeline-stop__move">
           <Navigation size={12} />
           {moveModeLabel ? `${moveModeLabel} · ` : ""}
-          이동 {moveMinutes}분
+          {t("planner.move", { minutes: moveMinutes })}
         </div>
       ) : null}
     </div>

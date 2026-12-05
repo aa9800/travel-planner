@@ -1,3 +1,4 @@
+import { translate, useLanguage, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlannerStop, TravelRegion } from "@travel/shared";
 import type { PlannerRouteSegment, TripLocationPoint } from "@/lib/tripsApi";
@@ -156,6 +157,8 @@ export function PlannerCanvas({
   travelRegion = "korea",
   showSummary = true,
 }: PlannerCanvasProps) {
+  const t = useT();
+  const [lang] = useLanguage();
   const mapRef = useRef<HTMLDivElement | null>(null);
   const overlaysRef = useRef<any[]>([]);
   const [mapError, setMapError] = useState("");
@@ -280,7 +283,7 @@ export function PlannerCanvas({
 
         let hoverOverlay: any = null;
         kakao.maps.event.addListener(marker, "mouseover", () => {
-          hoverOverlay = openHover(position, `출발지 · ${point.name}`);
+          hoverOverlay = openHover(position, translate("planner.canvas.startTooltip", { name: point.name }));
         });
         kakao.maps.event.addListener(marker, "mouseout", () => {
           hoverOverlay?.setMap(null);
@@ -309,7 +312,11 @@ export function PlannerCanvas({
           hoverOverlay = new kakao.maps.CustomOverlay({
             position: mouseEvent.latLng,
             content: createTooltipHtml(
-              `${segment.label} · ${segment.travelMinutes}분 · ${segment.distanceKm.toFixed(1)}km`,
+              translate("planner.canvas.segmentTooltip", {
+                label: segment.label,
+                minutes: segment.travelMinutes,
+                km: segment.distanceKm.toFixed(1),
+              }),
             ),
             yAnchor: 1.5,
             zIndex: 2500,
@@ -394,7 +401,7 @@ export function PlannerCanvas({
         });
 
         marker.addListener("mouseover", () => {
-          infoWindow.setContent(createTooltipHtml(`출발지 · ${point.name}`));
+          infoWindow.setContent(createTooltipHtml(translate("planner.canvas.startTooltip", { name: point.name })));
           infoWindow.open({ map, anchor: marker });
         });
         marker.addListener("mouseout", () => infoWindow.close());
@@ -417,7 +424,11 @@ export function PlannerCanvas({
         polyline.addListener("mouseover", (event: any) => {
           infoWindow.setContent(
             createTooltipHtml(
-              `${segment.label} · ${segment.travelMinutes}분 · ${segment.distanceKm.toFixed(1)}km`,
+              translate("planner.canvas.segmentTooltip", {
+                label: segment.label,
+                minutes: segment.travelMinutes,
+                km: segment.distanceKm.toFixed(1),
+              }),
             ),
           );
           infoWindow.setPosition(event.latLng);
@@ -450,7 +461,7 @@ export function PlannerCanvas({
         setMapError("");
       } catch (error) {
         if (isMounted) {
-          setMapError(error instanceof Error ? error.message : "지도를 불러오지 못했습니다.");
+          setMapError(error instanceof Error ? error.message : translate("planner.canvas.mapError"));
         }
       }
     }
@@ -462,19 +473,19 @@ export function PlannerCanvas({
       overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
       overlaysRef.current = [];
     };
-  }, [anchorPoints, displayMarkerPositions, geoStops, provider, routeSegments]);
+  }, [anchorPoints, displayMarkerPositions, geoStops, lang, provider, routeSegments]);
 
   return (
     <section className="planner-canvas">
       {showSummary ? (
         <div className="planner-summary">
           <div>
-            <span>총 이동 거리</span>
+            <span>{t("planner.canvas.totalDistance")}</span>
             <strong>{summary.totalDistanceKm.toFixed(1)}km</strong>
           </div>
           <div>
-            <span>예상 이동 시간</span>
-            <strong>{summary.totalTravelMinutes}분</strong>
+            <span>{t("planner.canvas.travelTime")}</span>
+            <strong>{t("planner.canvas.minutes", { minutes: summary.totalTravelMinutes })}</strong>
           </div>
         </div>
       ) : null}
@@ -483,15 +494,15 @@ export function PlannerCanvas({
 
       {stops.length === 0 && !startPoint ? (
         <div className="planner-canvas__empty">
-          <strong>아직 배치된 장소가 없습니다.</strong>
-          <p>Setup에서 장소를 추가하면 지도 위에 동선이 바로 표시됩니다.</p>
+          <strong>{t("planner.canvas.noStops")}</strong>
+          <p>{t("planner.canvas.noStopsHint")}</p>
         </div>
       ) : null}
 
       {stops.length > 0 && geoStops.length === 0 ? (
         <div className="planner-canvas__empty">
-          <strong>좌표가 있는 장소가 아직 없습니다.</strong>
-          <p>검색 추천 카드에서 장소를 선택하면 지도에 바로 반영됩니다.</p>
+          <strong>{t("planner.canvas.noCoords")}</strong>
+          <p>{t("planner.canvas.noCoordsHint")}</p>
         </div>
       ) : null}
 

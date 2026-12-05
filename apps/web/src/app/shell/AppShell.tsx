@@ -2,12 +2,19 @@ import { useEffect, useState } from "react";
 import { UserCircle2 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { fetchMe } from "@/lib/authApi";
+import { useLanguage, useT, type Language } from "@/i18n/LanguageProvider";
+import type { MessageKey } from "@/i18n/ko";
 
-const navItems = [
-  { to: "/home", label: "홈" },
-  { to: "/place-extraction", label: "장소추출" },
-  { to: "/planner", label: "플래너" },
-  { to: "/community", label: "커뮤니티" },
+const navItems: Array<{ to: string; label: MessageKey }> = [
+  { to: "/home", label: "nav.home" },
+  { to: "/place-extraction", label: "nav.extract" },
+  { to: "/planner", label: "nav.planner" },
+  { to: "/community", label: "nav.community" },
+];
+
+const languageOptions: Array<{ value: Language; label: string }> = [
+  { value: "en", label: "EN" },
+  { value: "ko", label: "한국어" },
 ];
 
 type AuthUser = {
@@ -24,6 +31,8 @@ const shellBackdropImage =
   "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&q=80&w=2000";
 
 export function AppShell() {
+  const t = useT();
+  const [lang, setLang] = useLanguage();
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const location = useLocation();
   const isHomePage = location.pathname === "/home";
@@ -82,7 +91,7 @@ export function AppShell() {
               to={item.to}
               className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
             >
-              {item.label}
+              {t(item.label)}
             </NavLink>
           ))}
           {authUser?.role === "admin" ? (
@@ -90,18 +99,32 @@ export function AppShell() {
               to="/admin"
               className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
             >
-              관리자
+              {t("nav.admin")}
             </NavLink>
           ) : null}
         </nav>
 
         <div className="topbar__actions">
+          <div className="lang-toggle" role="group" aria-label={t("common.language")}>
+            {languageOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={lang === option.value ? "lang-toggle__option is-active" : "lang-toggle__option"}
+                aria-pressed={lang === option.value}
+                lang={option.value}
+                onClick={() => setLang(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
           <NavLink
             to={authUser ? "/my" : "/login"}
             className={isHomePage ? "profile-link profile-link--overlay" : "profile-link profile-link--immersive"}
           >
             <UserCircle2 size={18} />
-            {authUser ? "마이페이지" : "로그인"}
+            {authUser ? t("nav.my") : t("nav.login")}
           </NavLink>
         </div>
       </header>

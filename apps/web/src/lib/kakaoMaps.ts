@@ -1,3 +1,4 @@
+import { translate } from "@/i18n/LanguageProvider";
 import type {
   PlaceDetails,
   PlaceSuggestion,
@@ -119,7 +120,7 @@ function scoreSuggestion(suggestion: PlaceSuggestion, query: string) {
 
 export function loadKakaoMaps() {
   if (typeof window === "undefined") {
-    return Promise.reject(new Error("브라우저 환경에서만 카카오 지도를 불러올 수 있습니다."));
+    return Promise.reject(new Error(translate("map.kakao.browserOnly")));
   }
 
   if (window.kakao?.maps?.services) {
@@ -132,7 +133,7 @@ export function loadKakaoMaps() {
 
   const apiKey = getApiKey();
   if (!apiKey) {
-    return Promise.reject(new Error("Kakao Map JavaScript 키가 설정되지 않았습니다."));
+    return Promise.reject(new Error(translate("map.kakao.noKey")));
   }
 
   kakaoMapsPromise = new Promise((resolve, reject) => {
@@ -148,7 +149,7 @@ export function loadKakaoMaps() {
       existingScript.addEventListener("load", onReady, { once: true });
       existingScript.addEventListener(
         "error",
-        () => reject(new Error("카카오 지도 스크립트를 불러오지 못했습니다.")),
+        () => reject(new Error(translate("map.kakao.script"))),
         { once: true },
       );
       return;
@@ -162,7 +163,7 @@ export function loadKakaoMaps() {
     script.defer = true;
     script.dataset.kakaoMapsLoader = "true";
     script.onload = onReady;
-    script.onerror = () => reject(new Error("카카오 지도 스크립트를 불러오지 못했습니다."));
+    script.onerror = () => reject(new Error(translate("map.kakao.script")));
     document.head.appendChild(script);
   });
 
@@ -213,7 +214,7 @@ export async function fetchPlaceSuggestions(input: string, options: SuggestionSe
             return;
           }
 
-          reject(new Error(`카카오 장소 검색에 실패했습니다. (${status})`));
+          reject(new Error(translate("map.kakao.search", { status })));
         },
         searchOptions,
       );
@@ -253,7 +254,7 @@ export async function fetchPlaceDetails(placeId: string) {
     return cached;
   }
 
-  throw new Error("선택한 장소 정보를 다시 불러오지 못했습니다. 검색 결과에서 다시 선택해 주세요.");
+  throw new Error(translate("map.kakao.reselect"));
 }
 
 export type { PlaceDetails, PlaceSuggestion, SuggestionSearchOptions };

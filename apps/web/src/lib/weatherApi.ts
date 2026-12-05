@@ -1,3 +1,4 @@
+import { translate } from "@/i18n/LanguageProvider";
 export type TripWeather = {
   date: string;
   basisLabel: string;
@@ -35,35 +36,35 @@ type OpenMeteoResponse = {
 };
 
 function getWeatherCondition(code?: number) {
-  if (code === 0) return "맑음";
-  if (code === 1 || code === 2) return "대체로 맑음";
-  if (code === 3) return "흐림";
-  if (code === 45 || code === 48) return "안개";
-  if ([51, 53, 55, 56, 57].includes(Number(code))) return "이슬비";
-  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(Number(code))) return "비";
-  if ([71, 73, 75, 77, 85, 86].includes(Number(code))) return "눈";
-  if ([95, 96, 99].includes(Number(code))) return "천둥번개";
-  return "예보 확인 중";
+  if (code === 0) return translate("weather.cond.clear");
+  if (code === 1 || code === 2) return translate("weather.cond.mostlyClear");
+  if (code === 3) return translate("weather.cond.cloudy");
+  if (code === 45 || code === 48) return translate("weather.cond.fog");
+  if ([51, 53, 55, 56, 57].includes(Number(code))) return translate("weather.cond.drizzle");
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(Number(code))) return translate("weather.cond.rain");
+  if ([71, 73, 75, 77, 85, 86].includes(Number(code))) return translate("weather.cond.snow");
+  if ([95, 96, 99].includes(Number(code))) return translate("weather.cond.thunder");
+  return translate("weather.cond.unknown");
 }
 
 function buildWeatherAdvice(code?: number, precipitationProbability = 0, windSpeed = 0) {
   if ([95, 96, 99].includes(Number(code))) {
-    return "번개 가능성이 있어 실내 동선이나 대체 장소를 같이 준비해두는 편이 좋아요.";
+    return translate("weather.advice.thunder");
   }
 
   if ([61, 63, 65, 66, 67, 80, 81, 82].includes(Number(code)) || precipitationProbability >= 50) {
-    return "비 가능성이 있어 우산과 미끄럽지 않은 신발을 챙기면 좋아요.";
+    return translate("weather.advice.rain");
   }
 
   if ([71, 73, 75, 77, 85, 86].includes(Number(code))) {
-    return "눈 예보가 있어 이동 시간을 여유 있게 잡는 편이 안전해요.";
+    return translate("weather.advice.snow");
   }
 
   if (windSpeed >= 10) {
-    return "바람이 강한 편이라 강가나 전망대 일정은 체감온도를 고려해보세요.";
+    return translate("weather.advice.wind");
   }
 
-  return "큰 날씨 변수는 적은 편이라 현재 동선대로 움직이기 좋아요.";
+  return translate("weather.advice.fine");
 }
 
 function formatTemperature(current?: number, min?: number, max?: number) {
@@ -153,7 +154,7 @@ export async function fetchTripWeather({
   const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
 
   if (!response.ok) {
-    throw new Error("날씨 정보를 불러오지 못했습니다.");
+    throw new Error(translate("weather.fetchError"));
   }
 
   const data = (await response.json()) as OpenMeteoResponse;
@@ -177,7 +178,7 @@ export async function fetchTripWeather({
 
   return {
     date,
-    basisLabel: "당일 낮 시간대 평균 기준",
+    basisLabel: translate("weather.basis"),
     locationName,
     temperatureText: formatTemperature(
       temperature,
@@ -187,11 +188,11 @@ export async function fetchTripWeather({
     condition: getWeatherCondition(weatherCode),
     precipitationText:
       precipitationProbability > 0
-        ? `강수확률 ${Math.round(precipitationProbability)}%`
+        ? translate("weather.rainChance", { percent: Math.round(precipitationProbability) })
         : precipitation > 0
-          ? `강수량 ${precipitation.toFixed(1)}mm`
-          : "강수 가능성 낮음",
-    windText: windSpeed > 0 ? `풍속 ${Math.round(windSpeed)}km/h` : "바람 정보 없음",
+          ? translate("weather.rainAmount", { mm: precipitation.toFixed(1) })
+          : translate("weather.rainLow"),
+    windText: windSpeed > 0 ? translate("weather.wind", { speed: Math.round(windSpeed) }) : translate("weather.windNone"),
     advice: buildWeatherAdvice(weatherCode, precipitationProbability, windSpeed),
   };
 }
