@@ -1,4 +1,5 @@
 import { getDbPool } from "../../database/mysql.js";
+import { toSafeHttpUrl } from "../../lib/safeUrl.js";
 
 const CATEGORY_LABELS = {
   restaurant: "restaurant",
@@ -261,8 +262,8 @@ function mapStop(row) {
     provider: normalizePlaceProvider(row.provider),
     providerPlaceId: row.provider_place_id ?? undefined,
     phone: row.phone ?? undefined,
-    websiteUrl: row.website_url ?? undefined,
-    providerUrl: row.provider_url ?? undefined,
+    websiteUrl: toSafeHttpUrl(row.website_url) ?? undefined,
+    providerUrl: toSafeHttpUrl(row.provider_url) ?? undefined,
     openingHours: parseJsonValue(row.opening_hours_json, []),
     time: String(row.arrival_time).slice(0, 5),
     congestion: row.congestion_score,
@@ -943,14 +944,8 @@ export async function createTripStop(userId, tripId, payload) {
       typeof payload.phone === "string" && payload.phone.trim()
         ? payload.phone.trim().slice(0, 60)
         : null;
-    const websiteUrl =
-      typeof payload.websiteUrl === "string" && payload.websiteUrl.trim()
-        ? payload.websiteUrl.trim().slice(0, 255)
-        : null;
-    const providerUrl =
-      typeof payload.providerUrl === "string" && payload.providerUrl.trim()
-        ? payload.providerUrl.trim().slice(0, 255)
-        : null;
+    const websiteUrl = toSafeHttpUrl(payload.websiteUrl)?.slice(0, 255) ?? null;
+    const providerUrl = toSafeHttpUrl(payload.providerUrl)?.slice(0, 255) ?? null;
     const openingHoursJson =
       Array.isArray(payload.openingHours) && payload.openingHours.length > 0
         ? JSON.stringify(
@@ -1179,12 +1174,12 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
         : (stop.phone ?? null);
     const websiteUrl =
       typeof payload.websiteUrl === "string"
-        ? payload.websiteUrl.trim().slice(0, 255) || null
-        : (stop.website_url ?? null);
+        ? (toSafeHttpUrl(payload.websiteUrl)?.slice(0, 255) ?? null)
+        : toSafeHttpUrl(stop.website_url);
     const providerUrl =
       typeof payload.providerUrl === "string"
-        ? payload.providerUrl.trim().slice(0, 255) || null
-        : (stop.provider_url ?? null);
+        ? (toSafeHttpUrl(payload.providerUrl)?.slice(0, 255) ?? null)
+        : toSafeHttpUrl(stop.provider_url);
     const openingHoursJson =
       Array.isArray(payload.openingHours)
         ? JSON.stringify(

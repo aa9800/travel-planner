@@ -10,6 +10,7 @@ import {
   getAiLabOverview,
   saveExtractedPlaces,
 } from "./aiLab.repository.js";
+import { buildYtDlpArgs, extractYouTubeVideoId } from "./youtubeUrl.js";
 
 const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
@@ -91,24 +92,6 @@ function decodeHtmlEntities(text) {
 
 function normalizeWhitespace(text) {
   return text.replace(/\s+/g, " ").trim();
-}
-
-function extractYouTubeVideoId(youtubeUrl) {
-  try {
-    const url = new URL(youtubeUrl);
-
-    if (url.hostname.includes("youtu.be")) {
-      return url.pathname.replace("/", "").trim();
-    }
-
-    if (url.hostname.includes("youtube.com")) {
-      return url.searchParams.get("v") ?? "";
-    }
-
-    return "";
-  } catch {
-    return "";
-  }
 }
 
 function extractJsonBlock(source, token) {
@@ -225,12 +208,12 @@ async function fetchTranscriptFromSubtitleEntry(entry) {
   return parseTranscriptXml(text);
 }
 
-async function fetchYouTubeBundleWithYtDlp(youtubeUrl) {
+async function fetchYouTubeBundleWithYtDlp(videoId) {
   for (const executablePath of ytDlpExecutableCandidates) {
     try {
       const { stdout } = await execFileAsync(
         executablePath,
-        ["--dump-single-json", "--no-warnings", "--skip-download", youtubeUrl],
+        buildYtDlpArgs(videoId),
         {
           windowsHide: true,
           maxBuffer: 20 * 1024 * 1024,
@@ -852,7 +835,7 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
     throw error;
   }
 
-  const ytDlpBundle = await fetchYouTubeBundleWithYtDlp(youtubeUrl);
+  const ytDlpBundle = await fetchYouTubeBundleWithYtDlp(videoId);
   const metadata = ytDlpBundle
     ? { title: ytDlpBundle.title }
     : await fetchYouTubeMetadata(videoId);

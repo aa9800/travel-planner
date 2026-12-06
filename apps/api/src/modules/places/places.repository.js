@@ -1,4 +1,5 @@
 import { getDbPool } from "../../database/mysql.js";
+import { toSafeHttpUrl } from "../../lib/safeUrl.js";
 
 function parseJsonValue(value, fallback) {
   if (!value) {
@@ -32,6 +33,46 @@ function buildFallbackProviderUrl(place) {
   }
 
   return "";
+}
+
+// A place is public when a published community route uses it; the viewer owns it when one of
+// their trips uses it or they saved it.
+export async function getPlaceAccess(placeId, viewerUserId) {
+  const db = getDbPool();
+  const id = Number(placeId);
+  const userId = viewerUserId ?? null;
+  const [rows] = await db.execute(
+    `
+      SELECT
+        EXISTS (
+          SELECT 1
+          FROM trip_stops ts
+          INNER JOIN trip_days td ON td.id = ts.trip_day_id
+          INNER JOIN community_routes cr ON cr.trip_id = td.trip_id
+          WHERE ts.place_id = ? AND cr.status = 'published'
+        ) AS linked_to_public_route,
+        (
+          EXISTS (
+            SELECT 1
+            FROM trip_stops ts
+            INNER JOIN trip_days td ON td.id = ts.trip_day_id
+            INNER JOIN trips t ON t.id = td.trip_id
+            WHERE ts.place_id = ? AND t.user_id = ?
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM favorites f
+            WHERE f.place_id = ? AND f.user_id = ?
+          )
+        ) AS owned_by_viewer
+    `,
+    [id, id, userId, id, userId],
+  );
+
+  return {
+    linkedToPublicRoute: Boolean(Number(rows[0]?.linked_to_public_route ?? 0)),
+    ownedByViewer: Boolean(Number(rows[0]?.owned_by_viewer ?? 0)),
+  };
 }
 
 export async function getPlaceDetail(placeId) {
@@ -107,8 +148,8 @@ export async function getPlaceDetail(placeId) {
     provider: normalizeProvider(place.provider),
     providerPlaceId: place.provider_place_id ?? "",
     phone: place.phone ?? "",
-    websiteUrl: place.website_url ?? "",
-    providerUrl: place.provider_url || buildFallbackProviderUrl(place),
+    websiteUrl: toSafeHttpUrl(place.website_url) ?? "",
+    providerUrl: toSafeHttpUrl(place.provider_url) ?? buildFallbackProviderUrl(place),
     openingHours: parseJsonValue(place.opening_hours_json, []),
     sourceType: place.source_type ?? "internal",
     lastSyncedAt: place.last_synced_at,

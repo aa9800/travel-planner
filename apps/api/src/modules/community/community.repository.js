@@ -728,6 +728,66 @@ export async function importCommunityRoute(userId, routeId) {
       );
     }
 
+    // updateTripStop rewrites the places row a stop points at, so the copy must own its rows.
+    // Clones are 'user' places, which cleanupUnusedPlace removes once no stop uses them.
+    const clonedPlaceIds = new Map();
+
+    for (const stop of stopRows) {
+      if (clonedPlaceIds.has(stop.place_id)) {
+        continue;
+      }
+
+      const clonedPlaceId = createId();
+      clonedPlaceIds.set(stop.place_id, clonedPlaceId);
+
+      await connection.execute(
+        `
+          INSERT INTO places (
+            id,
+            name,
+            category,
+            category_key,
+            address,
+            lat,
+            lng,
+            region,
+            provider,
+            provider_place_id,
+            phone,
+            website_url,
+            provider_url,
+            opening_hours_json,
+            raw_payload_json,
+            last_synced_at,
+            source_type,
+            thumbnail_url
+          )
+          SELECT
+            ?,
+            name,
+            category,
+            category_key,
+            address,
+            lat,
+            lng,
+            region,
+            provider,
+            provider_place_id,
+            phone,
+            website_url,
+            provider_url,
+            opening_hours_json,
+            raw_payload_json,
+            last_synced_at,
+            'user',
+            thumbnail_url
+          FROM places
+          WHERE id = ?
+        `,
+        [clonedPlaceId, stop.place_id],
+      );
+    }
+
     for (const stop of stopRows) {
       await connection.execute(
         `
@@ -755,7 +815,7 @@ export async function importCommunityRoute(userId, routeId) {
         [
           createId(),
           dayIdMap.get(stop.trip_day_id),
-          stop.place_id,
+          clonedPlaceIds.get(stop.place_id),
           stop.stop_order,
           stop.arrival_time,
           stop.leave_time,
