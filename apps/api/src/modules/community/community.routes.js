@@ -180,7 +180,15 @@ communityRouter.delete(
 
 communityRouter.post("/places/:placeId/save", requireAuth, async (req, res, next) => {
   try {
-    await saveCommunityPlace(req.auth.userId, req.params.placeId);
+    const saved = await saveCommunityPlace(req.auth.userId, req.params.placeId);
+
+    // A place the user may not view answers like a missing one, as GET /places/:placeId does.
+    if (!saved) {
+      res.status(404).json({
+        message: "장소 정보를 찾을 수 없습니다.",
+      });
+      return;
+    }
 
     res.status(201).json({
       message: "장소를 저장 목록에 담았습니다.",

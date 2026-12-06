@@ -85,3 +85,72 @@ test("item7: shared reference places (seed, ai-lab) stay public", async () => {
     assert.equal((await getPlace()).status, 200, sourceType);
   }
 });
+
+test("review3: unknown or empty source types are private unless public route or owner", async () => {
+  for (const sourceType of ["", null, "internal", "kakao", "imported", "USER"]) {
+    installPlace({ sourceType });
+    assert.equal((await getPlace()).status, 404, String(sourceType));
+
+    installPlace({ sourceType, publicRoute: true });
+    assert.equal((await getPlace()).status, 200, `${sourceType} on a published route`);
+
+    installPlace({ sourceType, ownerUserId: 42 });
+    assert.equal((await getPlace(ownerCookie)).status, 200, `${sourceType} for its owner`);
+  }
+});
+
+test("review1: a favorites row does not count as owning a place", async () => {
+  const { getPlaceAccess } = await import("../src/modules/places/places.repository.js");
+  const calls = installFakeDb(() => [[{ linked_to_public_route: 0, owned_by_viewer: 0 }]]);
+
+  await getPlaceAccess(7, 42);
+
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(calls[0].sql, /favorites/);
+});
+
+// Answers the save endpoint's queries for place 7; records favorites writes.
+function installSavablePlace({ sourceType, publicRoute = false, ownerUserId = null, exists = true }) {
+  return installFakeDb((sql, params) => {
+    if (/FROM users/.test(sql)) {
+      return [[{ id: 42, email: "o@example.com", nickname: "o", provider: "local", status: "active", role: "user" }]];
+    }
+    if (/FROM places\s+WHERE id = \?/.test(sql)) {
+      return exists ? [[{ id: 7, source_type: sourceType }]] : [[]];
+    }
+    if (/community_routes/.test(sql)) {
+      const viewer = params.find((value, index) => index > 0 && value !== 7);
+      return [[{
+        linked_to_public_route: publicRoute ? 1 : 0,
+        owned_by_viewer: ownerUserId !== null && viewer === ownerUserId ? 1 : 0,
+      }]];
+    }
+    return [[]];
+  });
+}
+
+async function savePlace() {
+  const response = await fetch(`${server.baseUrl}/api/community/places/7/save`, {
+    method: "POST",
+    headers: { cookie: ownerCookie },
+  });
+  return response.status;
+}
+
+test("review1: saving a private place the user cannot view is refused with no write", async () => {
+  for (const options of [{ sourceType: "user", ownerUserId: 99 }, { sourceType: "user", exists: false }, { sourceType: "" }]) {
+    const calls = installSavablePlace(options);
+
+    assert.equal(await savePlace(), 404, JSON.stringify(options));
+    assert.ok(!calls.some((c) => /INSERT INTO favorites/.test(c.sql)), JSON.stringify(options));
+  }
+});
+
+test("review1: places the user can view can still be saved", async () => {
+  for (const options of [{ sourceType: "seed" }, { sourceType: "user", publicRoute: true }, { sourceType: "user", ownerUserId: 42 }]) {
+    const calls = installSavablePlace(options);
+
+    assert.equal(await savePlace(), 201, JSON.stringify(options));
+    assert.ok(calls.some((c) => /INSERT INTO favorites/.test(c.sql)), JSON.stringify(options));
+  }
+});

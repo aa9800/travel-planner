@@ -9,12 +9,13 @@ export const placesRouter = Router();
 // Login is optional: community route pages show place details to anonymous visitors.
 placesRouter.get("/:placeId", async (req, res, next) => {
   try {
-    const place = await getPlaceDetail(req.params.placeId);
+    const session = await getUserSession(req.cookies?.[env.session.cookieName]);
+    const viewerUserId = session?.userId ?? null;
+    const place = await getPlaceDetail(req.params.placeId, viewerUserId);
     let visible = Boolean(place);
 
     if (place && isPrivatePlace(place)) {
-      const session = await getUserSession(req.cookies?.[env.session.cookieName]);
-      const access = await getPlaceAccess(place.id, session?.userId ?? null);
+      const access = await getPlaceAccess(place.id, viewerUserId);
       visible = canViewPlace(place, access);
     }
 

@@ -1,4 +1,6 @@
 import { getDbPool } from "../../database/mysql.js";
+import { canViewPlace, isPrivatePlace } from "../places/places.access.js";
+import { getPlaceAccess } from "../places/places.repository.js";
 
 function parseJsonValue(value, fallback) {
   if (!value) {
@@ -1183,8 +1185,36 @@ export async function deleteCommunityRouteComment(userId, routeId, commentId) {
   }
 }
 
+// Returns null, writing nothing, when the place is missing or the user may not view it
+// (same rule as GET /places/:placeId).
 export async function saveCommunityPlace(userId, placeId) {
   const db = getDbPool();
+  const id = Number(placeId);
+
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return null;
+  }
+
+  const [placeRows] = await db.execute(
+    `
+      SELECT id, source_type
+      FROM places
+      WHERE id = ?
+      LIMIT 1
+    `,
+    [id],
+  );
+  const place = placeRows[0];
+
+  if (!place) {
+    return null;
+  }
+
+  const candidate = { sourceType: place.source_type };
+  if (isPrivatePlace(candidate) && !canViewPlace(candidate, await getPlaceAccess(id, userId))) {
+    return null;
+  }
+
   const connection = await db.getConnection();
 
   try {
