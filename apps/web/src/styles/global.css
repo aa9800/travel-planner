@@ -4072,7 +4072,9 @@ button {
   }
 
   .planner-summary {
-    position: static;
+    position: relative;
+    right: auto;
+    bottom: auto;
     margin: 18px;
     flex-direction: column;
   }

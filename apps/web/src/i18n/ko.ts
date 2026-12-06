@@ -241,6 +241,7 @@ export const ko = {
   "planner.backToSetup": "설정으로 돌아가기",
   "planner.calculating": "계산 중",
   "planner.canvas.mapError": "지도를 불러오지 못했습니다.",
+  "planner.canvas.schematicDay": "{day}일차: {stops}",
   "planner.canvas.schematicNote": "장소 좌표로 그린 약도입니다. 이 환경에서는 실제 지도를 불러오지 못했습니다({reason}).",
   "planner.canvas.minutes": "{minutes}분",
   "planner.canvas.noCoords": "좌표가 있는 장소가 아직 없습니다.",

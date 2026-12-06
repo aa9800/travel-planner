@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlannerStop } from "@travel/shared";
 import { getDayAccent } from "@/lib/dayAccent";
+import { useT } from "@/i18n/LanguageProvider";
 
 type GeoStop = PlannerStop & { lat: number; lng: number };
 
@@ -31,6 +32,7 @@ function overlaps(a: Box, b: Box) {
 // so a route still reads as a route instead of an empty box. The viewBox follows the element's
 // pixel size, so the type sizes in CSS are the sizes on screen.
 export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
+  const t = useT();
   const frameRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(FALLBACK);
 
@@ -72,7 +74,6 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
 
     // Every marker is an obstacle; each label takes the first side (right, left, below, above)
     // that stays inside the frame and clear of markers and earlier labels.
-    const markerCount = points.length;
     const taken: Box[] = points.map((p) => ({
       x1: p.x - RADIUS,
       y1: p.y - RADIUS,
@@ -100,7 +101,8 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
         return { x1: left, y1: top, x2: left + w, y2: top + LABEL_HEIGHT };
       };
       const inside = (b: Box) => b.x1 >= 2 && b.x2 <= width - 2 && b.y1 >= 2 && b.y2 <= height - 2;
-      const isOwnMarker = (t: Box) => taken.indexOf(t) === pointIndex && pointIndex < markerCount;
+      const ownMarker = taken[pointIndex];
+      const isOwnMarker = (box: Box) => box === ownMarker;
       // Area shared with markers and earlier labels; leaving the frame costs more than any overlap.
       const cost = (c: (typeof candidates)[number]) => {
         const b = boxFor(c);
@@ -135,7 +137,9 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
   }, [stops, size]);
 
   const summary = layout
-    .map(([day, points]) => `Day ${day}: ${points.map((point) => point.stop.name).join(", ")}`)
+    .map(([day, points]) =>
+      t("planner.canvas.schematicDay", { day, stops: points.map((point) => point.stop.name).join(", ") }),
+    )
     .join(". ");
 
   return (

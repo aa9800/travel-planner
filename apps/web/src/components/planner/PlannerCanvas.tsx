@@ -37,9 +37,9 @@ function createTooltipHtml(label: string) {
   return `<div style="padding:6px 8px;border-radius:12px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 10px 24px rgba(15,23,42,.12);font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${label}</div>`;
 }
 
-function hasPoint(
-  point: TripLocationPoint | null | undefined,
-): point is TripLocationPoint & { lat: number; lng: number } {
+function hasPoint<T extends { lat?: number | null; lng?: number | null }>(
+  point: T | null | undefined,
+): point is T & { lat: number; lng: number } {
   return Boolean(
     point &&
       typeof point.lat === "number" &&
@@ -169,13 +169,7 @@ export function PlannerCanvas({
 
   const geoStops = useMemo(
     () =>
-      stops.filter(
-        (stop) =>
-          typeof stop.lat === "number" &&
-          typeof stop.lng === "number" &&
-          !Number.isNaN(stop.lat) &&
-          !Number.isNaN(stop.lng),
-      ),
+      stops.filter((stop) => hasPoint(stop)),
     [stops],
   );
 

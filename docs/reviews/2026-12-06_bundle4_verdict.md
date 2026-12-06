@@ -23,3 +23,17 @@
 | 15 | content.repository end_date 누락 가드, trips 날짜 toDateOnly 미적용(agy) | [판단] | 실제 풀은 dateStrings로 문자열 반환, 가짜 DB 한정 | 후속 과제 |
 | 16 | 분해형 한글 정규식(Codex) | [판단] | API는 완성형만 사용 | 수용하지 않음 |
 | 17 | R16 정정 문장(둘 다) | [맞음] | 결함 없음 | 없음 |
+
+## 3회째: 수정분 재검수 (Codex 단독, 4f7c021..5b6a8d0)
+
+| # | 지적 | 판정 | 근거 | 처리 |
+|---|---|---|---|---|
+| R1 | (0,0) 제외가 출발지에만 적용되고 방문지 geoStops에는 빠짐 | [맞음] | PlannerCanvas.tsx geoStops가 별도 조건 사용 | geoStops도 hasPoint 사용(제네릭으로 변경) |
+| R2 | 840px 이하에서 요약 카드가 static이라 z-index 무효 | [맞음] | global.css 모바일 구간 position: static | position: relative, right/bottom auto |
+| R3 | 영어 제목에 한국어 여행지명이 남음 | [판단] | 여행지명·장소명은 사용자 데이터라 원문 유지(장소 카드도 동일) | 수용하지 않음 |
+| R4 | 시험이 작은따옴표 값·자모·공백 문자 이스케이프를 놓침 | [판단] | 대응표는 큰따옴표만 사용, 1·2회째 9번과 같은 쟁점 | 수용하지 않음 |
+| R5 | 범위 밖 월·일(2026-13-01)을 자동 보정 | [판단] | DB DATE 값만 들어옴 | 수용하지 않음 |
+| R6 | 약도 접근 가능한 이름이 한국어 화면에서도 영어 | [맞음] | `Day ${day}` 고정 문자열 | planner.canvas.schematicDay 키 |
+| R7 | 라벨 배치 indexOf로 O(n³) | [맞음] | 순회마다 indexOf | taken[pointIndex] 참조 비교 |
+
+검수 3회를 모두 썼다. 3회째 확정 지적은 반영했고 남은 동작 결함은 없다고 판단한다.
