@@ -82,9 +82,6 @@ export function LoginPage() {
               />
               <span>{t("auth.login.remember")}</span>
             </label>
-            <button type="button" className="text-link-button">
-              {t("auth.login.forgot")}
-            </button>
           </div>
 
           {errorMessage ? (
@@ -103,19 +100,6 @@ export function LoginPage() {
             <ArrowRight size={16} />
           </button>
         </form>
-
-        <div className="login-divider">
-          <span>{t("auth.or")}</span>
-        </div>
-
-        <div className="login-alt-actions">
-          <button className="button button--secondary" type="button">
-            {t("auth.kakao")}
-          </button>
-          <button className="button button--secondary" type="button">
-            {t("auth.google")}
-          </button>
-        </div>
 
         <p className="login-helper-text">
           {t("auth.login.noAccount")} <Link to="/signup">{t("auth.signup.submit")}</Link>
