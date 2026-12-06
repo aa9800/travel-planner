@@ -1,5 +1,5 @@
 import { getDbPool } from "../../database/mysql.js";
-import { toSafeHttpUrl } from "../../lib/safeUrl.js";
+import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
 
 const CATEGORY_LABELS = {
   restaurant: "restaurant",
@@ -626,6 +626,7 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
         ts.id,
         ts.trip_day_id,
         td.day_number,
+        ts.place_id,
         p.name,
         ts.stop_order,
         ts.arrival_time,
@@ -944,8 +945,8 @@ export async function createTripStop(userId, tripId, payload) {
       typeof payload.phone === "string" && payload.phone.trim()
         ? payload.phone.trim().slice(0, 60)
         : null;
-    const websiteUrl = toSafeHttpUrl(payload.websiteUrl)?.slice(0, 255) ?? null;
-    const providerUrl = toSafeHttpUrl(payload.providerUrl)?.slice(0, 255) ?? null;
+    const websiteUrl = toStorableHttpUrl(payload.websiteUrl);
+    const providerUrl = toStorableHttpUrl(payload.providerUrl);
     const openingHoursJson =
       Array.isArray(payload.openingHours) && payload.openingHours.length > 0
         ? JSON.stringify(
@@ -1174,11 +1175,11 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
         : (stop.phone ?? null);
     const websiteUrl =
       typeof payload.websiteUrl === "string"
-        ? (toSafeHttpUrl(payload.websiteUrl)?.slice(0, 255) ?? null)
+        ? toStorableHttpUrl(payload.websiteUrl)
         : toSafeHttpUrl(stop.website_url);
     const providerUrl =
       typeof payload.providerUrl === "string"
-        ? (toSafeHttpUrl(payload.providerUrl)?.slice(0, 255) ?? null)
+        ? toStorableHttpUrl(payload.providerUrl)
         : toSafeHttpUrl(stop.provider_url);
     const openingHoursJson =
       Array.isArray(payload.openingHours)
