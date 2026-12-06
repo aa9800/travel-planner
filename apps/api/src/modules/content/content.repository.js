@@ -1,4 +1,5 @@
 import { dayOfMonth, formatDotDate, monthShort } from "../../lib/dateOnly.js";
+import { pickLocalizedText } from "../../lib/requestLang.js";
 import { getDbPool } from "../../database/mysql.js";
 import { getSavedAiPlaces } from "../ai-lab/aiLab.repository.js";
 
@@ -61,6 +62,19 @@ function formatDate(dateValue) {
   return formatDotDate(dateValue);
 }
 
+function formatDateRange(startDate, endDate) {
+  const start = formatDate(startDate);
+  const end = formatDate(endDate);
+
+  if (start && end) {
+    return start.slice(0, 4) === end.slice(0, 4)
+      ? `${start} - ${end.slice(5)}`
+      : `${start} - ${end}`;
+  }
+
+  return start || end;
+}
+
 function formatTime(dateValue) {
   return String(dateValue).slice(0, 5);
 }
@@ -101,14 +115,16 @@ function mapCategoryKey(value) {
   return "activity";
 }
 
-export async function getHomeContent() {
+export async function getHomeContent(lang = "ko") {
   const db = getDbPool();
   const [tripRows] = await db.execute(
     `
       SELECT
         t.id,
         t.title,
+        t.title_en,
         t.destination,
+        t.destination_en,
         t.start_date,
         t.days,
         t.theme_json,
@@ -119,7 +135,16 @@ export async function getHomeContent() {
       LEFT JOIN trip_stops ts ON ts.trip_day_id = td.id
       LEFT JOIN trip_analyses a ON a.trip_id = t.id
       WHERE t.featured_home = TRUE
-      GROUP BY t.id, t.title, t.destination, t.start_date, t.days, t.theme_json, a.optimization_score
+      GROUP BY
+        t.id,
+        t.title,
+        t.title_en,
+        t.destination,
+        t.destination_en,
+        t.start_date,
+        t.days,
+        t.theme_json,
+        a.optimization_score
       ORDER BY t.id ASC
       LIMIT 1
     `,
@@ -127,6 +152,10 @@ export async function getHomeContent() {
 
   const trip = tripRows[0];
   const theme = parseJsonValue(trip?.theme_json, {});
+  const localizedTripTitle = trip ? pickLocalizedText(lang, trip.title, trip.title_en) : "";
+  const localizedTripDestination = trip
+    ? pickLocalizedText(lang, trip.destination, trip.destination_en)
+    : "";
 
   const [trendRows] = await db.execute(
     `
@@ -141,12 +170,15 @@ export async function getHomeContent() {
       SELECT
         cr.id,
         cr.title,
+        cr.title_en,
         cr.description,
+        cr.description_en,
         cr.like_count,
         cr.theme,
         cr.thumbnail_url,
         u.nickname AS author,
-        t.destination
+        t.destination,
+        t.destination_en
       FROM community_routes cr
       INNER JOIN users u ON u.id = cr.author_user_id
       INNER JOIN trips t ON t.id = cr.trip_id
@@ -160,13 +192,15 @@ export async function getHomeContent() {
     upcomingTrip: {
       month: trip ? formatMonth(trip.start_date) : "",
       day: trip ? dayOfMonth(trip.start_date) : "",
-      title: trip?.title ?? "",
+      title: localizedTripTitle,
       description: trip
-        ? `${trip.destination}\uC5D0\uC11C \uCD9C\uBC1C \u00B7 \uCD1D ${trip.stop_count}\uAC1C \uC7A5\uC18C`
+        ? lang === "en"
+          ? `${localizedTripDestination} departure · ${trip.stop_count} stops`
+          : `${localizedTripDestination}\uC5D0\uC11C \uCD9C\uBC1C \u00B7 \uCD1D ${trip.stop_count}\uAC1C \uC7A5\uC18C`
         : "",
     },
     tripConfig: {
-      destination: trip?.destination ?? "",
+      destination: localizedTripDestination,
       days: trip?.days ?? 1,
       lunchTime: theme.lunchTime ?? "12:00",
       dinnerTime: theme.dinnerTime ?? "18:30",
@@ -179,9 +213,9 @@ export async function getHomeContent() {
     })),
     popularDestinations: popularRows.map((row) => ({
       id: String(row.id),
-      title: row.title,
-      description: row.description ?? "",
-      destination: row.destination,
+      title: pickLocalizedText(lang, row.title, row.title_en),
+      description: pickLocalizedText(lang, row.description ?? "", row.description_en),
+      destination: pickLocalizedText(lang, row.destination, row.destination_en),
       author: row.author,
       likes: Number(row.like_count ?? 0),
       theme: mapCommunityTheme(row.theme),
@@ -263,13 +297,14 @@ export async function getPlannerOverview() {
   };
 }
 
-export async function getCommunityRoutes() {
+export async function getCommunityRoutes(lang = "ko") {
   const db = getDbPool();
   const [routeRows] = await db.execute(
     `
       SELECT
         cr.id,
         cr.title,
+        cr.title_en,
         cr.like_count,
         cr.comment_count,
         cr.theme,
@@ -298,7 +333,7 @@ export async function getCommunityRoutes() {
 
   return routeRows.map((row) => ({
     id: String(row.id),
-    title: row.title,
+    title: pickLocalizedText(lang, row.title, row.title_en),
     author: row.author,
     likes: row.like_count,
     comments: row.comment_count,
@@ -324,7 +359,7 @@ export async function getAiLabOverview() {
   };
 }
 
-export async function getMySummary(userId) {
+export async function getMySummary(userId, lang = "ko") {
   const db = getDbPool();
   const [rows] = await db.execute(
     `
@@ -387,7 +422,9 @@ export async function getMySummary(userId) {
         cr.id AS route_id,
         cr.trip_id,
         cr.title,
+        cr.title_en,
         cr.description,
+        cr.description_en,
         cr.theme,
         cr.like_count,
         cr.comment_count,
@@ -396,6 +433,7 @@ export async function getMySummary(userId) {
         crb.created_at AS saved_at,
         u.nickname AS author,
         t.destination,
+        t.destination_en,
         t.start_date,
         t.end_date,
         t.days,
@@ -453,17 +491,17 @@ export async function getMySummary(userId) {
       return {
         id: String(row.route_id),
         tripId: String(row.trip_id),
-        title: row.title,
-        description: row.description ?? "",
+        title: pickLocalizedText(lang, row.title, row.title_en),
+        description: pickLocalizedText(lang, row.description ?? "", row.description_en),
         author: row.author,
         likes: Number(row.like_count ?? 0),
         comments: Number(row.comment_count ?? 0),
         forkCount: Number(row.fork_count ?? 0),
         theme: mapCommunityTheme(row.theme),
         tags: tagsByRouteId.get(row.route_id) ?? [],
-        destination: row.destination,
+        destination: pickLocalizedText(lang, row.destination, row.destination_en),
         days: Number(row.days ?? 1),
-        dateRange: `${formatDate(row.start_date)} - ${formatDate(row.end_date).slice(5)}`,
+        dateRange: formatDateRange(row.start_date, row.end_date),
         publishedAt: row.published_at,
         bookmarkedByMe: true,
         travelRegion: theme.travelRegion ?? "korea",

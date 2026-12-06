@@ -2,6 +2,10 @@
 // The pool sets dateStrings: ["DATE"]; these helpers also accept a Date and read its local fields.
 
 function parts(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
   if (typeof value === "string") {
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
     if (match) {

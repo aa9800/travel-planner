@@ -13,6 +13,7 @@ declare global {
   }
 }
 
+const MAP_LOAD_TIMEOUT_MS = 12_000;
 let googleMapsPromise: Promise<any> | null = null;
 let autocompleteSessionToken: any | null = null;
 const placeDetailsCache = new Map<string, PlaceDetails>();
@@ -271,28 +272,86 @@ export function loadGoogleMaps() {
     const existingScript = document.querySelector<HTMLScriptElement>(
       'script[data-google-maps-loader="true"]',
     );
+    const script = existingScript ?? document.createElement("script");
+    let settled = false;
+    let timeoutId: number | null = null;
 
-    const onReady = () => resolve(window.google);
+    const cleanup = () => {
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      script.removeEventListener("load", onReady);
+      script.removeEventListener("error", onError);
+    };
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      googleMapsPromise = null;
+      script.remove();
+      reject(new Error(message));
+    };
+
+    const onError = () => {
+      fail(translate("map.google.script"));
+    };
+
+    const onReady = async () => {
+      if (!window.google?.maps) {
+        fail(translate("map.google.script"));
+        return;
+      }
+
+      try {
+        if (
+          typeof window.google.maps.Map !== "function" &&
+          typeof window.google.maps.importLibrary === "function"
+        ) {
+          await window.google.maps.importLibrary("maps");
+        }
+
+        if (
+          typeof window.google?.maps?.Map !== "function" &&
+          typeof window.google?.maps?.importLibrary !== "function"
+        ) {
+          fail(translate("map.google.script"));
+          return;
+        }
+
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(window.google);
+      } catch {
+        fail(translate("map.google.script"));
+      }
+    };
+
+    timeoutId = window.setTimeout(() => {
+      fail(translate("map.google.timeout"));
+    }, MAP_LOAD_TIMEOUT_MS);
 
     if (existingScript) {
+      if (window.google?.maps) {
+        void onReady();
+        return;
+      }
+
       existingScript.addEventListener("load", onReady, { once: true });
-      existingScript.addEventListener(
-        "error",
-        () => reject(new Error(translate("map.google.script"))),
-        { once: true },
-      );
+      existingScript.addEventListener("error", onError, { once: true });
       return;
     }
 
-    const script = document.createElement("script");
     script.src =
       `https://maps.googleapis.com/maps/api/js?key=${apiKey}` +
       `&libraries=places&loading=async&v=weekly`;
     script.async = true;
     script.defer = true;
     script.dataset.googleMapsLoader = "true";
-    script.onload = onReady;
-    script.onerror = () => reject(new Error(translate("map.google.script")));
+    script.addEventListener("load", onReady, { once: true });
+    script.addEventListener("error", onError, { once: true });
     document.head.appendChild(script);
   });
 
