@@ -2,6 +2,7 @@ import { useT } from "@/i18n/LanguageProvider";
 import { CalendarDays, GitFork, Heart, MapPin, MessageSquare } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { CommunityRouteSummary } from "@/lib/contentApi";
+import { DAY_LINE_VARS } from "@/lib/dayAccent";
 
 type RouteMarketCardProps = {
   route: CommunityRouteSummary;
@@ -42,7 +43,7 @@ const imageSets: Record<CommunityRouteSummary["theme"], string[]> = {
   ],
 };
 
-const GALLERY_SIZE = 5;
+const GALLERY_SIZE = 3;
 
 // Routes that share a theme start at different photos, so the feed does not repeat one gallery.
 function galleryFor(route: CommunityRouteSummary) {
@@ -63,11 +64,25 @@ export function RouteMarketCard({ route }: RouteMarketCardProps) {
       <div className="community-post-card__header">
         <div className="community-post-card__avatar">{route.author.slice(0, 1)}</div>
         <div className="community-post-card__author">
-          <h3>{route.title}</h3>
+          <h3>
+            <Link to={`/community/${route.id}`}>{route.title}</Link>
+          </h3>
           <p>
             {t("community.cardSubtitle", { author: route.author, nights: Math.max(route.days - 1, 0), days: route.days })}
           </p>
         </div>
+        {route.days > 0 ? (
+          <span className="community-post-card__days" aria-label={t("community.dayDots", { count: route.days })}>
+            {Array.from({ length: Math.min(route.days, 6) }, (_, index) => (
+              <span
+                key={index}
+                className="day-dot"
+                style={{ backgroundColor: DAY_LINE_VARS[index % DAY_LINE_VARS.length] }}
+                aria-hidden="true"
+              />
+            ))}
+          </span>
+        ) : null}
       </div>
 
       <Link to={`/community/${route.id}`} className="community-post-card__gallery">

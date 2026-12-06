@@ -1,12 +1,17 @@
 import { useState } from "react";
+import { useT } from "@/i18n/LanguageProvider";
 
 type Lang = "en" | "ko";
 
 type SampleStop = {
   time: string;
   name: { en: string; ko: string };
+  short: { en: string; ko: string };
   x: number;
   y: number;
+  lx: number;
+  ly: number;
+  anchor: "start" | "middle" | "end";
   fromVideo?: boolean;
 };
 
@@ -22,54 +27,114 @@ const sampleDays: SampleDay[] = [
     day: 1,
     color: "var(--d1)",
     stops: [
-      { time: "10:20", name: { en: "Jeju Airport", ko: "제주국제공항" }, x: 262, y: 66 },
-      { time: "11:40", name: { en: "Hamdeok Beach", ko: "함덕해수욕장" }, x: 372, y: 74, fromVideo: true },
-      { time: "14:10", name: { en: "Seongsan Ilchulbong", ko: "성산일출봉" }, x: 548, y: 128, fromVideo: true },
-      { time: "16:30", name: { en: "Seopjikoji", ko: "섭지코지" }, x: 532, y: 166, fromVideo: true },
+      {
+        time: "10:20",
+        name: { en: "Jeju Airport", ko: "제주국제공항" },
+        short: { en: "Jeju Airport", ko: "제주공항" },
+        x: 262,
+        y: 66,
+        lx: 262,
+        ly: 46,
+        anchor: "middle",
+      },
+      {
+        time: "11:40",
+        name: { en: "Hamdeok Beach", ko: "함덕해수욕장" },
+        short: { en: "Hamdeok", ko: "함덕" },
+        x: 372,
+        y: 74,
+        lx: 378,
+        ly: 54,
+        anchor: "start",
+        fromVideo: true,
+      },
+      {
+        time: "14:10",
+        name: { en: "Seongsan Ilchulbong", ko: "성산일출봉" },
+        short: { en: "Seongsan", ko: "성산" },
+        x: 548,
+        y: 128,
+        lx: 544,
+        ly: 108,
+        anchor: "end",
+        fromVideo: true,
+      },
+      {
+        time: "16:30",
+        name: { en: "Seopjikoji", ko: "섭지코지" },
+        short: { en: "Seopjikoji", ko: "섭지코지" },
+        x: 532,
+        y: 166,
+        lx: 516,
+        ly: 184,
+        anchor: "end",
+        fromVideo: true,
+      },
     ],
   },
   {
     day: 2,
     color: "var(--d2)",
     stops: [
-      { time: "09:30", name: { en: "Dongmun Market", ko: "동문재래시장" }, x: 286, y: 82 },
-      { time: "11:50", name: { en: "Hyeopjae Beach", ko: "협재해수욕장" }, x: 92, y: 118, fromVideo: true },
-      { time: "14:00", name: { en: "Osulloc Tea Museum", ko: "오설록 티뮤지엄" }, x: 168, y: 214, fromVideo: true },
-      { time: "16:40", name: { en: "Sanbangsan", ko: "산방산" }, x: 214, y: 236 },
+      {
+        time: "09:30",
+        name: { en: "Dongmun Market", ko: "동문재래시장" },
+        short: { en: "Dongmun", ko: "동문시장" },
+        x: 286,
+        y: 82,
+        lx: 302,
+        ly: 86,
+        anchor: "start",
+      },
+      {
+        time: "11:50",
+        name: { en: "Hyeopjae Beach", ko: "협재해수욕장" },
+        short: { en: "Hyeopjae", ko: "협재" },
+        x: 92,
+        y: 118,
+        lx: 92,
+        ly: 98,
+        anchor: "middle",
+        fromVideo: true,
+      },
+      {
+        time: "14:00",
+        name: { en: "Osulloc Tea Museum", ko: "오설록 티뮤지엄" },
+        short: { en: "Osulloc", ko: "오설록" },
+        x: 168,
+        y: 214,
+        lx: 152,
+        ly: 218,
+        anchor: "end",
+        fromVideo: true,
+      },
+      {
+        time: "16:40",
+        name: { en: "Sanbangsan", ko: "산방산" },
+        short: { en: "Sanbangsan", ko: "산방산" },
+        x: 214,
+        y: 236,
+        lx: 230,
+        ly: 240,
+        anchor: "start",
+      },
     ],
   },
 ];
-
-const copy = {
-  en: {
-    title: "Sample trip · Jeju, 2 days",
-    fromVideo: "from the video",
-    day: (n: number) => `Day ${n}`,
-    mapLabel: "Map of a sample two-day Jeju trip with one route line per day",
-    sample: "Sample data",
-  },
-  ko: {
-    title: "견본 일정 · 제주 2일",
-    fromVideo: "영상에서 추출",
-    day: (n: number) => `${n}일차`,
-    mapLabel: "날짜별 노선으로 그린 제주 2일 견본 일정 지도",
-    sample: "견본 데이터",
-  },
-} as const;
 
 function linePath(stops: SampleStop[]) {
   return stops.map((stop, index) => `${index === 0 ? "M" : "L"}${stop.x} ${stop.y}`).join(" ");
 }
 
 export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
+  const t = useT();
   const [activeDay, setActiveDay] = useState<number | null>(null);
-  const t = copy[lang];
 
   return (
-    <figure className="sample-board" aria-label={t.title}>
+    <figure className="sample-board" aria-label={t("home.sampleBoardTitle")}>
       <figcaption className="sample-board__caption">
-        <span>{t.title}</span>
-        <span className="sample-board__tag">{t.sample}</span>
+        <span>{t("home.sampleBoardTitle")}</span>
+        <span className="sample-board__tag">{t("home.sampleBoardTag")}</span>
       </figcaption>
 
       <div className="sample-board__body">
@@ -77,7 +142,7 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
           className="sample-board__map"
           viewBox="0 0 620 290"
           role="img"
-          aria-label={t.mapLabel}
+          aria-label={t("home.sampleBoardMapLabel")}
         >
           <path
             className="sample-board__island"
@@ -87,6 +152,7 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
 
           {sampleDays.map((day) => {
             const dimmed = activeDay !== null && activeDay !== day.day;
+            const highlighted = activeDay === day.day;
             return (
               <g
                 key={day.day}
@@ -94,18 +160,47 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
                 style={{ ["--line" as string]: day.color }}
               >
                 <path className="sample-board__line" d={linePath(day.stops)} pathLength={1} />
-                {day.stops.map((stop) => (
-                  <circle
-                    key={stop.name.en}
-                    className="sample-board__station"
-                    cx={stop.x}
-                    cy={stop.y}
-                    r={7}
-                  />
+                {day.stops.map((stop, index) => (
+                  <g key={stop.name.en}>
+                    <circle
+                      className="sample-board__station"
+                      cx={stop.x}
+                      cy={stop.y}
+                      r={10}
+                    />
+                    <text
+                      className="sample-board__num"
+                      x={stop.x}
+                      y={stop.y}
+                      dy="3.5"
+                    >
+                      {index + 1}
+                    </text>
+                    {highlighted ? (
+                      <text
+                        className="sample-board__label"
+                        x={stop.lx}
+                        y={stop.ly}
+                        textAnchor={stop.anchor}
+                      >
+                        {stop.short[lang]}
+                      </text>
+                    ) : null}
+                  </g>
                 ))}
               </g>
             );
           })}
+
+          <g className="sample-board__compass" transform="translate(588 32)" aria-hidden="true">
+            <path d="M0 -13 L4.5 3 L0 0.5 L-4.5 3 Z" />
+            <text dy="16">N</text>
+          </g>
+
+          <g className="sample-board__scale" transform="translate(514 266)" aria-hidden="true">
+            <path d="M0 -4 V0 H74 V-4" />
+            <text x="37" y="-7">{t("home.sampleBoardScale")}</text>
+          </g>
         </svg>
 
         <ol className="sample-board__days">
@@ -118,10 +213,11 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
               onMouseLeave={() => setActiveDay(null)}
               onFocus={() => setActiveDay(day.day)}
               onBlur={() => setActiveDay(null)}
+              onClick={() => setActiveDay((current) => (current === day.day ? null : day.day))}
               tabIndex={0}
             >
               <span className="day-chip" style={{ ["--day" as string]: day.color }}>
-                {t.day(day.day)}
+                {t("home.sampleBoardDay", { day: day.day })}
               </span>
               <ol className="sample-board__stops">
                 {day.stops.map((stop) => (
@@ -129,7 +225,7 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
                     <time className="sample-board__time">{stop.time}</time>
                     <span className="sample-board__name">{stop.name[lang]}</span>
                     {stop.fromVideo ? (
-                      <span className="sample-board__source">{t.fromVideo}</span>
+                      <span className="sample-board__source">{t("home.sampleBoardFromVideo")}</span>
                     ) : null}
                   </li>
                 ))}

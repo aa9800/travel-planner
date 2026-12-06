@@ -65,6 +65,7 @@ export function AppShell() {
   }, []);
 
   const flowStep = flowStepForPath(location.pathname);
+  const isHome = location.pathname === "/home" || location.pathname === "/";
 
   return (
     <div className="app-shell">
@@ -73,58 +74,71 @@ export function AppShell() {
       </a>
 
       <header className="topbar">
-        <NavLink to="/home" className="brand brand--wordmark">
-          <strong className="brand__wordmark">TripFlow</strong>
-        </NavLink>
-
-        <nav className="nav" aria-label={t("nav.main")}>
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
-            >
-              {t(item.label)}
-            </NavLink>
-          ))}
-          {authUser?.role === "admin" ? (
-            <NavLink
-              to="/admin"
-              className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
-            >
-              {t("nav.admin")}
-            </NavLink>
-          ) : null}
-        </nav>
-
-        <div className="topbar__actions">
-          <div className="lang-toggle" role="group" aria-label={t("common.language")}>
-            {languageOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={lang === option.value ? "lang-toggle__option is-active" : "lang-toggle__option"}
-                aria-pressed={lang === option.value}
-                lang={option.value}
-                onClick={() => setLang(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          <NavLink to={authUser ? "/my" : "/login"} className="profile-link">
-            <UserCircle2 size={18} aria-hidden="true" />
-            {authUser ? t("nav.my") : t("nav.login")}
+        <div className="topbar__inner">
+          <NavLink to="/home" className="brand brand--wordmark">
+            <strong className="brand__wordmark">TripFlow</strong>
           </NavLink>
+
+          <nav className="nav" aria-label={t("nav.main")}>
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
+              >
+                {t(item.label)}
+              </NavLink>
+            ))}
+            {authUser?.role === "admin" ? (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
+              >
+                {t("nav.admin")}
+              </NavLink>
+            ) : null}
+          </nav>
+
+          <div className="topbar__actions">
+            <div className="lang-toggle" role="group" aria-label={t("common.language")}>
+              {languageOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={lang === option.value ? "lang-toggle__option is-active" : "lang-toggle__option"}
+                  aria-pressed={lang === option.value}
+                  lang={option.value}
+                  onClick={() => setLang(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <NavLink to={authUser ? "/my" : "/login"} className="profile-link">
+              <UserCircle2 size={18} aria-hidden="true" />
+              {authUser ? t("nav.my") : t("nav.login")}
+            </NavLink>
+          </div>
         </div>
       </header>
 
-      <main id="main" className="page-frame" tabIndex={-1}>
+      <main id="main" className={isHome ? "page-frame page-frame--home" : "page-frame"} tabIndex={-1}>
         <div className="page-frame__content">
           {flowStep ? <FlowLine current={flowStep} className="page-flow" /> : null}
           <Outlet />
         </div>
       </main>
+
+      <footer className="site-colophon">
+        <div className="site-colophon__inner">
+          <span>TripFlow · {t("footer.tagline")}</span>
+          <nav className="site-colophon__links" aria-label={t("footer.nav")}>
+            <NavLink to="/place-extraction">{t("nav.extract")}</NavLink>
+            <NavLink to="/planner">{t("nav.planner")}</NavLink>
+            <NavLink to="/community">{t("nav.community")}</NavLink>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }
