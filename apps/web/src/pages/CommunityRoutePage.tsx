@@ -65,6 +65,18 @@ function formatCommentDate(value: string) {
   });
 }
 
+// day.date is a calendar date ("YYYY-MM-DD"); build it from parts so no timezone moves it.
+function formatDayDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? "");
+
+  if (!match) {
+    return value;
+  }
+
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.toLocaleDateString(getLocale(), { month: "short", day: "numeric", weekday: "short" });
+}
+
 function mapRouteStopsToPlannerStops(route: CommunityRouteDetail): PlannerStop[] {
   return route.days.flatMap((day) =>
     day.stops.map((stop) => ({
@@ -482,7 +494,7 @@ export function CommunityRoutePage() {
                 <div className="community-route-hero__avatar">{route.author.slice(0, 1)}</div>
                 <div className="community-route-hero__author-copy">
                   <strong>{route.author}</strong>
-                  <p>{t("route.destNights", { destination: route.destination, nights: route.daysCount, days: route.daysCount + 1 })}</p>
+                  <p>{t("route.destNights", { destination: route.destination, nights: Math.max(route.daysCount - 1, 0), days: route.daysCount })}</p>
                 </div>
                 <div className="community-route-hero__stats">
                   <span>
@@ -537,7 +549,7 @@ export function CommunityRoutePage() {
                     <span className="community-route-day-card__badge">Day {day.dayNumber}</span>
                     <div>
                       <h2>{day.title}</h2>
-                      <p>{day.date}</p>
+                      <p>{formatDayDate(day.date)}</p>
                     </div>
                   </div>
 

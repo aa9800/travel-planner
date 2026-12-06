@@ -15,6 +15,8 @@ export function getDbPool() {
       waitForConnections: true,
       queueLimit: 0,
       charset: "utf8mb4",
+      // DATE columns stay "YYYY-MM-DD"; as Date objects they shift a day in UTC JSON.
+      dateStrings: ["DATE"],
     });
   }
 

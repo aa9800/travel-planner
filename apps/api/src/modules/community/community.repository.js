@@ -1,3 +1,4 @@
+import { formatDotDate, todayLocal, toDateOnly } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
 import { canViewPlace, isPrivatePlace } from "../places/places.access.js";
 import { getPlaceAccess } from "../places/places.repository.js";
@@ -27,14 +28,10 @@ function createId() {
 }
 
 function formatDateRange(startDate, endDate) {
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const formattedStart = `${start.getFullYear()}.${String(start.getMonth() + 1).padStart(2, "0")}.${String(
-    start.getDate(),
-  ).padStart(2, "0")}`;
-  const formattedEnd = `${String(end.getMonth() + 1).padStart(2, "0")}.${String(end.getDate()).padStart(2, "0")}`;
+  const start = formatDotDate(startDate);
+  const end = formatDotDate(endDate);
 
-  return `${formattedStart} - ${formattedEnd}`;
+  return start && end ? `${start} - ${end.slice(5)}` : start;
 }
 
 function mapCommunityTheme(value) {
@@ -58,8 +55,8 @@ function normalizePublishText(value, fallback, maxLength = 120) {
   return (normalized || fallback).slice(0, maxLength);
 }
 
-function formatSqlDate(date = new Date()) {
-  return date.toISOString().slice(0, 10);
+function formatSqlDate() {
+  return todayLocal();
 }
 
 function normalizePublishTags(tags) {
@@ -367,7 +364,7 @@ export async function getCommunityRouteDetail(routeId, userId = null) {
   const days = dayRows.map((day) => ({
     id: String(day.id),
     dayNumber: Number(day.day_number),
-    date: day.date,
+    date: toDateOnly(day.date),
     title: `${day.day_number}일차 (${route.destination})`,
     stops: stopRows
       .filter((stop) => Number(stop.day_number) === Number(day.day_number))

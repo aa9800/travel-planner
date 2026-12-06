@@ -423,7 +423,7 @@ export function MyPage() {
                     <span className="my-list-item__badge">{t("my.communityRoute")}</span>
                     <h3>{route.title}</h3>
                     <p>
-                      {t("my.routeLine", { destination: route.destination, nights: route.days, days: route.days + 1 })}
+                      {t("my.routeLine", { destination: route.destination, nights: Math.max(route.days - 1, 0), days: route.days })}
                     </p>
                     <small>
                       {t("my.routeStats", { author: route.author, likes: route.likes, comments: route.comments })}

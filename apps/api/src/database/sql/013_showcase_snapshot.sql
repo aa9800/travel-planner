@@ -63,3 +63,14 @@ INSERT INTO `community_route_comments` VALUES (32001,16001,2009,'공항에서 �
 INSERT INTO `trend_snapshots` VALUES (20001,'성수 연무장길',1,'팝업','서울','2026-06-08'),(20002,'강릉 안목해변',2,'카페','강릉','2026-06-08'),(20003,'경주 황리단길',3,'한옥','경주','2026-06-08'),(20004,'여수 낭만포차거리',4,'야경','여수','2026-06-08');
 
 
+
+-- The snapshot stored each trip's start/end a day off from its own day rows (a timezone slip
+-- when it was exported). Align them with the days so list and detail pages agree.
+UPDATE trips t
+INNER JOIN (
+  SELECT trip_id, MIN(`date`) AS first_day, MAX(`date`) AS last_day
+  FROM trip_days
+  WHERE trip_id BETWEEN 13001 AND 13010
+  GROUP BY trip_id
+) d ON d.trip_id = t.id
+SET t.start_date = d.first_day, t.end_date = d.last_day;

@@ -65,7 +65,7 @@ export function RouteMarketCard({ route }: RouteMarketCardProps) {
         <div className="community-post-card__author">
           <h3>{route.title}</h3>
           <p>
-            {t("community.cardSubtitle", { author: route.author, nights: route.days, days: route.days + 1 })}
+            {t("community.cardSubtitle", { author: route.author, nights: Math.max(route.days - 1, 0), days: route.days })}
           </p>
         </div>
       </div>

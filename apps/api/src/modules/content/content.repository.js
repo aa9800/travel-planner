@@ -1,3 +1,4 @@
+import { dayOfMonth, formatDotDate, monthShort } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
 import { getSavedAiPlaces } from "../ai-lab/aiLab.repository.js";
 
@@ -53,17 +54,11 @@ async function getLatestTripAnalysis(connection, tripId) {
 }
 
 function formatMonth(dateValue) {
-  const date = new Date(dateValue);
-  return date.toLocaleString("en-US", { month: "short" });
+  return monthShort(dateValue);
 }
 
 function formatDate(dateValue) {
-  const date = new Date(dateValue);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}.${month}.${day}`;
+  return formatDotDate(dateValue);
 }
 
 function formatTime(dateValue) {
@@ -164,7 +159,7 @@ export async function getHomeContent() {
   return {
     upcomingTrip: {
       month: trip ? formatMonth(trip.start_date) : "",
-      day: trip ? String(new Date(trip.start_date).getDate()) : "",
+      day: trip ? dayOfMonth(trip.start_date) : "",
       title: trip?.title ?? "",
       description: trip
         ? `${trip.destination}\uC5D0\uC11C \uCD9C\uBC1C \u00B7 \uCD1D ${trip.stop_count}\uAC1C \uC7A5\uC18C`

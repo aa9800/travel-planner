@@ -1,3 +1,4 @@
+import { addDaysToDate, todayLocal } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
 import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
 
@@ -33,10 +34,7 @@ function createId() {
 }
 
 function addDays(baseDate, offset) {
-  const date = new Date(baseDate);
-  date.setDate(date.getDate() + offset);
-
-  return date.toISOString().slice(0, 10);
+  return addDaysToDate(baseDate, offset);
 }
 
 function parseJsonValue(value, fallback) {
@@ -86,7 +84,7 @@ function normalizeDays(days) {
 
 function normalizeDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return new Date().toISOString().slice(0, 10);
+    return todayLocal();
   }
 
   return value;
