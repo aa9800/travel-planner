@@ -70,11 +70,11 @@ API keys are optional. Without a Gemini key, place extraction falls back to a ru
 
 ## Team and my role
 
-TripFlow was built by a team as a university graduation project. I was the team lead, responsible for overall planning and the content and UX design of the service.
+TripFlow was built together by a small team as a university graduation project, without a strict split of who wrote which part. I led the team and drove the overall planning and the content and UX design of the service. The 2026 clean-up (security fixes with tests, Docker setup, bilingual UI and redesign) was done afterwards with AI coding assistance.
 
 ## 한국어 요약
 
-TripFlow는 유튜브 여행 영상의 자막에서 장소를 뽑아, 날짜별 일정과 지도 위 동선으로 정리해 주는 여행 플래너입니다. 팀 졸업작품이며, 저는 팀장으로서 전체 기획과 서비스의 내용·화면 설계를 맡았습니다.
+TripFlow는 유튜브 여행 영상의 자막에서 장소를 뽑아, 날짜별 일정과 지도 위 동선으로 정리해 주는 여행 플래너입니다. 팀원들과 함께 만든 졸업작품이며, 저는 팀장으로서 전체 기획과 서비스의 내용·화면 설계를 이끌었습니다.
 
 - **영상에서 장소 추출:** 유튜브 링크를 넣으면 자막을 받아 Gemini로 장소를 찾고, Google 지도(해외)나 카카오맵(국내)과 맞춰 후보를 보여 줍니다.
 - **날짜별 배치와 동선 확인:** 장소를 날짜에 넣으면 날짜마다 다른 색의 노선으로 지도에 그리고, 이동 시간과 거리를 계산합니다(Haversine, Google Routes, Kakao Mobility).
