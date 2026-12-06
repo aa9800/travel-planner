@@ -40,3 +40,35 @@ test("item5: set values still win", async () => {
   assert.equal(env.port, 5000);
   assert.equal(env.gemini.model, "gemini-x");
 });
+
+test("review6: whitespace-only required variables count as missing", async () => {
+  for (const name of ["MYSQL_HOST", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DATABASE"]) {
+    await assert.rejects(loadEnv({ [name]: "   " }), new RegExp(`Missing required environment variable: ${name}`));
+  }
+});
+
+test("review5: YT_DLP_PATH is read into env config, blank counts as unset", async () => {
+  assert.equal((await loadEnv({ YT_DLP_PATH: "  " })).ytDlp.path, undefined);
+  assert.equal((await loadEnv({ YT_DLP_PATH: undefined })).ytDlp.path, undefined);
+  assert.equal((await loadEnv({ YT_DLP_PATH: " /opt/yt-dlp " })).ytDlp.path, "/opt/yt-dlp");
+});
+
+test("review9: env.js skips apps/api/.env when TRIPFLOW_SKIP_DOTENV=1", async () => {
+  const dotenv = (await import("dotenv")).default;
+  const original = dotenv.config;
+  let loads = 0;
+  dotenv.config = () => {
+    loads += 1;
+    return { parsed: {} };
+  };
+
+  try {
+    await loadEnv({ TRIPFLOW_SKIP_DOTENV: "1" });
+    assert.equal(loads, 0);
+
+    await loadEnv({ TRIPFLOW_SKIP_DOTENV: undefined });
+    assert.equal(loads, 1);
+  } finally {
+    dotenv.config = original;
+  }
+});

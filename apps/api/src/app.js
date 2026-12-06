@@ -45,7 +45,8 @@ export function createApp() {
   app.use("/api", apiRouter);
 
   app.use((error, _req, res, _next) => {
-    const status = Number.isInteger(error.status) && error.status >= 400 ? error.status : 500;
+    const status =
+      Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
 
     // Only deliberate 4xx messages reach the client; 5xx details (SQL, hosts, stack) stay in the log.
     if (status >= 500) {

@@ -5,14 +5,18 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-dotenv.config({
-  path: path.resolve(__dirname, "../../.env"),
-});
+// Tests set TRIPFLOW_SKIP_DOTENV=1 so a developer's apps/api/.env cannot change their results.
+if (process.env.TRIPFLOW_SKIP_DOTENV !== "1") {
+  dotenv.config({
+    path: path.resolve(__dirname, "../../.env"),
+  });
+}
 
+// Whitespace-only counts as missing; a set value is returned as is.
 function requireEnv(name) {
   const value = process.env[name];
 
-  if (!value) {
+  if (typeof value !== "string" || !value.trim()) {
     throw new Error(`Missing required environment variable: ${name}`);
   }
 
@@ -77,5 +81,9 @@ export const env = {
   gemini: {
     apiKey: readEnv("GEMINI_API_KEY") ?? "",
     model: readEnv("GEMINI_MODEL") ?? "gemini-2.5-flash",
+  },
+  ytDlp: {
+    // Unset: try yt-dlp on PATH, then a binary in tools/.
+    path: readEnv("YT_DLP_PATH"),
   },
 };

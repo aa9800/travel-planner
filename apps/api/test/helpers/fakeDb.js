@@ -4,6 +4,7 @@ import { getDbPool } from "../../src/database/mysql.js";
 
 // Replaces the pool's query methods so repository code runs without MySQL.
 // handler(sql, params) returns the mysql2 result tuple, e.g. [rows].
+// calls also records transaction boundaries as { sql: "BEGIN" | "COMMIT" | "ROLLBACK" }.
 export function installFakeDb(handler) {
   const pool = getDbPool();
   const calls = [];
@@ -14,9 +15,15 @@ export function installFakeDb(handler) {
   const connection = {
     execute,
     query: execute,
-    beginTransaction: async () => {},
-    commit: async () => {},
-    rollback: async () => {},
+    beginTransaction: async () => {
+      calls.push({ sql: "BEGIN", params: [] });
+    },
+    commit: async () => {
+      calls.push({ sql: "COMMIT", params: [] });
+    },
+    rollback: async () => {
+      calls.push({ sql: "ROLLBACK", params: [] });
+    },
     release() {},
   };
 
