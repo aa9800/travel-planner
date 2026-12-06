@@ -53,7 +53,7 @@ export function HomePage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [lang]);
 
   const slides = useMemo(
     () => (shelf.status === "ready" ? routesToSlides(shelf.routes) : null),

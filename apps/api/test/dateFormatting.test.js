@@ -107,6 +107,133 @@ test("trips: updateTripStop keeps existing trip_day_id when dayNumber is omitted
 
   const stopUpdate = calls.find((c) => /UPDATE trip_stops/.test(c.sql));
   assert.equal(stopUpdate.params[0], 202, "existing day 2 trip_day_id must be preserved");
+  assert.equal(stopUpdate.params[1], 1, "existing stop_order must be preserved");
+});
+
+test("trips: updateTripStop preserves stop_order over 999, appends when moving day, and reorders accurately", async () => {
+  // 1) stop_order = 1001 is preserved without clamping to 999
+  const calls1001 = installFakeDb((sql) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ id: 10, user_id: 42, title: "Test", destination: "서울", days: 2 }]];
+    }
+    if (/FROM trip_stops ts/.test(sql) && /WHERE ts\.id = \? AND td\.trip_id = \?/.test(sql)) {
+      return [[{
+        id: 501,
+        trip_day_id: 202,
+        place_id: 301,
+        stop_order: 1001,
+        arrival_time: "14:00:00",
+        transport_type: "walk",
+        travel_minutes_from_prev: 0,
+        distance_km_from_prev: 0,
+        category_key: "cafe",
+        stay_minutes: 60,
+        is_forked: 0,
+        name: "카페",
+        address: "서울",
+        lat: 37.5,
+        lng: 127.0,
+      }]];
+    }
+    return [[]];
+  });
+
+  await updateTripStop(42, 10, 501, { name: "카페 수정" });
+  const update1001 = calls1001.find((c) => /UPDATE trip_stops\s+SET\s+trip_day_id/.test(c.sql));
+  assert.equal(update1001.params[0], 202);
+  assert.equal(update1001.params[1], 1001, "stop_order > 999 must not be clamped when omitted");
+
+  // 2) moving to another day without stopOrder appends to next day's max + 1
+  const callsMove = installFakeDb((sql) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ id: 10, user_id: 42, title: "Test", destination: "서울", days: 2 }]];
+    }
+    if (/FROM trip_stops ts/.test(sql) && /WHERE ts\.id = \? AND td\.trip_id = \?/.test(sql)) {
+      return [[{
+        id: 501,
+        trip_day_id: 201,
+        place_id: 301,
+        stop_order: 1,
+        arrival_time: "10:00:00",
+        transport_type: "walk",
+        travel_minutes_from_prev: 0,
+        distance_km_from_prev: 0,
+        category_key: "cafe",
+        stay_minutes: 60,
+        is_forked: 0,
+        name: "카페",
+        address: "서울",
+        lat: 37.5,
+        lng: 127.0,
+      }]];
+    }
+    if (/FROM trip_days\s+WHERE trip_id = \? AND day_number = \?/.test(sql)) {
+      return [[{ id: 202 }]];
+    }
+    if (/MAX\(stop_order\)/.test(sql)) {
+      return [[{ nextOrder: 4 }]];
+    }
+    return [[]];
+  });
+
+  await updateTripStop(42, 10, 501, { dayNumber: 2 });
+  const updateMove = callsMove.find((c) => /UPDATE trip_stops\s+SET\s+trip_day_id/.test(c.sql));
+  assert.equal(updateMove.params[0], 202);
+  assert.equal(updateMove.params[1], 4, "moving day without stopOrder should append to destination day");
+
+  // 3) explicit stopOrder to an earlier position wins tie-break over existing stop at that order
+  const stateStops = [
+    { id: 10, trip_day_id: 201, stop_order: 1, arrival_time: "09:00:00" },
+    { id: 20, trip_day_id: 201, stop_order: 2, arrival_time: "11:00:00" },
+    { id: 30, trip_day_id: 201, stop_order: 3, arrival_time: "13:00:00" },
+  ];
+  installFakeDb((sql, params) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ id: 10, user_id: 42, title: "Test", destination: "서울", days: 1 }]];
+    }
+    if (/FROM trip_stops ts/.test(sql) && /WHERE ts\.id = \? AND td\.trip_id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[0]);
+      return [[{
+        ...target,
+        place_id: 300,
+        transport_type: "walk",
+        travel_minutes_from_prev: 0,
+        distance_km_from_prev: 0,
+        category_key: "cafe",
+        stay_minutes: 60,
+        is_forked: 0,
+        name: "카페",
+        address: "서울",
+        lat: 37.5,
+        lng: 127.0,
+      }]];
+    }
+    if (/UPDATE trip_stops\s+SET\s+trip_day_id/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[13]);
+      if (target) {
+        target.trip_day_id = params[0];
+        target.stop_order = params[1];
+        target.arrival_time = params[2];
+      }
+      return [[]];
+    }
+    if (/SELECT id\s+FROM trip_stops\s+WHERE trip_day_id = \?/.test(sql)) {
+      const sorted = stateStops
+        .filter((s) => s.trip_day_id === params[0])
+        .sort((a, b) => a.stop_order - b.stop_order || a.arrival_time.localeCompare(b.arrival_time) || a.id - b.id);
+      return [sorted.map((s) => ({ id: s.id }))];
+    }
+    if (/UPDATE trip_stops\s+SET stop_order = \?\s+WHERE id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[1]);
+      if (target) target.stop_order = params[0];
+      return [[]];
+    }
+    return [[]];
+  });
+
+  await updateTripStop(42, 10, 30, { stopOrder: 1 });
+  const orderedIds = [...stateStops].sort((a, b) => a.stop_order - b.stop_order).map((s) => s.id);
+  assert.deepEqual(orderedIds, [30, 10, 20]);
 });
 
 test("content: getMySummary guards missing end_date and preserves cross-year end date", async () => {

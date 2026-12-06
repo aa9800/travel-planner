@@ -1,4 +1,5 @@
 import { dayOfMonth, formatDotDate, monthShort } from "../../lib/dateOnly.js";
+import { executeLocalizedQuery } from "../../lib/localizedQuery.js";
 import { pickLocalizedText } from "../../lib/requestLang.js";
 import { getDbPool } from "../../database/mysql.js";
 import { getSavedAiPlaces } from "../ai-lab/aiLab.repository.js";
@@ -117,7 +118,8 @@ function mapCategoryKey(value) {
 
 export async function getHomeContent(lang = "ko") {
   const db = getDbPool();
-  const [tripRows] = await db.execute(
+  const [tripRows] = await executeLocalizedQuery(
+    db,
     `
       SELECT
         t.id,
@@ -148,11 +150,39 @@ export async function getHomeContent(lang = "ko") {
       ORDER BY t.id ASC
       LIMIT 1
     `,
+    `
+      SELECT
+        t.id,
+        t.title,
+        t.destination,
+        t.start_date,
+        t.days,
+        t.theme_json,
+        a.optimization_score,
+        COUNT(ts.id) AS stop_count
+      FROM trips t
+      LEFT JOIN trip_days td ON td.trip_id = t.id
+      LEFT JOIN trip_stops ts ON ts.trip_day_id = td.id
+      LEFT JOIN trip_analyses a ON a.trip_id = t.id
+      WHERE t.featured_home = TRUE
+      GROUP BY
+        t.id,
+        t.title,
+        t.destination,
+        t.start_date,
+        t.days,
+        t.theme_json,
+        a.optimization_score
+      ORDER BY t.id ASC
+      LIMIT 1
+    `,
   );
 
   const trip = tripRows[0];
   const theme = parseJsonValue(trip?.theme_json, {});
   const localizedTripTitle = trip ? pickLocalizedText(lang, trip.title, trip.title_en) : "";
+  const hasEnglishDestination =
+    typeof trip?.destination_en === "string" && trip.destination_en.trim().length > 0;
   const localizedTripDestination = trip
     ? pickLocalizedText(lang, trip.destination, trip.destination_en)
     : "";
@@ -165,7 +195,8 @@ export async function getHomeContent(lang = "ko") {
     `,
   );
 
-  const [popularRows] = await db.execute(
+  const [popularRows] = await executeLocalizedQuery(
+    db,
     `
       SELECT
         cr.id,
@@ -186,6 +217,23 @@ export async function getHomeContent(lang = "ko") {
       ORDER BY cr.like_count DESC, cr.comment_count DESC, cr.published_at DESC, cr.id DESC
       LIMIT 6
     `,
+    `
+      SELECT
+        cr.id,
+        cr.title,
+        cr.description,
+        cr.like_count,
+        cr.theme,
+        cr.thumbnail_url,
+        u.nickname AS author,
+        t.destination
+      FROM community_routes cr
+      INNER JOIN users u ON u.id = cr.author_user_id
+      INNER JOIN trips t ON t.id = cr.trip_id
+      WHERE cr.status = 'published'
+      ORDER BY cr.like_count DESC, cr.comment_count DESC, cr.published_at DESC, cr.id DESC
+      LIMIT 6
+    `,
   );
 
   return {
@@ -194,9 +242,9 @@ export async function getHomeContent(lang = "ko") {
       day: trip ? dayOfMonth(trip.start_date) : "",
       title: localizedTripTitle,
       description: trip
-        ? lang === "en"
+        ? lang === "en" && hasEnglishDestination
           ? `${localizedTripDestination} departure · ${trip.stop_count} stops`
-          : `${localizedTripDestination}\uC5D0\uC11C \uCD9C\uBC1C \u00B7 \uCD1D ${trip.stop_count}\uAC1C \uC7A5\uC18C`
+          : `${trip.destination}\uC5D0\uC11C \uCD9C\uBC1C \u00B7 \uCD1D ${trip.stop_count}\uAC1C \uC7A5\uC18C`
         : "",
     },
     tripConfig: {
@@ -299,12 +347,25 @@ export async function getPlannerOverview() {
 
 export async function getCommunityRoutes(lang = "ko") {
   const db = getDbPool();
-  const [routeRows] = await db.execute(
+  const [routeRows] = await executeLocalizedQuery(
+    db,
     `
       SELECT
         cr.id,
         cr.title,
         cr.title_en,
+        cr.like_count,
+        cr.comment_count,
+        cr.theme,
+        u.nickname AS author
+      FROM community_routes cr
+      INNER JOIN users u ON u.id = cr.author_user_id
+      ORDER BY cr.id ASC
+    `,
+    `
+      SELECT
+        cr.id,
+        cr.title,
         cr.like_count,
         cr.comment_count,
         cr.theme,
@@ -415,7 +476,8 @@ export async function getMySummary(userId, lang = "ko") {
     })),
   ].sort((left, right) => new Date(right.date).getTime() - new Date(left.date).getTime());
 
-  const [bookmarkedRouteRows] = await db.execute(
+  const [bookmarkedRouteRows] = await executeLocalizedQuery(
+    db,
     `
       SELECT
         crb.id,
@@ -434,6 +496,33 @@ export async function getMySummary(userId, lang = "ko") {
         u.nickname AS author,
         t.destination,
         t.destination_en,
+        t.start_date,
+        t.end_date,
+        t.days,
+        t.theme_json
+      FROM community_route_bookmarks crb
+      INNER JOIN community_routes cr ON cr.id = crb.community_route_id
+      INNER JOIN users u ON u.id = cr.author_user_id
+      INNER JOIN trips t ON t.id = cr.trip_id
+      WHERE crb.user_id = ? AND cr.status = 'published'
+      ORDER BY crb.created_at DESC, crb.id DESC
+      LIMIT 12
+    `,
+    `
+      SELECT
+        crb.id,
+        cr.id AS route_id,
+        cr.trip_id,
+        cr.title,
+        cr.description,
+        cr.theme,
+        cr.like_count,
+        cr.comment_count,
+        cr.fork_count,
+        cr.published_at,
+        crb.created_at AS saved_at,
+        u.nickname AS author,
+        t.destination,
         t.start_date,
         t.end_date,
         t.days,

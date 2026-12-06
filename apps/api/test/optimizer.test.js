@@ -114,6 +114,22 @@ test("optimizer: 2-opt reverses tail segment and improves crossed 6-stop & 13-st
   );
   assert.ok(totalDistanceOfOrder(afterTwoOpt, start) < totalDistanceOfOrder(tailTest, start));
 
+  // 6-stop crossed route: 2-opt must uncross and shorten the route.
+  const crossed6 = [
+    { id: 1, lat: 37.5, lng: 127.0 },
+    { id: 2, lat: 37.54, lng: 127.04 },
+    { id: 3, lat: 37.51, lng: 127.01 },
+    { id: 4, lat: 37.53, lng: 127.03 },
+    { id: 5, lat: 37.52, lng: 127.02 },
+    { id: 6, lat: 37.55, lng: 127.05 },
+  ];
+  const optimized6 = optimizeRouteOrder(crossed6, { startAnchor: start, costGetter });
+  assert.ok(totalDistanceOfOrder(optimized6, start) < totalDistanceOfOrder(crossed6, start));
+  assert.deepEqual(
+    optimized6.map((n) => n.id),
+    [1, 3, 5, 4, 2, 6],
+  );
+
   // 13-stop zigzag route: optimizer must achieve <= greedy NN and strictly better than initial order
   const crossed13 = [
     { id: 1, lat: 37.5, lng: 127.0 },
@@ -148,7 +164,11 @@ test("optimizer: 2-opt reverses tail segment and improves crossed 6-stop & 13-st
     { id: "e", lat: 37.58, lng: 127.0 },
   ];
   const afterOrOpt = orOptRoute(line, null, null, costGetter);
-  assert.ok(totalDistanceOfOrder(afterOrOpt) <= totalDistanceOfOrder(line));
+  assert.ok(totalDistanceOfOrder(afterOrOpt) < totalDistanceOfOrder(line));
+  assert.deepEqual(
+    afterOrOpt.map((n) => n.id),
+    ["a", "b", "c", "d", "e"],
+  );
 });
 
 test("optimizer: preserves fixed start, fixed end, and lodging end pins", () => {
@@ -259,7 +279,317 @@ test("optimizer: optimizeTripRoute skips (0,0) coordinates from distance calcula
 
     const analysisInsert = calls.find((c) => /INSERT INTO trip_analyses/.test(c.sql));
     assert.ok(analysisInsert);
-    assert.ok(analysisInsert.params[2] < 10, "zero-coordinate stop must not inflate distanceKm");
+    assert.ok(
+      analysisInsert.params[2] > 1 && analysisInsert.params[2] < 2.5,
+      `expected distanceKm between 1 and 2.5, got ${analysisInsert.params[2]}`,
+    );
+  } finally {
+    env.kakao.restApiKey = prevKakao;
+    env.googleMaps.serverApiKey = prevGoogle;
+  }
+});
+
+test("optimizer: short (<20m) distinct coordinates preserve positive distanceKm", () => {
+  const from = { lat: 37.5445, lng: 127.0447 };
+  const near = { lat: 37.54463, lng: 127.0447 }; // ~14m
+  const leg = getTravelLeg(from, near, "walk");
+  assert.ok(leg.distanceKm > 0, `expected positive distanceKm, got ${leg.distanceKm}`);
+});
+
+test("optimizer: 50-stop route without startAnchor stays within cost-call budget and never worsens initial order", () => {
+  const stops50 = Array.from({ length: 50 }, (_, index) => ({
+    id: index + 1,
+    lat: 37.5 + index * 0.005,
+    lng: 127.0 + ((index * 7) % 11) * 0.004,
+    category_key: "view",
+  }));
+
+  let costCalls = 0;
+  const countedCostGetter = (from, to) => {
+    costCalls += 1;
+    return getTravelLeg(from, to, "walk");
+  };
+
+  const startedAt = Date.now();
+  const optimized = optimizeRouteOrder(stops50, { costGetter: countedCostGetter });
+  const elapsedMs = Date.now() - startedAt;
+
+  assert.equal(optimized.length, 50);
+  assert.ok(costCalls <= 10_000, `expected <= 10,000 cost calls for 50 stops, got ${costCalls}`);
+  assert.ok(elapsedMs < 500, `expected < 500ms for 50 stops, got ${elapsedMs}ms`);
+  assert.ok(totalDistanceOfOrder(optimized) <= totalDistanceOfOrder(stops50) + 1e-6);
+
+  // Already-optimal 15-stop line must not degrade when > 10 branch runs.
+  const sorted15 = Array.from({ length: 15 }, (_, index) => ({
+    id: index + 1,
+    lat: 37.5 + index * 0.01,
+    lng: 127.0,
+    category_key: "view",
+  }));
+  const after15 = optimizeRouteOrder(sorted15, {
+    costGetter: (from, to) => getTravelLeg(from, to, "walk"),
+  });
+  assert.ok(totalDistanceOfOrder(after15) <= totalDistanceOfOrder(sorted15) + 1e-6);
+});
+
+test("optimizer: filters (0,0) and invalid anchors in optimizeRouteOrder, optimizeDayRoute, and buildDayBuckets", () => {
+  const validA = { id: 1, lat: 37.55, lng: 126.98, category_key: "view" };
+  const validB = { id: 2, lat: 37.56, lng: 126.99, category_key: "view" };
+  const zeroStop = { id: 3, lat: 0, lng: 0, category_key: "cafe" };
+
+  const ordered = optimizeRouteOrder([zeroStop, validA, validB], {
+    startAnchor: { lat: 0, lng: 0 },
+    endAnchor: { lat: 999, lng: 0 },
+  });
+  assert.equal(ordered.length, 3);
+  assert.equal(ordered[ordered.length - 1].id, 3);
+
+  const dayResult = optimizeDayRoute([zeroStop, validA, validB], {
+    transportType: "walk",
+    startAnchor: { lat: 0, lng: 0 },
+  });
+  const dayDistance =
+    dayResult.startLeg.distanceKm +
+    dayResult.legs.reduce((sum, leg) => sum + leg.distanceKm, 0) +
+    dayResult.endLeg.distanceKm;
+  assert.ok(dayDistance < 5, `expected (0,0) excluded from dayResult distance, got ${dayDistance}`);
+
+  const buckets = buildDayBuckets(
+    [zeroStop, validA, validB],
+    [
+      { id: 1, day_number: 1 },
+      { id: 2, day_number: 2 },
+    ],
+    { lat: 0, lng: 0 },
+  );
+  assert.equal(buckets.reduce((sum, b) => sum + b.stops.length, 0), 3);
+});
+
+test("optimizer: optimizeDayRoute pins last lodging when multiple lodgings exist on a day", () => {
+  const stops = [
+    { id: 1, lat: 37.51, lng: 127.0, category_key: "view" },
+    { id: 2, lat: 37.52, lng: 127.0, category_key: "lodging" },
+    { id: 3, lat: 37.58, lng: 127.0, category_key: "view" },
+    { id: 4, lat: 37.53, lng: 127.0, category_key: "lodging" },
+  ];
+  const dayResult = optimizeDayRoute(stops, { transportType: "walk" });
+  assert.equal(dayResult.orderedNodes[dayResult.orderedNodes.length - 1].id, 4);
+});
+
+test("optimizer: optimizeCarDay uses car cost on cluster boundary legs", () => {
+  // Cluster 1 at (37.50, 127.00); Cluster 2 (~15km north) has two stops 0.3km apart,
+  // where exit direction matters when returning toward next cluster / endAnchor south-east.
+  const startAnchor = { id: "S", lat: 37.5, lng: 127.0 };
+  const c1a = { id: 1, lat: 37.5, lng: 127.0, category_key: "view" };
+  const c2a = { id: 2, lat: 37.63, lng: 127.0, category_key: "view" };
+  const c2b = { id: 3, lat: 37.633, lng: 127.003, category_key: "view" };
+  const endAnchor = { id: "E", lat: 37.65, lng: 127.01 };
+
+  const res = optimizeDayRoute([c1a, c2b, c2a], {
+    transportType: "car",
+    startAnchor,
+    endAnchor,
+  });
+  const ids = res.orderedNodes.map((n) => n.id);
+  // c2a is closer to c1a and c2b is closer to endAnchor, so order should be [1, 2, 3].
+  assert.deepEqual(ids, [1, 2, 3]);
+});
+
+test("optimizer: optimizeTripRoute never increases total distance over existing route and preserves day lodgings", async () => {
+  const prevKakao = env.kakao.restApiKey;
+  const prevGoogle = env.googleMaps.serverApiKey;
+  env.kakao.restApiKey = "";
+  env.googleMaps.serverApiKey = "";
+
+  try {
+    // Case A: meal/cafe detour that would increase distance by <=20min travel time must not increase total distance.
+    // Original order: S(0) -> ViewA(37.55,126.97) -> Restaurant(37.56,126.97) -> ViewB(37.57,126.97) -> ViewC(37.58,126.97)
+    // Wait: make Restaurant far north at 37.60 so moving it to lunch slot (slot 1) creates backtracking and increases distance.
+    const stopsDetour = [
+      {
+        id: 1,
+        trip_day_id: 11,
+        day_number: 1,
+        arrival_time: "10:00:00",
+        leave_time: "11:00:00",
+        stay_minutes: 60,
+        transport_type: "subway",
+        category_key: "view",
+        category_label: "view",
+        is_forked: 0,
+        name: "A",
+        address: "서울",
+        lat: 37.55,
+        lng: 126.97,
+      },
+      {
+        id: 2,
+        trip_day_id: 11,
+        day_number: 1,
+        arrival_time: "11:20:00",
+        leave_time: "12:20:00",
+        stay_minutes: 60,
+        transport_type: "subway",
+        category_key: "view",
+        category_label: "view",
+        is_forked: 0,
+        name: "B",
+        address: "서울",
+        lat: 37.56,
+        lng: 126.97,
+      },
+      {
+        id: 3,
+        trip_day_id: 11,
+        day_number: 1,
+        arrival_time: "12:40:00",
+        leave_time: "13:40:00",
+        stay_minutes: 60,
+        transport_type: "subway",
+        category_key: "view",
+        category_label: "view",
+        is_forked: 0,
+        name: "C",
+        address: "서울",
+        lat: 37.57,
+        lng: 126.97,
+      },
+      {
+        id: 4,
+        trip_day_id: 11,
+        day_number: 1,
+        arrival_time: "14:00:00",
+        leave_time: "15:00:00",
+        stay_minutes: 60,
+        transport_type: "subway",
+        category_key: "restaurant",
+        category_label: "restaurant",
+        is_forked: 0,
+        name: "R",
+        address: "서울",
+        lat: 37.58,
+        lng: 126.97,
+      },
+    ];
+    const startPt = { name: "Start", lat: 37.54, lng: 126.97 };
+    const origDist = totalDistanceOfOrder(stopsDetour, startPt);
+
+    const callsA = installFakeDb((sql) => {
+      if (/SELECT id, days, theme_json/.test(sql)) {
+        return [[{
+          id: 50,
+          days: 1,
+          theme_json: JSON.stringify({ travelRegion: "korea", startPoint: startPt, lunchTime: "12:00", dinnerTime: "18:30" }),
+        }]];
+      }
+      if (/FROM trip_days/.test(sql)) return [[{ id: 11, day_number: 1 }]];
+      if (/FROM trip_stops ts/.test(sql)) return [[...stopsDetour]];
+      return [[]];
+    });
+
+    await optimizeTripRoute(1, 50);
+    const insertA = callsA.find((c) => /INSERT INTO trip_analyses/.test(c.sql));
+    assert.ok(insertA);
+    assert.ok(
+      insertA.params[2] <= Number(origDist.toFixed(2)) + 0.02,
+      `expected optimized distance ${insertA.params[2]} <= original ${origDist.toFixed(2)}`,
+    );
+
+    // Case B: 2-day trip with a lodging stop on each day — day lodgings must stay on their original days.
+    const twoDayStops = [
+      {
+        id: 101,
+        trip_day_id: 21,
+        day_number: 1,
+        arrival_time: "10:00:00",
+        leave_time: "11:00:00",
+        stay_minutes: 60,
+        transport_type: "walk",
+        category_key: "view",
+        category_label: "view",
+        is_forked: 0,
+        name: "NorthView",
+        address: "",
+        lat: 37.7,
+        lng: 127.0,
+      },
+      {
+        id: 102,
+        trip_day_id: 21,
+        day_number: 1,
+        arrival_time: "18:00:00",
+        leave_time: "19:00:00",
+        stay_minutes: 60,
+        transport_type: "walk",
+        category_key: "lodging",
+        category_label: "lodging",
+        is_forked: 0,
+        name: "Day1Hotel",
+        address: "",
+        lat: 37.71,
+        lng: 127.0,
+      },
+      {
+        id: 103,
+        trip_day_id: 22,
+        day_number: 2,
+        arrival_time: "10:00:00",
+        leave_time: "11:00:00",
+        stay_minutes: 60,
+        transport_type: "walk",
+        category_key: "view",
+        category_label: "view",
+        is_forked: 0,
+        name: "SouthView",
+        address: "",
+        lat: 37.5,
+        lng: 127.0,
+      },
+      {
+        id: 104,
+        trip_day_id: 22,
+        day_number: 2,
+        arrival_time: "18:00:00",
+        leave_time: "19:00:00",
+        stay_minutes: 60,
+        transport_type: "walk",
+        category_key: "lodging",
+        category_label: "lodging",
+        is_forked: 0,
+        name: "Day2Hotel",
+        address: "",
+        lat: 37.51,
+        lng: 127.0,
+      },
+    ];
+    const callsB = installFakeDb((sql) => {
+      if (/SELECT id, days, theme_json/.test(sql)) {
+        return [[{
+          id: 51,
+          days: 2,
+          theme_json: JSON.stringify({
+            travelRegion: "korea",
+            startPoint: { name: "SouthStart", lat: 37.49, lng: 127.0 },
+          }),
+        }]];
+      }
+      if (/FROM trip_days/.test(sql)) {
+        return [[{ id: 21, day_number: 1 }, { id: 22, day_number: 2 }]];
+      }
+      if (/FROM trip_stops ts/.test(sql)) return [[...twoDayStops]];
+      return [[]];
+    });
+
+    await optimizeTripRoute(1, 51);
+    const dayMoveUpdates = callsB.filter((c) => /UPDATE trip_stops\s+SET trip_day_id = \?/.test(c.sql));
+    assert.ok(
+      !dayMoveUpdates.some((u) => u.params[1] === 102 && u.params[0] !== 21),
+      "Day 1 lodging must not be reassigned to another day",
+    );
+    assert.ok(
+      !dayMoveUpdates.some((u) => u.params[1] === 104 && u.params[0] !== 22),
+      "Day 2 lodging must not be reassigned to another day",
+    );
   } finally {
     env.kakao.restApiKey = prevKakao;
     env.googleMaps.serverApiKey = prevGoogle;

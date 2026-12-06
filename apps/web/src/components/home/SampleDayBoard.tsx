@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useT } from "@/i18n/LanguageProvider";
+import type { MessageKey } from "@/i18n/ko";
 
 type Lang = "en" | "ko";
 
 type SampleStop = {
   time: string;
-  name: { en: string; ko: string };
-  short: { en: string; ko: string };
+  nameKey: MessageKey;
+  shortKey: MessageKey;
   x: number;
   y: number;
   lx: number;
@@ -29,8 +30,8 @@ const sampleDays: SampleDay[] = [
     stops: [
       {
         time: "10:20",
-        name: { en: "Jeju Airport", ko: "제주국제공항" },
-        short: { en: "Jeju Airport", ko: "제주공항" },
+        nameKey: "home.sampleStop.airportName",
+        shortKey: "home.sampleStop.airportShort",
         x: 262,
         y: 66,
         lx: 262,
@@ -39,8 +40,8 @@ const sampleDays: SampleDay[] = [
       },
       {
         time: "11:40",
-        name: { en: "Hamdeok Beach", ko: "함덕해수욕장" },
-        short: { en: "Hamdeok", ko: "함덕" },
+        nameKey: "home.sampleStop.hamdeokName",
+        shortKey: "home.sampleStop.hamdeokShort",
         x: 372,
         y: 74,
         lx: 378,
@@ -50,8 +51,8 @@ const sampleDays: SampleDay[] = [
       },
       {
         time: "14:10",
-        name: { en: "Seongsan Ilchulbong", ko: "성산일출봉" },
-        short: { en: "Seongsan", ko: "성산" },
+        nameKey: "home.sampleStop.seongsanName",
+        shortKey: "home.sampleStop.seongsanShort",
         x: 548,
         y: 128,
         lx: 544,
@@ -61,8 +62,8 @@ const sampleDays: SampleDay[] = [
       },
       {
         time: "16:30",
-        name: { en: "Seopjikoji", ko: "섭지코지" },
-        short: { en: "Seopjikoji", ko: "섭지코지" },
+        nameKey: "home.sampleStop.seopjikojiName",
+        shortKey: "home.sampleStop.seopjikojiShort",
         x: 532,
         y: 166,
         lx: 516,
@@ -78,8 +79,8 @@ const sampleDays: SampleDay[] = [
     stops: [
       {
         time: "09:30",
-        name: { en: "Dongmun Market", ko: "동문재래시장" },
-        short: { en: "Dongmun", ko: "동문시장" },
+        nameKey: "home.sampleStop.dongmunName",
+        shortKey: "home.sampleStop.dongmunShort",
         x: 286,
         y: 82,
         lx: 302,
@@ -88,8 +89,8 @@ const sampleDays: SampleDay[] = [
       },
       {
         time: "11:50",
-        name: { en: "Hyeopjae Beach", ko: "협재해수욕장" },
-        short: { en: "Hyeopjae", ko: "협재" },
+        nameKey: "home.sampleStop.hyeopjaeName",
+        shortKey: "home.sampleStop.hyeopjaeShort",
         x: 92,
         y: 118,
         lx: 92,
@@ -99,8 +100,8 @@ const sampleDays: SampleDay[] = [
       },
       {
         time: "14:00",
-        name: { en: "Osulloc Tea Museum", ko: "오설록 티뮤지엄" },
-        short: { en: "Osulloc", ko: "오설록" },
+        nameKey: "home.sampleStop.osullocName",
+        shortKey: "home.sampleStop.osullocShort",
         x: 168,
         y: 214,
         lx: 152,
@@ -110,8 +111,8 @@ const sampleDays: SampleDay[] = [
       },
       {
         time: "16:40",
-        name: { en: "Sanbangsan", ko: "산방산" },
-        short: { en: "Sanbangsan", ko: "산방산" },
+        nameKey: "home.sampleStop.sanbangsanName",
+        shortKey: "home.sampleStop.sanbangsanShort",
         x: 214,
         y: 236,
         lx: 230,
@@ -126,7 +127,7 @@ function linePath(stops: SampleStop[]) {
   return stops.map((stop, index) => `${index === 0 ? "M" : "L"}${stop.x} ${stop.y}`).join(" ");
 }
 
-export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
+export function SampleDayBoard(_props: { lang?: Lang }) {
   const t = useT();
   const [activeDay, setActiveDay] = useState<number | null>(null);
 
@@ -161,7 +162,7 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
               >
                 <path className="sample-board__line" d={linePath(day.stops)} pathLength={1} />
                 {day.stops.map((stop, index) => (
-                  <g key={stop.name.en}>
+                  <g key={stop.nameKey}>
                     <circle
                       className="sample-board__station"
                       cx={stop.x}
@@ -183,7 +184,7 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
                         y={stop.ly}
                         textAnchor={stop.anchor}
                       >
-                        {stop.short[lang]}
+                        {t(stop.shortKey)}
                       </text>
                     ) : null}
                   </g>
@@ -211,19 +212,27 @@ export function SampleDayBoard({ lang = "en" }: { lang?: Lang }) {
               style={{ ["--day" as string]: day.color }}
               onMouseEnter={() => setActiveDay(day.day)}
               onMouseLeave={() => setActiveDay(null)}
-              onFocus={() => setActiveDay(day.day)}
-              onBlur={() => setActiveDay(null)}
               onClick={() => setActiveDay((current) => (current === day.day ? null : day.day))}
-              tabIndex={0}
             >
-              <span className="day-chip" style={{ ["--day" as string]: day.color }}>
+              <button
+                type="button"
+                className="day-chip sample-board__daybtn"
+                style={{ ["--day" as string]: day.color }}
+                aria-pressed={activeDay === day.day}
+                onFocus={() => setActiveDay(day.day)}
+                onBlur={() => setActiveDay(null)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setActiveDay((current) => (current === day.day ? null : day.day));
+                }}
+              >
                 {t("home.sampleBoardDay", { day: day.day })}
-              </span>
+              </button>
               <ol className="sample-board__stops">
                 {day.stops.map((stop) => (
-                  <li key={stop.name.en} className="sample-board__stop">
+                  <li key={stop.nameKey} className="sample-board__stop">
                     <time className="sample-board__time">{stop.time}</time>
-                    <span className="sample-board__name">{stop.name[lang]}</span>
+                    <span className="sample-board__name">{t(stop.nameKey)}</span>
                     {stop.fromVideo ? (
                       <span className="sample-board__source">{t("home.sampleBoardFromVideo")}</span>
                     ) : null}

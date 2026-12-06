@@ -1,5 +1,5 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
-import { translate, useT } from "@/i18n/LanguageProvider";
+import { translate, useLanguage, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 import {
   Bookmark,
@@ -40,6 +40,7 @@ type AccountDialog = "profile" | "password" | null;
 
 export function MyPage() {
   const t = useT();
+  const [lang] = useLanguage();
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -66,9 +67,32 @@ export function MyPage() {
   useEffect(() => {
     let isMounted = true;
 
-    async function loadPage() {
+    async function loadMe() {
       try {
-        const [summary, me] = await Promise.all([fetchMySummary(), fetchMe()]);
+        const me = await fetchMe();
+        if (!isMounted) {
+          return;
+        }
+        setProfile(me.user);
+        setNickname(me.user.nickname);
+      } catch {
+        // Leave profile null if auth lookup fails.
+      }
+    }
+
+    void loadMe();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadSummary() {
+      try {
+        const summary = await fetchMySummary();
 
         if (!isMounted) {
           return;
@@ -77,8 +101,6 @@ export function MyPage() {
         setSavedPlans(summary.savedPlans);
         setSavedPlaces(summary.savedAiPlaces);
         setSavedRoutes(summary.savedCommunityRoutes);
-        setProfile(me.user);
-        setNickname(me.user.nickname);
       } catch {
         if (!isMounted) {
           return;
@@ -90,12 +112,12 @@ export function MyPage() {
       }
     }
 
-    void loadPage();
+    void loadSummary();
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [lang]);
 
   async function handleLogout() {
     setErrorMessage("");

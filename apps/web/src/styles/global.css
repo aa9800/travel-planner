@@ -6794,8 +6794,13 @@ html {
   cursor: pointer;
 }
 
+.sample-board__daybtn {
+  font: inherit;
+  cursor: pointer;
+}
+
 .sample-board__daycol:hover,
-.sample-board__daycol:focus-visible {
+.sample-board__daycol:focus-within {
   background: color-mix(in srgb, var(--day) 5%, var(--paper-raised));
 }
 
@@ -7084,6 +7089,7 @@ html {
   font-size: var(--text-heading);
   line-height: 1.3;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .community-post-card__author h3 a:hover {
@@ -7093,6 +7099,7 @@ html {
 .community-post-card__author p {
   margin: 4px 0 0;
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .community-post-card__days {
@@ -7133,6 +7140,7 @@ html {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .community-post-card__meta,

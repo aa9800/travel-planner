@@ -1,7 +1,7 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
-import { getLocale, translate, useT } from "@/i18n/LanguageProvider";
+import { getLocale, translate, useLanguage, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
   CalendarDays,
@@ -161,8 +161,10 @@ function buildCommunityRouteSegments(route: CommunityRouteDetail): PlannerRouteS
 
 export function CommunityRoutePage() {
   const t = useT();
+  const [lang] = useLanguage();
   const navigate = useNavigate();
   const { routeId = "" } = useParams();
+  const loadedRouteIdRef = useRef("");
   const [route, setRoute] = useState<CommunityRouteDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -185,9 +187,12 @@ export function CommunityRoutePage() {
         return;
       }
 
-      setLoading(true);
+      const isSameRouteRefresh = loadedRouteIdRef.current === routeId;
+      if (!isSameRouteRefresh) {
+        setLoading(true);
+        setFeedback("");
+      }
       setError("");
-      setFeedback("");
 
       try {
         const data = await fetchCommunityRouteDetail(routeId);
@@ -196,6 +201,7 @@ export function CommunityRoutePage() {
           return;
         }
 
+        loadedRouteIdRef.current = routeId;
         setRoute(data.route);
       } catch (loadError) {
         if (!isMounted) {
@@ -207,7 +213,9 @@ export function CommunityRoutePage() {
             ? loadError.message
             : translate("route.loadError"),
         );
-        setRoute(null);
+        if (!isSameRouteRefresh) {
+          setRoute(null);
+        }
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -220,7 +228,7 @@ export function CommunityRoutePage() {
     return () => {
       isMounted = false;
     };
-  }, [routeId]);
+  }, [routeId, lang]);
 
   const plannerStops = useMemo(() => (route ? mapRouteStopsToPlannerStops(route) : []), [route]);
   const plannerRouteSegments = useMemo(

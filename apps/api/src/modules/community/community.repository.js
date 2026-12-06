@@ -1,4 +1,5 @@
 import { formatDotDate, todayLocal, toDateOnly } from "../../lib/dateOnly.js";
+import { executeLocalizedQuery } from "../../lib/localizedQuery.js";
 import { pickLocalizedText } from "../../lib/requestLang.js";
 import { getDbPool } from "../../database/mysql.js";
 import { canViewPlace, isPrivatePlace } from "../places/places.access.js";
@@ -126,7 +127,8 @@ async function getLatestTripAnalysis(connection, tripId) {
 
 export async function listCommunityRoutes(userId = null, lang = "ko") {
   const db = getDbPool();
-  const [routeRows] = await db.execute(
+  const [routeRows] = await executeLocalizedQuery(
+    db,
     `
       SELECT
         cr.id,
@@ -143,6 +145,29 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
         u.nickname AS author,
         t.destination,
         t.destination_en,
+        t.start_date,
+        t.end_date,
+        t.days,
+        t.theme_json
+      FROM community_routes cr
+      INNER JOIN users u ON u.id = cr.author_user_id
+      INNER JOIN trips t ON t.id = cr.trip_id
+      WHERE cr.status = 'published'
+      ORDER BY cr.published_at DESC, cr.id DESC
+    `,
+    `
+      SELECT
+        cr.id,
+        cr.trip_id,
+        cr.title,
+        cr.description,
+        cr.theme,
+        cr.like_count,
+        cr.comment_count,
+        cr.fork_count,
+        cr.published_at,
+        u.nickname AS author,
+        t.destination,
         t.start_date,
         t.end_date,
         t.days,
@@ -230,7 +255,8 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
 
 export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko") {
   const db = getDbPool();
-  const [routeRows] = await db.execute(
+  const [routeRows] = await executeLocalizedQuery(
+    db,
     `
       SELECT
         cr.id,
@@ -247,6 +273,29 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
         u.nickname AS author,
         t.destination,
         t.destination_en,
+        t.start_date,
+        t.end_date,
+        t.days,
+        t.theme_json
+      FROM community_routes cr
+      INNER JOIN users u ON u.id = cr.author_user_id
+      INNER JOIN trips t ON t.id = cr.trip_id
+      WHERE cr.id = ? AND cr.status = 'published'
+      LIMIT 1
+    `,
+    `
+      SELECT
+        cr.id,
+        cr.trip_id,
+        cr.title,
+        cr.description,
+        cr.theme,
+        cr.like_count,
+        cr.comment_count,
+        cr.fork_count,
+        cr.published_at,
+        u.nickname AS author,
+        t.destination,
         t.start_date,
         t.end_date,
         t.days,
@@ -559,7 +608,20 @@ export async function publishCommunityRoute(userId, payload) {
     const routeId = existingRoute?.id ?? createId();
 
     if (existingRoute) {
-      await connection.execute(
+      await executeLocalizedQuery(
+        connection,
+        `
+          UPDATE community_routes
+          SET
+            title = ?,
+            title_en = NULL,
+            description = ?,
+            description_en = NULL,
+            theme = ?,
+            status = 'published',
+            published_at = NOW()
+          WHERE id = ?
+        `,
         `
           UPDATE community_routes
           SET

@@ -225,6 +225,27 @@ const KOREAN_LEADING_MODIFIERS = new Set([
   "이번",
   "이번에",
   "이번엔",
+  "거기",
+  "거기가",
+  "거기는",
+  "동네",
+  "골목",
+  "현지",
+  "로컬",
+  "숨은",
+  "숨겨진",
+  "작은",
+  "큰",
+  "새",
+  "옛",
+  "여러",
+  "많은",
+  "모든",
+  "다른",
+  "어떤",
+  "이런",
+  "저런",
+  "그런",
   "우리",
   "제가",
   "저는",
@@ -265,6 +286,12 @@ const KOREAN_LEADING_MODIFIERS = new Set([
 
 const KOREAN_SENTENCE_BREAK_SUFFIX =
   /(?:았어요|었어요|했어요|였어요|습니다|ㅂ니다|네요|군요|거든요|잖아요|고요|는데|해서|가고|오고|먹고|마시고|보고|타고|걷고|찍고|들렀다가|갔다가|왔다가|걸어서)$/;
+
+const KOREAN_ADNOMINAL_MODIFIER_SUFFIX =
+  /(?:던|있는|없는|하는|되는|가는|오는|보는|먹는|걷는|작은|큰|넓은|좁은|높은|낮은|깊은|오래된|새로운|다양한|특별한|조용한|깔끔한|깨끗한|따뜻한|시원한|유명한|아기자기한|감성적인|대표적인)$/;
+
+const KOREAN_CHAPTER_PARTICLES_PATTERN =
+  "에서|으로|까지|부터|이랑|이나|처럼|보다";
 
 const KOREAN_STANDALONE_PARTICLES = new Set([
   "에서",
@@ -563,6 +590,7 @@ export function parseVttTranscript(vtt) {
   const collected = [];
   let inHeader = false;
   let skipBlock = false;
+  let inCue = false;
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -570,10 +598,11 @@ export function parseVttTranscript(vtt) {
     if (!trimmed) {
       inHeader = false;
       skipBlock = false;
+      inCue = false;
       continue;
     }
 
-    if (/^WEBVTT(?:\s|$)/i.test(trimmed)) {
+    if (!inCue && /^WEBVTT(?:\s|$)/i.test(trimmed)) {
       inHeader = true;
       continue;
     }
@@ -583,7 +612,7 @@ export function parseVttTranscript(vtt) {
     }
     inHeader = false;
 
-    if (/^(?:NOTE|STYLE|REGION)(?:\s|$)/i.test(trimmed)) {
+    if (!inCue && /^(?:NOTE|STYLE|REGION)(?:\s|$)/i.test(trimmed)) {
       skipBlock = true;
       continue;
     }
@@ -592,11 +621,12 @@ export function parseVttTranscript(vtt) {
       continue;
     }
 
-    if (/^\d+$/.test(trimmed)) {
+    if (!inCue && /^\d+$/.test(trimmed)) {
       continue;
     }
 
     if (trimmed.includes("-->")) {
+      inCue = true;
       continue;
     }
 
@@ -835,7 +865,8 @@ function isKoreanBoundaryToken(token) {
   if (
     KOREAN_STANDALONE_PARTICLES.has(token) ||
     KOREAN_LEADING_MODIFIERS.has(token) ||
-    KOREAN_SENTENCE_BREAK_SUFFIX.test(token)
+    KOREAN_SENTENCE_BREAK_SUFFIX.test(token) ||
+    KOREAN_ADNOMINAL_MODIFIER_SUFFIX.test(token)
   ) {
     return true;
   }
@@ -849,44 +880,48 @@ function isKoreanBoundaryToken(token) {
 
 function extractKoreanCandidates(sourceText, collect) {
   const tokenRegex = buildKoreanPlaceTokenRegex();
-  const rawTokens = sourceText.split(/\s+/).filter(Boolean);
+  const segments = sourceText.split(/(?:[,/|;!?()[\]"~→]+|->|\.\s+|\.$)/);
 
-  for (let index = 0; index < rawTokens.length; index += 1) {
-    const rawToken = rawTokens[index];
-    const cleanToken = rawToken.replace(/[.,!?()[\]"]/g, "");
-    const match = tokenRegex.exec(cleanToken);
+  for (const segment of segments) {
+    const rawTokens = segment.trim().split(/\s+/).filter(Boolean);
 
-    if (!match) {
-      continue;
-    }
+    for (let index = 0; index < rawTokens.length; index += 1) {
+      const rawToken = rawTokens[index];
+      const cleanToken = rawToken.replace(/[.,!?()[\]"]/g, "");
+      const match = tokenRegex.exec(cleanToken);
 
-    const basePlace = match[1];
-    const prefixTokens = [];
-
-    // Look back up to 2 contiguous modifier/compound tokens, stopping at boundaries or earlier places.
-    for (let back = 1; back <= 2 && index - back >= 0; back += 1) {
-      const prevRaw = rawTokens[index - back];
-      const prevClean = prevRaw.replace(/[.,!?()[\]"]/g, "");
-
-      if (!prevClean || isKoreanBoundaryToken(prevRaw) || isKoreanBoundaryToken(prevClean)) {
-        break;
+      if (!match) {
+        continue;
       }
 
-      if (tokenRegex.test(prevClean)) {
-        break;
+      const basePlace = match[1];
+      const prefixTokens = [];
+
+      // Look back up to 2 contiguous modifier/compound tokens, stopping at boundaries or earlier places.
+      for (let back = 1; back <= 2 && index - back >= 0; back += 1) {
+        const prevRaw = rawTokens[index - back];
+        const prevClean = prevRaw.replace(/[.,!?()[\]"]/g, "");
+
+        if (!prevClean || isKoreanBoundaryToken(prevRaw) || isKoreanBoundaryToken(prevClean)) {
+          break;
+        }
+
+        if (tokenRegex.test(prevClean)) {
+          break;
+        }
+
+        if (!/^[가-힣A-Za-z0-9·&'’.-]+$/.test(prevClean)) {
+          break;
+        }
+
+        prefixTokens.unshift(prevClean);
       }
 
-      if (!/^[가-힣A-Za-z0-9·&'’.-]+$/.test(prevClean)) {
-        break;
+      if (KOREAN_SUFFIX_ONLY_SET.has(basePlace) && prefixTokens.length > 0) {
+        collect(`${prefixTokens.join(" ")} ${basePlace}`, 0.82, "ko");
+      } else {
+        collect(basePlace, 0.82, "ko");
       }
-
-      prefixTokens.unshift(prevClean);
-    }
-
-    if (KOREAN_SUFFIX_ONLY_SET.has(basePlace) && prefixTokens.length > 0) {
-      collect(`${prefixTokens.join(" ")} ${basePlace}`, 0.82, "ko");
-    } else {
-      collect(basePlace, 0.82, "ko");
     }
   }
 }
@@ -911,7 +946,8 @@ function stripLeadingKoreanModifiers(value) {
     if (
       KOREAN_STANDALONE_PARTICLES.has(first) ||
       KOREAN_LEADING_MODIFIERS.has(first) ||
-      KOREAN_SENTENCE_BREAK_SUFFIX.test(first)
+      KOREAN_SENTENCE_BREAK_SUFFIX.test(first) ||
+      KOREAN_ADNOMINAL_MODIFIER_SUFFIX.test(first)
     ) {
       tokens.shift();
       continue;
@@ -947,7 +983,7 @@ function cleanChapterCandidate(item) {
     return "";
   }
   cleaned = cleaned.replace(
-    new RegExp(`([가-힣])(?:${KOREAN_PARTICLES_PATTERN})$`),
+    new RegExp(`([가-힣])(?:${KOREAN_CHAPTER_PARTICLES_PATTERN})$`),
     "$1",
   );
   return normalizeWhitespace(cleaned);
@@ -1268,7 +1304,12 @@ export function inferTravelRegionsFromText(text) {
         "삿포로",
         "후쿠오카",
         "오키나와",
-        "나라",
+        "나라현",
+        "나라공원",
+        "나라 공원",
+        "나라 사슴",
+        "나라시",
+        "나라 여행",
         "홋카이도",
         "후라노",
         "비에이",

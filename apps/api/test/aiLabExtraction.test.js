@@ -108,4 +108,68 @@ test("ai-lab extraction: inferTravelRegionsFromText avoids 'la' substring false 
   assert.deepEqual(inferTravelRegionsFromText("travel place island relax"), []);
   assert.ok(inferTravelRegionsFromText("LA coastal drive").includes("america"));
   assert.ok(inferTravelRegionsFromText("홋카이도 비에이 후라노").includes("japan"));
+  assert.ok(!inferTravelRegionsFromText("우리나라 다른 나라 최고 여행지").includes("japan"));
+  assert.ok(inferTravelRegionsFromText("나라공원 사슴 보러 가요").includes("japan"));
+});
+
+test("ai-lab extraction: preserves slash/comma-separated places and chapter endings like 을지로/제주도/우도", () => {
+  const names = extractPlaceCandidates(
+    "경복궁/덕수궁에 갔다가 경복궁,덕수궁 주변을 걸었어요.",
+    "",
+    ["01. 을지로", "02. 제주도", "03. 우도", "04. 송도", "05. 삿포로", "06. 하와이", "07. 비에이", "08. 바르셀로나", "09. 대만"],
+  ).map((c) => c.rawPlaceName);
+
+  for (const expected of [
+    "을지로",
+    "제주도",
+    "우도",
+    "송도",
+    "삿포로",
+    "하와이",
+    "비에이",
+    "바르셀로나",
+    "대만",
+    "경복궁",
+    "덕수궁",
+  ]) {
+    assert.ok(names.includes(expected), `expected "${expected}" in ${JSON.stringify(names)}`);
+  }
+  assert.ok(!names.includes("경복궁덕수궁"), `must not merge comma-separated places: ${JSON.stringify(names)}`);
+});
+
+test("ai-lab extraction: parseVttTranscript keeps cue lines starting with NOTE, STYLE, or REGION", () => {
+  const vtt = `WEBVTT
+Kind: captions
+
+NOTE header comment that should be ignored
+
+STYLE
+::cue { color: white; }
+
+00:00:01.000 --> 00:00:04.000
+NOTE the Golden Gate Bridge
+
+00:00:05.000 --> 00:00:08.000
+STYLE district walk
+REGION overview
+`;
+  const text = parseVttTranscript(vtt);
+  assert.equal(text, "NOTE the Golden Gate Bridge STYLE district walk REGION overview");
+});
+
+test("ai-lab extraction: blocks adnominal modifiers before generic suffixes and keeps proper landmarks", () => {
+  const adnominalText = "작은 카페와 동네 카페, 거기 있는 카페랑 어제 갔던 시장에 다녀왔어요.";
+  assert.deepEqual(extractPlaceCandidates(adnominalText, "", []), []);
+
+  const emptyText = "오늘은 날씨가 참 맑고 바람이 시원해서 기분이 좋았어요.";
+  assert.deepEqual(extractPlaceCandidates(emptyText, "", []), []);
+
+  const landmarks = extractPlaceCandidates("비자림과 연무장길, 가로수길을 걸었어요. 숲길과 시장이 좋았어요.", "", []).map(
+    (c) => c.rawPlaceName,
+  );
+  assert.ok(landmarks.includes("비자림"));
+  assert.ok(landmarks.includes("연무장길"));
+  assert.ok(landmarks.includes("가로수길"));
+  assert.ok(!landmarks.includes("숲길"));
+  assert.ok(!landmarks.includes("시장"));
 });

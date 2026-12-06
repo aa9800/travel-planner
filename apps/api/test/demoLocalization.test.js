@@ -9,8 +9,10 @@ import { listen } from "./helpers/httpApp.js";
 
 const { createApp } = await import("../src/app.js");
 const { resolveRequestLang, pickLocalizedText } = await import("../src/lib/requestLang.js");
-const { getHomeContent } = await import("../src/modules/content/content.repository.js");
-const { listCommunityRoutes, getCommunityRouteDetail } = await import(
+const { getHomeContent, getCommunityRoutes: getHomeCommunityRoutes, getMySummary } = await import(
+  "../src/modules/content/content.repository.js"
+);
+const { listCommunityRoutes, getCommunityRouteDetail, publishCommunityRoute } = await import(
   "../src/modules/community/community.repository.js"
 );
 
@@ -39,6 +41,15 @@ test("requestLang: resolves Accept-Language priority and defaults to ko", () => 
     "en",
   );
   assert.equal(resolveRequestLang({ headers: {} }), "ko");
+  // Reject non-exact primary tags and out-of-range q values
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "eng" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "enm" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "kok" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=2,ko" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=-1,ko" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=1.5,ko" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en-GB;q=0.8,ko;q=0.5" } }), "en");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "ko-KR;q=0.9,en;q=0.5" } }), "ko");
   assert.equal(pickLocalizedText("en", "한글 제목", "English Title"), "English Title");
   assert.equal(pickLocalizedText("en", "사용자 글", null), "사용자 글");
   assert.equal(pickLocalizedText("ko", "한글 제목", "English Title"), "한글 제목");
@@ -234,4 +245,160 @@ test("migration 014: adds nullable localization columns and populates demo IDs w
   for (let id = 16001; id <= 16010; id += 1) {
     assert.match(sql, new RegExp(`WHEN ${id} THEN`));
   }
+  assert.match(sql, /ELSE title_en/i);
+  assert.match(sql, /ELSE destination_en/i);
+  assert.match(sql, /ELSE description_en/i);
+  assert.match(sql, /UPDATE trips[\s\S]*?WHERE id BETWEEN 13001 AND 13010;/i);
+  assert.match(sql, /UPDATE community_routes[\s\S]*?WHERE id BETWEEN 16001 AND 16010;/i);
+});
+
+test("localization: getHomeContent avoids mixed Korean/English description when destination_en is blank", async () => {
+  installFakeDb((sql) => {
+    if (/FROM trips t/.test(sql) && /WHERE t\.featured_home = TRUE/.test(sql)) {
+      return [[{
+        id: 99002,
+        title: "내 제주 여행",
+        title_en: null,
+        destination: "제주",
+        destination_en: null,
+        start_date: "2026-07-17",
+        days: 2,
+        theme_json: JSON.stringify({}),
+        optimization_score: 80,
+        stop_count: 5,
+      }]];
+    }
+    return [[]];
+  });
+
+  const enHome = await getHomeContent("en");
+  assert.equal(enHome.upcomingTrip.description, "제주에서 출발 · 총 5개 장소");
+});
+
+test("localization fallback: repositories succeed without _en columns (pre-014 DB)", async () => {
+  installFakeDb((sql) => {
+    if (/_en\b/.test(sql)) {
+      const error = new Error("Unknown column 't.title_en' in 'field list'");
+      error.code = "ER_BAD_FIELD_ERROR";
+      error.errno = 1054;
+      throw error;
+    }
+    if (/FROM trips t/.test(sql) && /WHERE t\.featured_home = TRUE/.test(sql)) {
+      return [[{
+        id: 13001,
+        title: "제주 동쪽 해안 드라이브 3일 플랜",
+        destination: "제주",
+        start_date: "2026-07-17",
+        days: 3,
+        theme_json: JSON.stringify({}),
+        optimization_score: 82,
+        stop_count: 8,
+      }]];
+    }
+    if (/FROM community_routes cr/.test(sql) && /WHERE cr\.id = \?/.test(sql)) {
+      return [[{
+        id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        description: "LA 코스 요약",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 3,
+        fork_count: 17,
+        published_at: "2026-06-09 21:56:57",
+        author: "웨스트코스트러",
+        destination: "로스앤젤레스",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: JSON.stringify({ travelRegion: "america" }),
+      }]];
+    }
+    if (/FROM community_routes cr/.test(sql)) {
+      return [[{
+        id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        description: "LA 코스 요약",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 3,
+        fork_count: 17,
+        published_at: "2026-06-09 21:56:57",
+        author: "웨스트코스트러",
+        destination: "로스앤젤레스",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: JSON.stringify({ travelRegion: "america" }),
+        thumbnail_url: null,
+      }]];
+    }
+    if (/FROM community_route_bookmarks crb/.test(sql)) {
+      return [[{
+        id: 1,
+        route_id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        description: "LA 코스 요약",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 3,
+        fork_count: 17,
+        published_at: "2026-06-09",
+        saved_at: "2026-06-10",
+        author: "웨스트코스트러",
+        destination: "로스앤젤레스",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: "{}",
+      }]];
+    }
+    return [[]];
+  });
+
+  const home = await getHomeContent("en");
+  assert.equal(home.upcomingTrip.title, "제주 동쪽 해안 드라이브 3일 플랜");
+  assert.equal(home.popularDestinations[0].title, "LA 해안 드라이브 2일 코스");
+
+  const homeRoutes = await getHomeCommunityRoutes("en");
+  assert.equal(homeRoutes[0].title, "LA 해안 드라이브 2일 코스");
+
+  const routes = await listCommunityRoutes(null, "en");
+  assert.equal(routes[0].title, "LA 해안 드라이브 2일 코스");
+
+  const detail = await getCommunityRouteDetail("16010", null, "en");
+  assert.equal(detail.title, "LA 해안 드라이브 2일 코스");
+
+  const summary = await getMySummary(42, "en");
+  assert.equal(summary.savedCommunityRoutes[0].title, "LA 해안 드라이브 2일 코스");
+});
+
+test("community publish: republishing an existing route clears stale title_en and description_en", async () => {
+  const calls = installFakeDb((sql) => {
+    if (/SELECT id, title, destination/.test(sql)) {
+      return [[{ id: 13001, title: "원본 일정", destination: "제주" }]];
+    }
+    if (/SELECT COUNT\(\*\) AS stop_count/.test(sql)) {
+      return [[{ stop_count: 3 }]];
+    }
+    if (/SELECT id\s+FROM community_routes/.test(sql)) {
+      return [[{ id: 16001 }]];
+    }
+    return [[]];
+  });
+
+  await publishCommunityRoute(1, {
+    tripId: 13001,
+    title: "새로 고친 제목",
+    description: "새로 고친 설명",
+    theme: "coast",
+    tags: ["제주"],
+  });
+
+  const updateCall = calls.find((c) => /UPDATE community_routes/.test(c.sql));
+  assert.ok(updateCall);
+  assert.match(updateCall.sql, /title_en\s*=\s*NULL/i);
+  assert.match(updateCall.sql, /description_en\s*=\s*NULL/i);
 });

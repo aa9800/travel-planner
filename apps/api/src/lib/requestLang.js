@@ -11,10 +11,9 @@ function parseAcceptLanguageHeader(headerValue) {
       let q = 1;
 
       for (const segment of segments.slice(1)) {
-        const match = /^q\s*=\s*([0-9.]+)$/i.exec(segment);
-        if (match) {
-          const parsed = Number(match[1]);
-          q = Number.isFinite(parsed) ? parsed : 0;
+        if (/^q\s*=/i.test(segment)) {
+          const match = /^q\s*=\s*(?:0(?:\.\d{1,3})?|1(?:\.0{1,3})?)$/i.exec(segment);
+          q = match ? Number(segment.split("=")[1].trim()) : 0;
         }
       }
 
@@ -35,10 +34,10 @@ export function resolveRequestLang(req) {
       : req?.headers?.["accept-language"];
 
   for (const entry of parseAcceptLanguageHeader(header)) {
-    if (entry.tag.startsWith("en")) {
+    if (entry.tag === "en" || entry.tag.startsWith("en-")) {
       return "en";
     }
-    if (entry.tag.startsWith("ko")) {
+    if (entry.tag === "ko" || entry.tag.startsWith("ko-")) {
       return "ko";
     }
   }

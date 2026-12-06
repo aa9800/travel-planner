@@ -1,6 +1,6 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
-import { translate, useT } from "@/i18n/LanguageProvider";
-import { useEffect, useMemo, useState } from "react";
+import { translate, useLanguage, useT } from "@/i18n/LanguageProvider";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, LoaderCircle, Plus, Send, SlidersHorizontal } from "lucide-react";
 import type { MarketRoute } from "@travel/shared";
 import type { MessageKey } from "@/i18n/ko";
@@ -24,6 +24,7 @@ const themeOptions: Array<{
 
 export function CommunityPage() {
   const t = useT();
+  const [lang] = useLanguage();
   const [routes, setRoutes] = useState<CommunityRouteSummary[]>([]);
   const [myTrips, setMyTrips] = useState<TripListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,35 +41,50 @@ export function CommunityPage() {
   const [publishTheme, setPublishTheme] = useState<MarketRoute["theme"]>("urban");
   const [selectedTheme, setSelectedTheme] = useState<"all" | MarketRoute["theme"]>("all");
   const [selectedDestination, setSelectedDestination] = useState<string>("all");
+  const hasLoadedRoutesRef = useRef(false);
+  const themeRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadMyTrips() {
+      try {
+        const tripsResult = await fetchTrips();
+        if (isMounted) {
+          setMyTrips(tripsResult.items);
+        }
+      } catch {
+        if (isMounted) {
+          setMyTrips([]);
+        }
+      }
+    }
+
+    void loadMyTrips();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadRoutes() {
-      setLoading(true);
+      if (!hasLoadedRoutesRef.current) {
+        setLoading(true);
+      }
       setError("");
 
       try {
-        const [communityResult, tripsResult] = await Promise.allSettled([
-          fetchCommunityRoutes(),
-          fetchTrips(),
-        ]);
+        const communityResult = await fetchCommunityRoutes();
 
         if (!isMounted) {
           return;
         }
 
-        if (communityResult.status === "fulfilled") {
-          setRoutes(communityResult.value.routes);
-        } else {
-          throw communityResult.reason;
-        }
-
-        if (tripsResult.status === "fulfilled") {
-          setMyTrips(tripsResult.value.items);
-        } else {
-          setMyTrips([]);
-        }
+        hasLoadedRoutesRef.current = true;
+        setRoutes(communityResult.routes);
       } catch (loadError) {
         if (!isMounted) {
           return;
@@ -79,7 +95,9 @@ export function CommunityPage() {
             ? loadError.message
             : translate("community.feedError"),
         );
-        setRoutes([]);
+        if (!hasLoadedRoutesRef.current) {
+          setRoutes([]);
+        }
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -92,7 +110,7 @@ export function CommunityPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [lang]);
 
   const publishableTrips = useMemo(
     () => myTrips.filter((trip) => trip.isSaved || trip.status === "optimized"),
@@ -110,6 +128,45 @@ export function CommunityPage() {
     }
     return [...unique].sort((a, b) => a.localeCompare(b));
   }, [routes]);
+
+  useEffect(() => {
+    if (
+      selectedDestination !== "all" &&
+      destinations.length > 0 &&
+      !destinations.includes(selectedDestination)
+    ) {
+      setSelectedDestination("all");
+    }
+  }, [destinations, selectedDestination]);
+
+  const allThemeValues = useMemo<Array<"all" | MarketRoute["theme"]>>(
+    () => ["all", ...themeOptions.map((option) => option.value)],
+    [],
+  );
+
+  function handleThemeRadioKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ) {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (currentIndex + 1) % allThemeValues.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (currentIndex - 1 + allThemeValues.length) % allThemeValues.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = allThemeValues.length - 1;
+    }
+
+    if (nextIndex === null) {
+      return;
+    }
+
+    event.preventDefault();
+    setSelectedTheme(allThemeValues[nextIndex]);
+    themeRadioRefs.current[nextIndex]?.focus();
+  }
   const themeCounts = useMemo(() => {
     const counts: Record<MarketRoute["theme"], number> = {
       urban: 0,
@@ -261,31 +318,41 @@ export function CommunityPage() {
                 aria-label={t("community.filterTheme")}
               >
                 <button
+                  ref={(node) => {
+                    themeRadioRefs.current[0] = node;
+                  }}
                   type="button"
                   role="radio"
                   aria-checked={selectedTheme === "all"}
+                  tabIndex={selectedTheme === "all" ? 0 : -1}
                   className={
                     selectedTheme === "all"
                       ? "community-filter-item is-active"
                       : "community-filter-item"
                   }
                   onClick={() => setSelectedTheme("all")}
+                  onKeyDown={(event) => handleThemeRadioKeyDown(event, 0)}
                 >
                   <span>{t("community.filterAll")}</span>
                   <span className="tabular">{routes.length}</span>
                 </button>
-                {themeOptions.map((option) => (
+                {themeOptions.map((option, index) => (
                   <button
                     key={option.value}
+                    ref={(node) => {
+                      themeRadioRefs.current[index + 1] = node;
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={selectedTheme === option.value}
+                    tabIndex={selectedTheme === option.value ? 0 : -1}
                     className={
                       selectedTheme === option.value
                         ? "community-filter-item is-active"
                         : "community-filter-item"
                     }
                     onClick={() => setSelectedTheme(option.value)}
+                    onKeyDown={(event) => handleThemeRadioKeyDown(event, index + 1)}
                   >
                     <span>{t(option.label)}</span>
                     <span className="tabular">{themeCounts[option.value]}</span>

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Heart, MapPin, Pause, Play } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLocale, useT } from "@/i18n/LanguageProvider";
+import type { MessageKey } from "@/i18n/ko";
 import type { PopularDestination } from "@/lib/contentApi";
 import { DAY_LINE_VARS } from "@/lib/dayAccent";
 
@@ -17,28 +18,26 @@ export type Slide = {
   days?: number;
 };
 
+type SampleSlideSpec = {
+  id: string;
+  titleKey: MessageKey;
+  placeKey: MessageKey;
+  imageUrl: string;
+  days: number;
+};
+
 const photo = (id: string) =>
   `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1400&q=72`;
 
 // Shown only when the API has no shared routes to offer. Labelled "Sample" in the UI.
-const sampleSlides: Record<Lang, Slide[]> = {
-  en: [
-    { id: "s-coast", title: "Sunset walk along the coast", place: "Coast", imageUrl: photo("1507525428034-b723cf961d3e"), days: 2 },
-    { id: "s-lake", title: "A slow morning on the lake", place: "Lakes & mountains", imageUrl: photo("1501785888041-af3ef285b470"), days: 2 },
-    { id: "s-city", title: "Bridges after dark", place: "Paris", imageUrl: photo("1499856871958-5b9627545d1a"), days: 3 },
-    { id: "s-cafe", title: "Three cafés in one afternoon", place: "Café hopping", imageUrl: photo("1509042239860-f550ce710b93"), days: 1 },
-    { id: "s-road", title: "Long road, short stops", place: "Road trip", imageUrl: photo("1500530855697-b586d89ba3ee"), days: 3 },
-    { id: "s-ridge", title: "Up early for the ridgelines", place: "Mountains", imageUrl: photo("1500534314209-a25ddb2bd429"), days: 2 },
-  ],
-  ko: [
-    { id: "s-coast", title: "해 질 녘 해안 산책", place: "바닷가", imageUrl: photo("1507525428034-b723cf961d3e"), days: 2 },
-    { id: "s-lake", title: "호숫가에서 느린 아침", place: "호수와 산", imageUrl: photo("1501785888041-af3ef285b470"), days: 2 },
-    { id: "s-city", title: "밤에 걷는 다리들", place: "파리", imageUrl: photo("1499856871958-5b9627545d1a"), days: 3 },
-    { id: "s-cafe", title: "오후 한나절 카페 세 곳", place: "카페 투어", imageUrl: photo("1509042239860-f550ce710b93"), days: 1 },
-    { id: "s-road", title: "긴 도로, 짧은 정차", place: "로드트립", imageUrl: photo("1500530855697-b586d89ba3ee"), days: 3 },
-    { id: "s-ridge", title: "능선을 보러 이른 출발", place: "산", imageUrl: photo("1500534314209-a25ddb2bd429"), days: 2 },
-  ],
-};
+const sampleSlideSpecs: SampleSlideSpec[] = [
+  { id: "s-coast", titleKey: "home.sampleSlide.coastTitle", placeKey: "home.sampleSlide.coastPlace", imageUrl: photo("1507525428034-b723cf961d3e"), days: 2 },
+  { id: "s-lake", titleKey: "home.sampleSlide.lakeTitle", placeKey: "home.sampleSlide.lakePlace", imageUrl: photo("1501785888041-af3ef285b470"), days: 2 },
+  { id: "s-city", titleKey: "home.sampleSlide.cityTitle", placeKey: "home.sampleSlide.cityPlace", imageUrl: photo("1499856871958-5b9627545d1a"), days: 3 },
+  { id: "s-cafe", titleKey: "home.sampleSlide.cafeTitle", placeKey: "home.sampleSlide.cafePlace", imageUrl: photo("1509042239860-f550ce710b93"), days: 1 },
+  { id: "s-road", titleKey: "home.sampleSlide.roadTitle", placeKey: "home.sampleSlide.roadPlace", imageUrl: photo("1500530855697-b586d89ba3ee"), days: 3 },
+  { id: "s-ridge", titleKey: "home.sampleSlide.ridgeTitle", placeKey: "home.sampleSlide.ridgePlace", imageUrl: photo("1500534314209-a25ddb2bd429"), days: 2 },
+];
 
 export function routesToSlides(routes: PopularDestination[]): Slide[] {
   return routes
@@ -63,15 +62,26 @@ function prefersReducedMotion() {
 }
 
 type DestinationSlidesProps = {
-  lang: Lang;
+  lang?: Lang;
   slides: Slide[] | null;
 };
 
-export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
+export function DestinationSlides({ slides }: DestinationSlidesProps) {
   const t = useT();
   const locale = useLocale();
   const isSample = !slides || slides.length === 0;
-  const items = isSample ? sampleSlides[lang] : slides;
+  const sampleItems = useMemo<Slide[]>(
+    () =>
+      sampleSlideSpecs.map((spec) => ({
+        id: spec.id,
+        title: t(spec.titleKey),
+        place: t(spec.placeKey),
+        imageUrl: spec.imageUrl,
+        days: spec.days,
+      })),
+    [t],
+  );
+  const items = isSample ? sampleItems : slides;
   const [active, setActive] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
@@ -115,7 +125,7 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
     <section
       ref={rootRef}
       className={`slides${isRunning ? " is-running" : ""}`}
-      aria-roledescription="carousel"
+      aria-roledescription={t("home.carouselRole")}
       aria-label={isSample ? t("home.slidesSampleLabel") : t("home.slidesLabel")}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -139,7 +149,7 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
         <div
           className="slides__tag"
           role="group"
-          aria-roledescription="slide"
+          aria-roledescription={t("home.slideRole")}
           aria-label={t("home.slideOf", { index: shown + 1, total: items.length })}
           aria-live={isRunning ? "off" : "polite"}
           aria-atomic="true"

@@ -173,6 +173,8 @@ export function PlannerCanvas({
   const [lang] = useLanguage();
   const mapRef = useRef<HTMLDivElement | null>(null);
   const overlaysRef = useRef<any[]>([]);
+  const activeHoverOverlayRef = useRef<any | null>(null);
+  const renderSeqRef = useRef(0);
   const [mapError, setMapError] = useState("");
   const provider = getMapProvider(travelRegion);
 
@@ -207,13 +209,21 @@ export function PlannerCanvas({
 
   useEffect(() => {
     let isMounted = true;
+    const seq = ++renderSeqRef.current;
+    const isStale = () => !isMounted || renderSeqRef.current !== seq;
+
+    const clearRenderedOverlays = () => {
+      activeHoverOverlayRef.current?.setMap?.(null);
+      activeHoverOverlayRef.current = null;
+      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
+      overlaysRef.current = [];
+    };
 
     async function renderKakaoMap() {
       const kakao = await loadKakaoMaps();
-      if (!isMounted || !mapRef.current) return;
+      if (isStale() || !mapRef.current) return;
 
-      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
-      overlaysRef.current = [];
+      clearRenderedOverlays();
 
       const map = new kakao.maps.Map(mapRef.current, {
         center: new kakao.maps.LatLng(
@@ -225,15 +235,24 @@ export function PlannerCanvas({
 
       const bounds = new kakao.maps.LatLngBounds();
 
-      const openHover = (position: any, label: string) => {
+      const openHover = (position: any, label: string, yAnchor = 1.9, zIndex = 3000) => {
+        activeHoverOverlayRef.current?.setMap?.(null);
         const overlay = new kakao.maps.CustomOverlay({
           position,
           content: createTooltipHtml(label),
-          yAnchor: 1.9,
-          zIndex: 3000,
+          yAnchor,
+          zIndex,
         });
         overlay.setMap(map);
+        activeHoverOverlayRef.current = overlay;
         return overlay;
+      };
+
+      const closeHover = (overlay: any) => {
+        overlay?.setMap?.(null);
+        if (activeHoverOverlayRef.current === overlay) {
+          activeHoverOverlayRef.current = null;
+        }
       };
 
       geoStops.forEach((stop, index) => {
@@ -261,13 +280,17 @@ export function PlannerCanvas({
 
         let hoverOverlay: any = null;
         kakao.maps.event.addListener(marker, "mouseover", () => {
+          if (isStale()) return;
           hoverOverlay = openHover(position, stop.name);
         });
         kakao.maps.event.addListener(marker, "mouseout", () => {
-          hoverOverlay?.setMap(null);
+          closeHover(hoverOverlay);
           hoverOverlay = null;
         });
-        kakao.maps.event.addListener(marker, "click", () => detailOverlay.setMap(map));
+        kakao.maps.event.addListener(marker, "click", () => {
+          if (isStale()) return;
+          detailOverlay.setMap(map);
+        });
 
         overlaysRef.current.push(marker, detailOverlay);
         bounds.extend(position);
@@ -292,10 +315,11 @@ export function PlannerCanvas({
 
         let hoverOverlay: any = null;
         kakao.maps.event.addListener(marker, "mouseover", () => {
+          if (isStale()) return;
           hoverOverlay = openHover(position, translate("planner.canvas.startTooltip", { name: point.name }));
         });
         kakao.maps.event.addListener(marker, "mouseout", () => {
-          hoverOverlay?.setMap(null);
+          closeHover(hoverOverlay);
           hoverOverlay = null;
         });
 
@@ -318,22 +342,20 @@ export function PlannerCanvas({
 
         let hoverOverlay: any = null;
         kakao.maps.event.addListener(polyline, "mouseover", (mouseEvent: any) => {
-          hoverOverlay = new kakao.maps.CustomOverlay({
-            position: mouseEvent.latLng,
-            content: createTooltipHtml(
-              translate("planner.canvas.segmentTooltip", {
-                label: segment.label,
-                minutes: segment.travelMinutes,
-                km: segment.distanceKm.toFixed(1),
-              }),
-            ),
-            yAnchor: 1.5,
-            zIndex: 2500,
-          });
-          hoverOverlay.setMap(map);
+          if (isStale()) return;
+          hoverOverlay = openHover(
+            mouseEvent.latLng,
+            translate("planner.canvas.segmentTooltip", {
+              label: segment.label,
+              minutes: segment.travelMinutes,
+              km: segment.distanceKm.toFixed(1),
+            }),
+            1.5,
+            2500,
+          );
         });
         kakao.maps.event.addListener(polyline, "mouseout", () => {
-          hoverOverlay?.setMap(null);
+          closeHover(hoverOverlay);
           hoverOverlay = null;
         });
 
@@ -348,10 +370,9 @@ export function PlannerCanvas({
 
     async function renderGoogleMap() {
       const google = await loadGoogleMaps();
-      if (!isMounted || !mapRef.current) return;
+      if (isStale() || !mapRef.current) return;
 
-      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
-      overlaysRef.current = [];
+      clearRenderedOverlays();
 
       const map = new google.maps.Map(mapRef.current, {
         center: {
@@ -365,6 +386,7 @@ export function PlannerCanvas({
 
       const bounds = new google.maps.LatLngBounds();
       const infoWindow = new google.maps.InfoWindow();
+      overlaysRef.current.push({ setMap: () => infoWindow.close() });
 
       geoStops.forEach((stop, index) => {
         const markerPosition = displayMarkerPositions.get(`stop-${stop.id}-${index}`) ?? null;
@@ -382,11 +404,13 @@ export function PlannerCanvas({
         });
 
         marker.addListener("mouseover", () => {
+          if (isStale()) return;
           infoWindow.setContent(createTooltipHtml(stop.name));
           infoWindow.open({ map, anchor: marker });
         });
         marker.addListener("mouseout", () => infoWindow.close());
         marker.addListener("click", () => {
+          if (isStale()) return;
           infoWindow.setContent(
             `<div style="min-width:190px;padding:4px 2px;"><strong style="display:block;font-size:14px;margin-bottom:6px;">${escapeHtml(stop.name)}</strong><div style="font-size:12px;color:#475569;">${escapeHtml(stop.time)}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${escapeHtml(stop.address)}</div>` : ""}</div>`,
           );
@@ -413,6 +437,7 @@ export function PlannerCanvas({
         });
 
         marker.addListener("mouseover", () => {
+          if (isStale()) return;
           infoWindow.setContent(createTooltipHtml(translate("planner.canvas.startTooltip", { name: point.name })));
           infoWindow.open({ map, anchor: marker });
         });
@@ -434,6 +459,7 @@ export function PlannerCanvas({
         });
 
         polyline.addListener("mouseover", (event: any) => {
+          if (isStale()) return;
           infoWindow.setContent(
             createTooltipHtml(
               translate("planner.canvas.segmentTooltip", {
@@ -467,11 +493,11 @@ export function PlannerCanvas({
           await renderGoogleMap();
         }
 
-        if (isMounted) {
+        if (!isStale()) {
           setMapError("");
         }
       } catch (error) {
-        if (isMounted) {
+        if (!isStale()) {
           setMapError(error instanceof Error ? error.message : translate("planner.canvas.mapError"));
         }
       }
@@ -481,8 +507,7 @@ export function PlannerCanvas({
 
     return () => {
       isMounted = false;
-      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
-      overlaysRef.current = [];
+      clearRenderedOverlays();
     };
   }, [anchorPoints, displayMarkerPositions, geoStops, lang, provider, routeSegments]);
 

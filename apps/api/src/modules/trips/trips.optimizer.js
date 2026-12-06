@@ -335,7 +335,7 @@ function buildWalkLeg(from, to) {
 
   if (distanceKm < 0.02) {
     return {
-      distanceKm: 0,
+      distanceKm: distanceKm > 0 ? Math.max(0.001, roundTo(distanceKm, 3)) : 0,
       minutes: 0,
       rawMinutes: 0,
       kind: "walk",
@@ -358,7 +358,7 @@ function buildTransitLeg(from, to, transportType) {
 
   if (distanceKm < 0.02) {
     return {
-      distanceKm: 0,
+      distanceKm: distanceKm > 0 ? Math.max(0.001, roundTo(distanceKm, 3)) : 0,
       minutes: 0,
       rawMinutes: 0,
       kind: transportType,
@@ -401,25 +401,25 @@ function buildTransitLeg(from, to, transportType) {
 }
 
 function buildCarLeg(from, to, options = {}) {
-  const { internalWalk = false, forceCar = false, skipParkingPenalty = false } = options;
+  const { internalWalk = false } = options;
   const distanceKm = haversineDistanceKm(from, to);
 
   if (distanceKm < 0.02) {
     return {
-      distanceKm: 0,
+      distanceKm: distanceKm > 0 ? Math.max(0.001, roundTo(distanceKm, 3)) : 0,
       minutes: 0,
       rawMinutes: 0,
       kind: internalWalk ? "walk" : "car",
     };
   }
 
-  if (internalWalk || (distanceKm <= 0.45 && !forceCar)) {
+  if (internalWalk || distanceKm <= 0.45) {
     return buildWalkLeg(from, to);
   }
 
   const driveRawMinutes =
     4 + (distanceKm <= 10 ? distanceKm * 2.4 : 24 + (distanceKm - 10) * 1.3);
-  const parkingPenalty = skipParkingPenalty ? 0 : CAR_PARKING_PENALTY_MINUTES;
+  const parkingPenalty = CAR_PARKING_PENALTY_MINUTES;
 
   return {
     distanceKm: roundTo(distanceKm, 2),
@@ -675,91 +675,230 @@ function buildNearestNeighborSeed(nodes, startNode, anchorEnd, costGetter) {
   return route;
 }
 
-export function twoOptRoute(
-  route,
-  anchorStart,
-  anchorEnd,
-  costGetter,
-  { fixedStartCount = 0, fixedEndCount = 0 } = {},
-) {
-  const movableStart = Math.max(0, fixedStartCount);
-  const movableEnd = route.length - 1 - Math.max(0, fixedEndCount);
+const ROUTE_OPTIMIZER_MAX_ITERATIONS = 100;
+const ROUTE_START_CANDIDATES_LIMIT = 8;
 
-  if (movableEnd - movableStart + 1 < 2) {
-    return [...route];
-  }
+function buildCostTable(nodes, anchorStart, anchorEnd, costGetter) {
+  const n = nodes.length;
+  const startCosts = new Float64Array(n);
+  const endCosts = new Float64Array(n);
+  const pairCosts = new Float64Array(n * n);
 
-  let bestRoute = [...route];
-  let bestScore = scoreRoute(bestRoute, anchorStart, anchorEnd, costGetter);
-  let improved = true;
+  for (let i = 0; i < n; i += 1) {
+    startCosts[i] = anchorStart ? getLegCost(anchorStart, nodes[i], costGetter) : 0;
+    endCosts[i] = anchorEnd ? getLegCost(nodes[i], anchorEnd, costGetter) : 0;
 
-  while (improved) {
-    improved = false;
-
-    for (let i = movableStart; i < movableEnd; i += 1) {
-      for (let j = i + 1; j <= movableEnd; j += 1) {
-        const candidate = [
-          ...bestRoute.slice(0, i),
-          ...bestRoute.slice(i, j + 1).reverse(),
-          ...bestRoute.slice(j + 1),
-        ];
-        const candidateScore = scoreRoute(candidate, anchorStart, anchorEnd, costGetter);
-
-        if (candidateScore + 1e-6 < bestScore) {
-          bestRoute = candidate;
-          bestScore = candidateScore;
-          improved = true;
-        }
+    for (let j = 0; j < n; j += 1) {
+      if (i !== j) {
+        pairCosts[i * n + j] = getLegCost(nodes[i], nodes[j], costGetter);
       }
     }
   }
 
-  return bestRoute;
-}
-
-export function orOptRoute(
-  route,
-  anchorStart,
-  anchorEnd,
-  costGetter,
-  { fixedStartCount = 0, fixedEndCount = 0 } = {},
-) {
-  const movableStart = Math.max(0, fixedStartCount);
-  const movableEnd = route.length - 1 - Math.max(0, fixedEndCount);
-
-  if (movableEnd - movableStart + 1 < 3) {
-    return [...route];
+  let isSymmetric = true;
+  for (let i = 0; i < n && isSymmetric; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      if (Math.abs(pairCosts[i * n + j] - pairCosts[j * n + i]) > 1e-9) {
+        isSymmetric = false;
+        break;
+      }
+    }
   }
 
-  let bestRoute = [...route];
-  let bestScore = scoreRoute(bestRoute, anchorStart, anchorEnd, costGetter);
-  let improved = true;
+  return { n, startCosts, endCosts, pairCosts, isSymmetric };
+}
 
-  while (improved) {
-    improved = false;
+function tableEdgeCost(table, fromIndex, toIndex) {
+  if (fromIndex === -1 && toIndex === -2) {
+    return 0;
+  }
+  if (fromIndex === -1) {
+    return table.startCosts[toIndex];
+  }
+  if (toIndex === -2) {
+    return table.endCosts[fromIndex];
+  }
+  return table.pairCosts[fromIndex * table.n + toIndex];
+}
+
+function scoreOrderFromTable(order, table) {
+  if (order.length === 0) {
+    return 0;
+  }
+
+  let total = table.startCosts[order[0]] + table.endCosts[order[order.length - 1]];
+  for (let index = 0; index < order.length - 1; index += 1) {
+    total += table.pairCosts[order[index] * table.n + order[index + 1]];
+  }
+  return total;
+}
+
+function buildNearestNeighborSeedFromTable(n, startIndex, table) {
+  const remaining = [];
+  for (let index = 0; index < n; index += 1) {
+    if (index !== startIndex) {
+      remaining.push(index);
+    }
+  }
+
+  const order = [startIndex];
+  while (remaining.length > 0) {
+    const current = order[order.length - 1];
+    let bestPos = 0;
+    let bestCost = Number.POSITIVE_INFINITY;
+
+    for (let pos = 0; pos < remaining.length; pos += 1) {
+      const candidate = remaining[pos];
+      let cost = table.pairCosts[current * n + candidate];
+      if (remaining.length > 1) {
+        cost -= table.endCosts[candidate] * 0.05;
+      }
+
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestPos = pos;
+      }
+    }
+
+    order.push(remaining[bestPos]);
+    remaining.splice(bestPos, 1);
+  }
+
+  return order;
+}
+
+function twoOptOrderIndices(initialOrder, table, { fixedStartCount = 0, fixedEndCount = 0, maxIterations = ROUTE_OPTIMIZER_MAX_ITERATIONS } = {}) {
+  const n = initialOrder.length;
+  const movableStart = Math.max(0, fixedStartCount);
+  const movableEnd = n - 1 - Math.max(0, fixedEndCount);
+
+  if (movableEnd - movableStart + 1 < 2) {
+    return [...initialOrder];
+  }
+
+  const order = [...initialOrder];
+
+  for (let iteration = 0; iteration < maxIterations; iteration += 1) {
+    let bestDelta = -1e-6;
+    let bestI = -1;
+    let bestJ = -1;
+
+    for (let i = movableStart; i < movableEnd; i += 1) {
+      const prevNode = i > 0 ? order[i - 1] : -1;
+
+      for (let j = i + 1; j <= movableEnd; j += 1) {
+        const nextNode = j + 1 < n ? order[j + 1] : -2;
+        let delta;
+
+        if (table.isSymmetric) {
+          const oldCost =
+            tableEdgeCost(table, prevNode, order[i]) +
+            tableEdgeCost(table, order[j], nextNode);
+          const newCost =
+            tableEdgeCost(table, prevNode, order[j]) +
+            tableEdgeCost(table, order[i], nextNode);
+          delta = newCost - oldCost;
+        } else {
+          let oldCost =
+            tableEdgeCost(table, prevNode, order[i]) +
+            tableEdgeCost(table, order[j], nextNode);
+          let newCost =
+            tableEdgeCost(table, prevNode, order[j]) +
+            tableEdgeCost(table, order[i], nextNode);
+
+          for (let k = i; k < j; k += 1) {
+            oldCost += table.pairCosts[order[k] * table.n + order[k + 1]];
+            newCost += table.pairCosts[order[k + 1] * table.n + order[k]];
+          }
+          delta = newCost - oldCost;
+        }
+
+        if (delta < bestDelta) {
+          bestDelta = delta;
+          bestI = i;
+          bestJ = j;
+        }
+      }
+    }
+
+    if (bestI === -1) {
+      break;
+    }
+
+    let left = bestI;
+    let right = bestJ;
+    while (left < right) {
+      const tmp = order[left];
+      order[left] = order[right];
+      order[right] = tmp;
+      left += 1;
+      right -= 1;
+    }
+  }
+
+  return order;
+}
+
+function orOptOrderIndices(initialOrder, table, { fixedStartCount = 0, fixedEndCount = 0, maxIterations = ROUTE_OPTIMIZER_MAX_ITERATIONS } = {}) {
+  const n = initialOrder.length;
+  const movableStart = Math.max(0, fixedStartCount);
+  const movableEnd = n - 1 - Math.max(0, fixedEndCount);
+
+  if (movableEnd - movableStart + 1 < 3) {
+    return [...initialOrder];
+  }
+
+  let order = [...initialOrder];
+
+  for (let iteration = 0; iteration < maxIterations; iteration += 1) {
+    let improved = false;
 
     for (const segLen of [1, 2]) {
-      for (let i = movableStart; i <= movableEnd - segLen + 1; i += 1) {
-        const segment = bestRoute.slice(i, i + segLen);
-        const remainder = [...bestRoute.slice(0, i), ...bestRoute.slice(i + segLen)];
-        const minInsert = movableStart;
-        const maxInsert = remainder.length - Math.max(0, fixedEndCount);
+      const maxInsert = n - segLen - Math.max(0, fixedEndCount);
 
-        for (let insertAt = minInsert; insertAt <= maxInsert; insertAt += 1) {
+      for (let i = movableStart; i <= movableEnd - segLen + 1; i += 1) {
+        const prevNode = i > 0 ? order[i - 1] : -1;
+        const firstSeg = order[i];
+        const lastSeg = order[i + segLen - 1];
+        const nextNode = i + segLen < n ? order[i + segLen] : -2;
+
+        const baseRemoved =
+          tableEdgeCost(table, prevNode, firstSeg) +
+          tableEdgeCost(table, lastSeg, nextNode);
+        const baseAdded = tableEdgeCost(table, prevNode, nextNode);
+
+        for (let insertAt = movableStart; insertAt <= maxInsert; insertAt += 1) {
           if (insertAt === i) {
             continue;
           }
 
-          const candidate = [
-            ...remainder.slice(0, insertAt),
-            ...segment,
-            ...remainder.slice(insertAt),
-          ];
-          const candidateScore = scoreRoute(candidate, anchorStart, anchorEnd, costGetter);
+          const insertPrev =
+            insertAt === 0
+              ? -1
+              : insertAt - 1 < i
+                ? order[insertAt - 1]
+                : order[insertAt - 1 + segLen];
+          const insertNext =
+            insertAt === n - segLen
+              ? -2
+              : insertAt < i
+                ? order[insertAt]
+                : order[insertAt + segLen];
 
-          if (candidateScore + 1e-6 < bestScore) {
-            bestRoute = candidate;
-            bestScore = candidateScore;
+          const delta =
+            baseAdded +
+            tableEdgeCost(table, insertPrev, firstSeg) +
+            tableEdgeCost(table, lastSeg, insertNext) -
+            (baseRemoved + tableEdgeCost(table, insertPrev, insertNext));
+
+          if (delta < -1e-6) {
+            const segment = order.slice(i, i + segLen);
+            const remainder = [...order.slice(0, i), ...order.slice(i + segLen)];
+            order = [
+              ...remainder.slice(0, insertAt),
+              ...segment,
+              ...remainder.slice(insertAt),
+            ];
             improved = true;
             break;
           }
@@ -774,9 +913,57 @@ export function orOptRoute(
         break;
       }
     }
+
+    if (!improved) {
+      break;
+    }
   }
 
-  return bestRoute;
+  return order;
+}
+
+export function twoOptRoute(
+  route,
+  anchorStart,
+  anchorEnd,
+  costGetter,
+  { fixedStartCount = 0, fixedEndCount = 0, maxIterations = ROUTE_OPTIMIZER_MAX_ITERATIONS } = {},
+) {
+  if (!Array.isArray(route) || route.length < 2) {
+    return Array.isArray(route) ? [...route] : [];
+  }
+
+  const table = buildCostTable(route, anchorStart, anchorEnd, costGetter);
+  const initialIndices = route.map((_, index) => index);
+  const bestIndices = twoOptOrderIndices(initialIndices, table, {
+    fixedStartCount,
+    fixedEndCount,
+    maxIterations,
+  });
+
+  return bestIndices.map((index) => route[index]);
+}
+
+export function orOptRoute(
+  route,
+  anchorStart,
+  anchorEnd,
+  costGetter,
+  { fixedStartCount = 0, fixedEndCount = 0, maxIterations = ROUTE_OPTIMIZER_MAX_ITERATIONS } = {},
+) {
+  if (!Array.isArray(route) || route.length < 3) {
+    return Array.isArray(route) ? [...route] : [];
+  }
+
+  const table = buildCostTable(route, anchorStart, anchorEnd, costGetter);
+  const initialIndices = route.map((_, index) => index);
+  const bestIndices = orOptOrderIndices(initialIndices, table, {
+    fixedStartCount,
+    fixedEndCount,
+    maxIterations,
+  });
+
+  return bestIndices.map((index) => route[index]);
 }
 
 function solveExactOpenTsp(nodes, anchorStart, anchorEnd, costGetter) {
@@ -859,6 +1046,67 @@ function solveExactOpenTsp(nodes, anchorStart, anchorEnd, costGetter) {
   return orderedIndices.map((index) => nodes[index]);
 }
 
+function selectStartCandidateIndices(movable, effectiveStartAnchor, table) {
+  if (effectiveStartAnchor) {
+    return movable
+      .map((_, index) => index)
+      .sort((left, right) => table.startCosts[left] - table.startCosts[right])
+      .slice(0, 4);
+  }
+
+  if (movable.length <= ROUTE_START_CANDIDATES_LIMIT) {
+    return movable.map((_, index) => index);
+  }
+
+  const chosen = new Set([0, movable.length - 1]);
+  let minLatIdx = 0;
+  let maxLatIdx = 0;
+  let minLngIdx = 0;
+  let maxLngIdx = 0;
+
+  for (let index = 1; index < movable.length; index += 1) {
+    if (Number(movable[index].lat) < Number(movable[minLatIdx].lat)) minLatIdx = index;
+    if (Number(movable[index].lat) > Number(movable[maxLatIdx].lat)) maxLatIdx = index;
+    if (Number(movable[index].lng) < Number(movable[minLngIdx].lng)) minLngIdx = index;
+    if (Number(movable[index].lng) > Number(movable[maxLngIdx].lng)) maxLngIdx = index;
+  }
+
+  for (const extremeIdx of [minLatIdx, maxLatIdx, minLngIdx, maxLngIdx]) {
+    if (chosen.size < ROUTE_START_CANDIDATES_LIMIT) {
+      chosen.add(extremeIdx);
+    }
+  }
+
+  while (chosen.size < ROUTE_START_CANDIDATES_LIMIT) {
+    let farthestIdx = -1;
+    let farthestDist = -1;
+
+    for (let index = 0; index < movable.length; index += 1) {
+      if (chosen.has(index)) {
+        continue;
+      }
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const picked of chosen) {
+        const dist = haversineDistanceKm(movable[index], movable[picked]);
+        if (dist < nearest) {
+          nearest = dist;
+        }
+      }
+      if (nearest > farthestDist) {
+        farthestDist = nearest;
+        farthestIdx = index;
+      }
+    }
+
+    if (farthestIdx === -1) {
+      break;
+    }
+    chosen.add(farthestIdx);
+  }
+
+  return [...chosen];
+}
+
 export function optimizeRouteOrder(
   nodes,
   {
@@ -877,6 +1125,9 @@ export function optimizeRouteOrder(
     return [...nodes];
   }
 
+  const safeStartAnchor = hasValidCoordinates(startAnchor) ? startAnchor : null;
+  const safeEndAnchor = hasValidCoordinates(endAnchor) ? endAnchor : null;
+
   const fixedStartNode =
     fixedStartId !== null && fixedStartId !== undefined
       ? nodes.find((node) => String(node.id) === String(fixedStartId)) ?? null
@@ -888,22 +1139,27 @@ export function optimizeRouteOrder(
       ? nodes.find((node) => String(node.id) === String(fixedEndId)) ?? null
       : null;
 
-  const movable = nodes.filter(
+  const middle = nodes.filter(
     (node) =>
       String(node.id) !== String(fixedStartNode?.id ?? "") &&
       String(node.id) !== String(fixedEndNode?.id ?? ""),
   );
+  const movable = middle.filter((node) => hasValidCoordinates(node));
+  const invalidMovable = middle.filter((node) => !hasValidCoordinates(node));
 
   if (movable.length <= 1) {
     return [
       ...(fixedStartNode ? [fixedStartNode] : []),
       ...movable,
+      ...invalidMovable,
       ...(fixedEndNode ? [fixedEndNode] : []),
     ];
   }
 
-  const effectiveStartAnchor = fixedStartNode ?? startAnchor;
-  const effectiveEndAnchor = fixedEndNode ?? endAnchor;
+  const effectiveStartAnchor =
+    fixedStartNode && hasValidCoordinates(fixedStartNode) ? fixedStartNode : safeStartAnchor;
+  const effectiveEndAnchor =
+    fixedEndNode && hasValidCoordinates(fixedEndNode) ? fixedEndNode : safeEndAnchor;
 
   let bestMovable;
 
@@ -915,55 +1171,41 @@ export function optimizeRouteOrder(
       costGetter,
     );
   } else {
-    const startCandidates = effectiveStartAnchor
-      ? [...movable]
-          .sort(
-            (left, right) =>
-              getLegCost(effectiveStartAnchor, left, costGetter) -
-              getLegCost(effectiveStartAnchor, right, costGetter),
-          )
-          .slice(0, 4)
-      : movable;
+    const table = buildCostTable(movable, effectiveStartAnchor, effectiveEndAnchor, costGetter);
+    const initialIndices = movable.map((_, index) => index);
+    let bestIndices = initialIndices;
+    let bestScore = scoreOrderFromTable(initialIndices, table);
 
-    bestMovable = null;
-    let bestScore = Number.POSITIVE_INFINITY;
-
-    for (const startCandidate of startCandidates) {
-      const seed = buildNearestNeighborSeed(
-        movable,
-        startCandidate,
-        effectiveEndAnchor,
-        costGetter,
-      );
-      const afterTwoOpt = twoOptRoute(
-        seed,
-        effectiveStartAnchor,
-        effectiveEndAnchor,
-        costGetter,
-      );
-      const afterOrOpt = orOptRoute(
-        afterTwoOpt,
-        effectiveStartAnchor,
-        effectiveEndAnchor,
-        costGetter,
-      );
-      const candidateScore = scoreRoute(
-        afterOrOpt,
-        effectiveStartAnchor,
-        effectiveEndAnchor,
-        costGetter,
-      );
-
-      if (candidateScore < bestScore) {
+    const evaluateCandidate = (seedIndices) => {
+      const afterTwoOpt = twoOptOrderIndices(seedIndices, table);
+      const afterOrOpt = orOptOrderIndices(afterTwoOpt, table);
+      const candidateScore = scoreOrderFromTable(afterOrOpt, table);
+      if (candidateScore + 1e-9 < bestScore) {
         bestScore = candidateScore;
-        bestMovable = afterOrOpt;
+        bestIndices = afterOrOpt;
       }
+    };
+
+    evaluateCandidate(initialIndices);
+
+    const startCandidateIndices = selectStartCandidateIndices(
+      movable,
+      effectiveStartAnchor,
+      table,
+    );
+
+    for (const startIndex of startCandidateIndices) {
+      const seed = buildNearestNeighborSeedFromTable(movable.length, startIndex, table);
+      evaluateCandidate(seed);
     }
+
+    bestMovable = bestIndices.map((index) => movable[index]);
   }
 
   return [
     ...(fixedStartNode ? [fixedStartNode] : []),
     ...bestMovable,
+    ...invalidMovable,
     ...(fixedEndNode ? [fixedEndNode] : []),
   ];
 }
@@ -1166,7 +1408,10 @@ function optimizeCarDay(
     const internalRoute = optimizeRouteOrder(cluster.nodes, {
       startAnchor: prevPoint,
       endAnchor: nextPoint,
-      costGetter: (from, to) => getTravelLeg(from, to, "car", { internalWalk: true }),
+      costGetter: (from, to) =>
+        getTravelLeg(from, to, "car", {
+          internalWalk: from !== prevPoint && to !== nextPoint,
+        }),
     });
 
     for (const node of internalRoute) {
@@ -1236,28 +1481,84 @@ export function optimizeDayRoute(
     };
   }
 
-  let resolvedFixedEndId = fixedEndId;
-  if (pinLodgingEnd && !resolvedFixedEndId && !endAnchor && nodes.length > 1) {
-    const lodgingStops = nodes.filter((node) => node.category_key === "lodging");
-    if (
-      lodgingStops.length === 1 &&
-      String(lodgingStops[0].id) !== String(fixedStartId ?? "")
-    ) {
-      resolvedFixedEndId = lodgingStops[0].id;
+  const safeStartAnchor = hasValidCoordinates(startAnchor) ? startAnchor : null;
+  const safeEndAnchor = hasValidCoordinates(endAnchor) ? endAnchor : null;
+  const validNodes = nodes.filter((node) => hasValidCoordinates(node));
+  const invalidNodes = nodes.filter((node) => !hasValidCoordinates(node));
+
+  if (validNodes.length === 0) {
+    return {
+      orderedNodes: [...invalidNodes],
+      legs: invalidNodes.map(() => ({ distanceKm: 0, minutes: 0, rawMinutes: 0, kind: transportType })),
+      startLeg: { distanceKm: 0, minutes: 0, rawMinutes: 0, kind: transportType },
+      endLeg: { distanceKm: 0, minutes: 0, rawMinutes: 0, kind: transportType },
+      clusterCount: 0,
+      clusterByStopId: null,
+      fixedStartId: null,
+      fixedEndId: null,
+    };
+  }
+
+  let resolvedFixedStartId =
+    fixedStartId !== null &&
+    fixedStartId !== undefined &&
+    validNodes.some((node) => String(node.id) === String(fixedStartId))
+      ? fixedStartId
+      : null;
+  let resolvedFixedEndId =
+    fixedEndId !== null &&
+    fixedEndId !== undefined &&
+    validNodes.some((node) => String(node.id) === String(fixedEndId))
+      ? fixedEndId
+      : null;
+
+  const lodgingStops = validNodes.filter((node) => node.category_key === "lodging");
+
+  if (
+    !resolvedFixedStartId &&
+    lodgingStops.length >= 2 &&
+    validNodes[0]?.category_key === "lodging"
+  ) {
+    resolvedFixedStartId = validNodes[0].id;
+  }
+
+  if (pinLodgingEnd && !resolvedFixedEndId && !safeEndAnchor && validNodes.length > 1) {
+    const endCandidate = [...lodgingStops]
+      .reverse()
+      .find((node) => String(node.id) !== String(resolvedFixedStartId ?? ""));
+    if (endCandidate) {
+      resolvedFixedEndId = endCandidate.id;
     }
   }
 
-  if (transportType === "car") {
-    return optimizeCarDay(nodes, startAnchor, endAnchor, {
-      fixedStartId,
-      fixedEndId: resolvedFixedEndId,
-    });
+  const baseResult =
+    transportType === "car"
+      ? optimizeCarDay(validNodes, safeStartAnchor, safeEndAnchor, {
+          fixedStartId: resolvedFixedStartId,
+          fixedEndId: resolvedFixedEndId,
+        })
+      : optimizePublicDay(validNodes, transportType, safeStartAnchor, safeEndAnchor, {
+          fixedStartId: resolvedFixedStartId,
+          fixedEndId: resolvedFixedEndId,
+        });
+
+  if (invalidNodes.length === 0) {
+    return baseResult;
   }
 
-  return optimizePublicDay(nodes, transportType, startAnchor, endAnchor, {
-    fixedStartId,
-    fixedEndId: resolvedFixedEndId,
-  });
+  return {
+    ...baseResult,
+    orderedNodes: [...baseResult.orderedNodes, ...invalidNodes],
+    legs: [
+      ...baseResult.legs,
+      ...invalidNodes.map(() => ({
+        distanceKm: 0,
+        minutes: 0,
+        rawMinutes: 0,
+        kind: transportType,
+      })),
+    ],
+  };
 }
 
 function orderStopsByRequestedIds(nodes, requestedIds = []) {
@@ -1459,7 +1760,7 @@ function getOrderedLeg(from, to, transportType, clusterByStopId) {
   return getTravelLeg(from, to, transportType, { internalWalk: sameCluster });
 }
 
-function computeTotalTravelMinutes(nodes, { transportType, startAnchor, clusterByStopId }) {
+function computeTotalTravelMinutes(nodes, { transportType, startAnchor, endAnchor = null, clusterByStopId }) {
   let total = 0;
 
   if (startAnchor && nodes[0]) {
@@ -1470,6 +1771,35 @@ function computeTotalTravelMinutes(nodes, { transportType, startAnchor, clusterB
     total += getOrderedLeg(nodes[index], nodes[index + 1], transportType, clusterByStopId).minutes;
   }
 
+  if (endAnchor && nodes.length > 0) {
+    total += getOrderedLeg(nodes[nodes.length - 1], endAnchor, transportType, clusterByStopId).minutes;
+  }
+
+  return total;
+}
+
+function computeDayRouteDistanceKm(nodes, { startAnchor = null, endAnchor = null } = {}) {
+  const validNodes = nodes.filter((node) => hasValidCoordinates(node));
+  if (validNodes.length === 0) {
+    return 0;
+  }
+
+  const safeStart = hasValidCoordinates(startAnchor) ? startAnchor : null;
+  const safeEnd = hasValidCoordinates(endAnchor) ? endAnchor : null;
+  let total = 0;
+
+  if (safeStart) {
+    total += haversineDistanceKm(safeStart, validNodes[0]);
+  }
+
+  for (let index = 0; index < validNodes.length - 1; index += 1) {
+    total += haversineDistanceKm(validNodes[index], validNodes[index + 1]);
+  }
+
+  if (safeEnd) {
+    total += haversineDistanceKm(validNodes[validNodes.length - 1], safeEnd);
+  }
+
   return total;
 }
 
@@ -1478,6 +1808,7 @@ function scoreTimedOrder(nodes, {
   targetMinutes,
   transportType,
   startAnchor,
+  endAnchor = null,
   clusterByStopId,
 }) {
   if (!Array.isArray(nodes) || nodes.length === 0) {
@@ -1515,6 +1846,15 @@ function scoreTimedOrder(nodes, {
     }
   }
 
+  if (endAnchor && nodes.length > 0) {
+    totalTravelMinutes += getOrderedLeg(
+      nodes[nodes.length - 1],
+      endAnchor,
+      transportType,
+      clusterByStopId,
+    ).minutes;
+  }
+
   if (targetArrivalMinutes === null) {
     return Number.POSITIVE_INFINITY;
   }
@@ -1527,6 +1867,7 @@ function moveBestStopToTimeSlot(nodes, {
   targetMinutes,
   transportType,
   startAnchor,
+  endAnchor = null,
   clusterByStopId,
   lockedIds,
   fixedStartId = null,
@@ -1543,7 +1884,12 @@ function moveBestStopToTimeSlot(nodes, {
   const baselineTravelMinutes = computeTotalTravelMinutes(nodes, {
     transportType,
     startAnchor,
+    endAnchor,
     clusterByStopId,
+  });
+  const baselineDistanceKm = computeDayRouteDistanceKm(nodes, {
+    startAnchor,
+    endAnchor,
   });
 
   let bestOrder = nodes;
@@ -1572,9 +1918,19 @@ function moveBestStopToTimeSlot(nodes, {
         candidate,
         ...baseOrder.slice(index),
       ];
+      const nextDistanceKm = computeDayRouteDistanceKm(nextOrder, {
+        startAnchor,
+        endAnchor,
+      });
+
+      if (nextDistanceKm > baselineDistanceKm + 1e-6) {
+        continue;
+      }
+
       const nextTravelMinutes = computeTotalTravelMinutes(nextOrder, {
         transportType,
         startAnchor,
+        endAnchor,
         clusterByStopId,
       });
 
@@ -1587,6 +1943,7 @@ function moveBestStopToTimeSlot(nodes, {
         targetMinutes,
         transportType,
         startAnchor,
+        endAnchor,
         clusterByStopId,
       });
 
@@ -1608,8 +1965,13 @@ function moveBestStopToTimeSlot(nodes, {
 function applyMealAndRestSlots(routeResult, {
   transportType,
   startAnchor,
+  endAnchor = null,
   tripTheme,
 }) {
+  const beforeDistanceKm = computeDayRouteDistanceKm(routeResult.orderedNodes, {
+    startAnchor,
+    endAnchor,
+  });
   let orderedNodes = [...routeResult.orderedNodes];
   const lockedIds = new Set();
 
@@ -1632,6 +1994,7 @@ function applyMealAndRestSlots(routeResult, {
     targetMinutes: lunchMinutes,
     transportType,
     startAnchor,
+    endAnchor,
     clusterByStopId: routeResult.clusterByStopId,
     lockedIds,
     fixedStartId: routeResult.fixedStartId,
@@ -1644,6 +2007,7 @@ function applyMealAndRestSlots(routeResult, {
       targetMinutes: dinnerMinutes,
       transportType,
       startAnchor,
+      endAnchor,
       clusterByStopId: routeResult.clusterByStopId,
       lockedIds,
       fixedStartId: routeResult.fixedStartId,
@@ -1656,11 +2020,20 @@ function applyMealAndRestSlots(routeResult, {
     targetMinutes: cafeMinutes,
     transportType,
     startAnchor,
+    endAnchor,
     clusterByStopId: routeResult.clusterByStopId,
     lockedIds,
     fixedStartId: routeResult.fixedStartId,
     fixedEndId: routeResult.fixedEndId,
   });
+
+  const afterDistanceKm = computeDayRouteDistanceKm(orderedNodes, {
+    startAnchor,
+    endAnchor,
+  });
+  if (afterDistanceKm > beforeDistanceKm + 1e-6) {
+    return routeResult;
+  }
 
   return {
     ...routeResult,
@@ -1789,22 +2162,35 @@ export function buildDayBuckets(stops, dayRows, startPoint = null, endPoint = nu
     }));
   }
 
+  const validStops = stops.filter((stop) => hasValidCoordinates(stop));
+  const invalidStops = stops.filter((stop) => !hasValidCoordinates(stop));
+
+  if (validStops.length === 0) {
+    return dayRows.map((dayRow, index) => ({
+      dayRow,
+      target: 0,
+      stops: invalidStops.filter(
+        (stop) => Number(stop.day_number) === Number(dayRow.day_number) || (index === 0 && !stop.day_number),
+      ),
+    }));
+  }
+
   if (dayRows.length === 1) {
     return [
       {
         dayRow: dayRows[0],
         target: stops.length,
-        stops: [...stops],
+        stops: [...validStops, ...invalidStops],
       },
     ];
   }
 
-  const targets = getDayTargets(stops.length, dayRows.length);
-  const activeClusterCount = Math.min(dayRows.length, stops.length);
-  const coreStops = stops.filter((stop) => !isMealStop(stop) && !isRestStop(stop));
-  const mealStops = stops.filter(isMealStop);
-  const restStops = stops.filter(isRestStop);
-  const seedSource = coreStops.length > 0 ? coreStops : stops;
+  const targets = getDayTargets(validStops.length, dayRows.length);
+  const activeClusterCount = Math.min(dayRows.length, validStops.length);
+  const coreStops = validStops.filter((stop) => !isMealStop(stop) && !isRestStop(stop));
+  const mealStops = validStops.filter(isMealStop);
+  const restStops = validStops.filter(isRestStop);
+  const seedSource = coreStops.length > 0 ? coreStops : validStops;
   const seeds = [];
 
   const validStart = hasValidCoordinates(startPoint) ? startPoint : null;
@@ -1838,7 +2224,7 @@ export function buildDayBuckets(stops, dayRows, startPoint = null, endPoint = nu
 
     while (seeds.length < activeClusterCount) {
       const nextSeed = chooseFarthestStop(
-        stops.filter((stop) => !seeds.some((seed) => seed.id === stop.id)),
+        validStops.filter((stop) => !seeds.some((seed) => seed.id === stop.id)),
         seeds,
       );
 
@@ -1850,14 +2236,14 @@ export function buildDayBuckets(stops, dayRows, startPoint = null, endPoint = nu
     }
   }
 
-  const diameterKm = Math.max(1, computeTripDiameterKm(stops));
+  const diameterKm = Math.max(1, computeTripDiameterKm(validStops));
   const capacityPenaltyWeight = Math.max(2, diameterKm * 0.45);
   const mealPenaltyWeight = Math.max(1.5, diameterKm * 0.25);
   const restPenaltyWeight = Math.max(1.0, diameterKm * 0.18);
 
   const assignIntoClusters = (centers) => {
     const clusters = Array.from({ length: activeClusterCount }, (_, index) => ({
-      target: targets[index] ?? Math.ceil(stops.length / Math.max(1, activeClusterCount)),
+      target: targets[index] ?? Math.ceil(validStops.length / Math.max(1, activeClusterCount)),
       center: centers[index],
       stops: [],
     }));
@@ -1934,7 +2320,7 @@ export function buildDayBuckets(stops, dayRows, startPoint = null, endPoint = nu
   const clusterNodes = clusters
     .filter((cluster) => cluster.stops.length > 0)
     .map((cluster, index) => {
-      const center = getClusterCenter(cluster.stops) ?? cluster.center ?? stops[0];
+      const center = getClusterCenter(cluster.stops) ?? cluster.center ?? validStops[0];
       return {
         id: `day-cluster-${index}`,
         lat: Number(center.lat),
@@ -1952,57 +2338,84 @@ export function buildDayBuckets(stops, dayRows, startPoint = null, endPoint = nu
     },
   });
 
+  const invalidByDay = new Map();
+  for (const invalidStop of invalidStops) {
+    const matchingDay =
+      dayRows.find((d) => Number(d.day_number) === Number(invalidStop.day_number)) ??
+      dayRows[dayRows.length - 1];
+    const list = invalidByDay.get(matchingDay.day_number) ?? [];
+    list.push(invalidStop);
+    invalidByDay.set(matchingDay.day_number, list);
+  }
+
   return dayRows.map((dayRow, index) => {
     const cluster = orderedClusterNodes[index]?.cluster ?? null;
+    const extraInvalid = invalidByDay.get(dayRow.day_number) ?? [];
     return {
       dayRow,
       target: targets[index] ?? 0,
-      stops: cluster ? cluster.stops : [],
+      stops: [...(cluster ? cluster.stops : []), ...extraInvalid],
     };
   });
 }
 
-async function redistributeStopsByDay(connection, dayRows, stopRows, startPoint) {
-  if (dayRows.length <= 1 || stopRows.length <= 1) {
-    return stopRows;
-  }
-
-  const validStops = stopRows.filter((stop) => hasValidCoordinates(stop));
-
-  if (validStops.length <= 1) {
-    return stopRows;
-  }
-
-  const buckets = buildDayBuckets(validStops, dayRows, startPoint);
-  const dayIdByStopId = new Map();
-
-  for (const bucket of buckets) {
-    bucket.stops.forEach((stop) => {
-      dayIdByStopId.set(Number(stop.id), bucket.dayRow.id);
-    });
-  }
-
+function buildStopsByDayNumber(dayRows, stopRows) {
+  const byDay = new Map(dayRows.map((dayRow) => [dayRow.day_number, []]));
   for (const stop of stopRows) {
-    const nextDayId = dayIdByStopId.get(Number(stop.id));
-
-    if (nextDayId && Number(nextDayId) !== Number(stop.trip_day_id)) {
-      await connection.execute(
-        `
-          UPDATE trip_stops
-          SET trip_day_id = ?
-          WHERE id = ?
-        `,
-        [nextDayId, stop.id],
-      );
-
-      stop.trip_day_id = nextDayId;
-      stop.day_number =
-        dayRows.find((dayRow) => Number(dayRow.id) === Number(nextDayId))?.day_number ??
-        stop.day_number;
+    const targetDayNumber = byDay.has(stop.day_number)
+      ? stop.day_number
+      : dayRows[0]?.day_number;
+    if (targetDayNumber !== undefined) {
+      byDay.get(targetDayNumber).push(stop);
     }
   }
+  return byDay;
+}
 
-  return stopRows;
+function isFixedDayStop(stop) {
+  return stop?.category_key === "lodging";
+}
+
+function planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint = null) {
+  if (dayRows.length <= 1 || stopRows.length <= 1) {
+    return buildStopsByDayNumber(dayRows, stopRows);
+  }
+
+  const fixedValidByDayNumber = new Map(dayRows.map((dayRow) => [dayRow.day_number, []]));
+  const invalidByDayNumber = new Map(dayRows.map((dayRow) => [dayRow.day_number, []]));
+  const movableValidStops = [];
+
+  for (const stop of stopRows) {
+    if (!hasValidCoordinates(stop)) {
+      const list = invalidByDayNumber.get(stop.day_number) ?? invalidByDayNumber.get(dayRows[0].day_number);
+      list.push(stop);
+      continue;
+    }
+
+    if (isFixedDayStop(stop)) {
+      const list = fixedValidByDayNumber.get(stop.day_number) ?? fixedValidByDayNumber.get(dayRows[0].day_number);
+      list.push(stop);
+      continue;
+    }
+
+    movableValidStops.push(stop);
+  }
+
+  if (movableValidStops.length === 0) {
+    return buildStopsByDayNumber(dayRows, stopRows);
+  }
+
+  const buckets = buildDayBuckets(movableValidStops, dayRows, startPoint, endPoint);
+  const result = new Map();
+
+  for (const bucket of buckets) {
+    const dayNum = bucket.dayRow.day_number;
+    const fixedLodgings = fixedValidByDayNumber.get(dayNum) ?? [];
+    const invalidStops = invalidByDayNumber.get(dayNum) ?? [];
+    result.set(dayNum, [...bucket.stops, ...fixedLodgings, ...invalidStops]);
+  }
+
+  return result;
 }
 
 async function buildRouteSegments({
@@ -2083,16 +2496,12 @@ function mapPositionForIndex(index) {
 }
 
 function toRouteAnchor(point) {
-  if (!point) {
+  if (!hasValidCoordinates(point)) {
     return null;
   }
 
   const lat = Number(point.lat);
   const lng = Number(point.lng);
-
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    return null;
-  }
 
   return {
     name: String(point.name ?? "").trim() || String(point.address ?? "").trim() || "이전 장소",
@@ -2200,6 +2609,146 @@ function getDominantTransportType(stops) {
   return bestMode;
 }
 
+function splitDayStopsForRouting(rawStops) {
+  const validStops = [];
+  const invalidStops = [];
+
+  for (const stop of rawStops) {
+    if (!hasValidCoordinates(stop)) {
+      invalidStops.push(stop);
+      continue;
+    }
+    validStops.push({
+      ...stop,
+      lat: Number(stop.lat),
+      lng: Number(stop.lng),
+    });
+  }
+
+  return { validStops, invalidStops };
+}
+
+function buildDayPlansFromMap(dayRows, stopsMap, {
+  startPoint,
+  endPoint,
+  manualOrderByDay,
+  tripTheme,
+  preserveOriginalOrder = false,
+}) {
+  const plans = [];
+  let carryOverStartAnchor = toRouteAnchor(startPoint);
+
+  for (const dayRow of dayRows) {
+    const rawStops = stopsMap.get(dayRow.day_number) ?? [];
+    const { validStops, invalidStops } = splitDayStopsForRouting(rawStops);
+
+    if (validStops.length === 0 && invalidStops.length === 0) {
+      continue;
+    }
+
+    const transportType = getDominantTransportType(
+      validStops.length > 0 ? validStops : invalidStops,
+    );
+    const requestedOrderIds = manualOrderByDay[String(dayRow.day_number)] ?? null;
+    const dayStartAnchor =
+      dayRow.day_number === 1 ? toRouteAnchor(startPoint) : carryOverStartAnchor;
+    const dayEndAnchor = dayRow.day_number === dayRows.length ? endPoint : null;
+
+    let routeResult;
+    if (preserveOriginalOrder) {
+      const clusters = transportType === "car" ? buildWalkClusters(validStops) : [];
+      const clusterByStopId = transportType === "car" ? buildClusterMap(clusters) : null;
+      routeResult = {
+        orderedNodes: validStops,
+        legs: [],
+        startLeg: { distanceKm: 0, minutes: 0, kind: transportType },
+        endLeg: { distanceKm: 0, minutes: 0, kind: transportType },
+        clusterCount: clusters.filter((cluster) => cluster.nodes.length > 1).length,
+        clusterByStopId,
+        fixedStartId: null,
+        fixedEndId: null,
+      };
+    } else if (Array.isArray(requestedOrderIds)) {
+      routeResult = optimizeManualDay(
+        validStops,
+        transportType,
+        dayStartAnchor,
+        dayEndAnchor,
+        requestedOrderIds,
+      );
+    } else {
+      routeResult = optimizeDayRoute(validStops, {
+        transportType,
+        startAnchor: dayStartAnchor,
+        endAnchor: dayEndAnchor,
+      });
+
+      if (routeResult.orderedNodes.length > 0) {
+        routeResult = applyMealAndRestSlots(routeResult, {
+          transportType,
+          startAnchor: dayStartAnchor,
+          endAnchor: dayEndAnchor,
+          tripTheme,
+        });
+      }
+    }
+
+    plans.push({
+      dayRow,
+      transportType,
+      dayStartAnchor,
+      dayEndAnchor,
+      routeResult,
+      invalidDayStops: invalidStops,
+    });
+
+    const lastNode = routeResult.orderedNodes[routeResult.orderedNodes.length - 1];
+    carryOverStartAnchor = toRouteAnchor(lastNode) ?? carryOverStartAnchor;
+  }
+
+  return plans;
+}
+
+function computePlansTotalDistanceKm(plans) {
+  let total = 0;
+
+  for (const plan of plans) {
+    const nodes = plan.routeResult.orderedNodes;
+    if (nodes.length === 0) {
+      continue;
+    }
+
+    if (plan.dayStartAnchor) {
+      total += getOrderedLeg(
+        plan.dayStartAnchor,
+        nodes[0],
+        plan.transportType,
+        plan.routeResult.clusterByStopId,
+      ).distanceKm;
+    }
+
+    for (let index = 0; index < nodes.length - 1; index += 1) {
+      total += getOrderedLeg(
+        nodes[index],
+        nodes[index + 1],
+        plan.transportType,
+        plan.routeResult.clusterByStopId,
+      ).distanceKm;
+    }
+
+    if (plan.dayEndAnchor) {
+      total += getOrderedLeg(
+        nodes[nodes.length - 1],
+        plan.dayEndAnchor,
+        plan.transportType,
+        plan.routeResult.clusterByStopId,
+      ).distanceKm;
+    }
+  }
+
+  return total;
+}
+
 export async function optimizeTripRoute(userId, tripId, options = {}) {
   const db = getDbPool();
   const connection = await db.getConnection();
@@ -2263,30 +2812,55 @@ export async function optimizeTripRoute(userId, tripId, options = {}) {
     const startPoint = normalizeLocationPoint(theme.startPoint);
     const endPoint = null;
     const shouldAutoDistribute = Object.keys(manualOrderByDay).length === 0;
-    const stopsByDay = new Map();
-    const invalidStopsByDay = new Map();
+
+    const originalStopsMap = buildStopsByDayNumber(dayRows, stopRows);
+    const candidateStopsMap = shouldAutoDistribute
+      ? planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint)
+      : originalStopsMap;
+
+    const candidatePlans = buildDayPlansFromMap(dayRows, candidateStopsMap, {
+      startPoint,
+      endPoint,
+      manualOrderByDay,
+      tripTheme: theme,
+    });
+
+    let finalPlans = candidatePlans;
+
+    if (shouldAutoDistribute) {
+      const originalPlans = buildDayPlansFromMap(dayRows, originalStopsMap, {
+        startPoint,
+        endPoint,
+        manualOrderByDay,
+        tripTheme: theme,
+        preserveOriginalOrder: true,
+      });
+      const candidateDistanceKm = computePlansTotalDistanceKm(candidatePlans);
+      const originalDistanceKm = computePlansTotalDistanceKm(originalPlans);
+
+      if (candidateDistanceKm > originalDistanceKm + 1e-6) {
+        finalPlans = originalPlans;
+      }
+    }
 
     await connection.beginTransaction();
 
-    const distributedStopRows = shouldAutoDistribute
-      ? await redistributeStopsByDay(connection, dayRows, stopRows, startPoint)
-      : stopRows;
-
-    for (const stop of distributedStopRows) {
-      if (!hasValidCoordinates(stop)) {
-        const invalidDayStops = invalidStopsByDay.get(stop.day_number) ?? [];
-        invalidDayStops.push(stop);
-        invalidStopsByDay.set(stop.day_number, invalidDayStops);
-        continue;
+    for (const plan of finalPlans) {
+      const allDayStops = [...plan.routeResult.orderedNodes, ...plan.invalidDayStops];
+      for (const stop of allDayStops) {
+        if (Number(stop.trip_day_id) !== Number(plan.dayRow.id)) {
+          await connection.execute(
+            `
+              UPDATE trip_stops
+              SET trip_day_id = ?
+              WHERE id = ?
+            `,
+            [plan.dayRow.id, stop.id],
+          );
+          stop.trip_day_id = plan.dayRow.id;
+          stop.day_number = plan.dayRow.day_number;
+        }
       }
-
-      const dayStops = stopsByDay.get(stop.day_number) ?? [];
-      dayStops.push({
-        ...stop,
-        lat: Number(stop.lat),
-        lng: Number(stop.lng),
-      });
-      stopsByDay.set(stop.day_number, dayStops);
     }
 
     let totalDistanceKm = 0;
@@ -2296,48 +2870,16 @@ export async function optimizeTripRoute(userId, tripId, options = {}) {
     let carClusterCount = 0;
     let dominantTransportType = "walk";
     const routeSegmentsByDay = {};
-    let carryOverStartAnchor = toRouteAnchor(startPoint);
 
-    for (const dayRow of dayRows) {
-      const dayStops = stopsByDay.get(dayRow.day_number) ?? [];
-      const invalidDayStops = invalidStopsByDay.get(dayRow.day_number) ?? [];
-
-      if (dayStops.length === 0 && invalidDayStops.length === 0) {
-        continue;
-      }
-
-      const transportType = getDominantTransportType(
-        dayStops.length > 0 ? dayStops : invalidDayStops,
-      );
+    for (const plan of finalPlans) {
+      const { dayRow, transportType, dayStartAnchor, dayEndAnchor, routeResult, invalidDayStops } =
+        plan;
       dominantTransportType = transportType;
-      const requestedOrderIds = manualOrderByDay[String(dayRow.day_number)] ?? null;
-      const dayStartAnchor = dayRow.day_number === 1 ? toRouteAnchor(startPoint) : carryOverStartAnchor;
-      let routeResult = Array.isArray(requestedOrderIds)
-        ? optimizeManualDay(
-            dayStops,
-            transportType,
-            dayStartAnchor,
-            dayRow.day_number === dayRows.length ? endPoint : null,
-            requestedOrderIds,
-          )
-        : optimizeDayRoute(dayStops, {
-            transportType,
-            startAnchor: dayStartAnchor,
-            endAnchor: dayRow.day_number === dayRows.length ? endPoint : null,
-          });
-
-      if (!Array.isArray(requestedOrderIds) && routeResult.orderedNodes.length > 0) {
-        routeResult = applyMealAndRestSlots(routeResult, {
-          transportType,
-          startAnchor: dayStartAnchor,
-          tripTheme: theme,
-        });
-      }
 
       const routeSegments = await buildRouteSegments({
         orderedNodes: routeResult.orderedNodes,
         startAnchor: dayStartAnchor,
-        endAnchor: dayRow.day_number === dayRows.length ? endPoint : null,
+        endAnchor: dayEndAnchor,
         transportType,
         clusterByStopId: routeResult.clusterByStopId,
         travelRegion,
@@ -2377,9 +2919,6 @@ export async function optimizeTripRoute(userId, tripId, options = {}) {
       totalWalkMinutes += dayMetrics.totalWalkMinutes;
       totalStopCount += routeResult.orderedNodes.length + invalidDayStops.length;
       carClusterCount += routeResult.clusterCount;
-
-      const lastNode = routeResult.orderedNodes[routeResult.orderedNodes.length - 1];
-      carryOverStartAnchor = toRouteAnchor(lastNode) ?? carryOverStartAnchor;
     }
 
     const fatigueScore = clamp(

@@ -119,12 +119,18 @@ function scoreSuggestion(suggestion: PlaceSuggestion, query: string) {
   return score;
 }
 
+function isKakaoMapsReady() {
+  return Boolean(
+    typeof window.kakao?.maps?.Map === "function" && window.kakao?.maps?.services,
+  );
+}
+
 export function loadKakaoMaps() {
   if (typeof window === "undefined") {
     return Promise.reject(new Error(translate("map.kakao.browserOnly")));
   }
 
-  if (window.kakao?.maps?.services) {
+  if (isKakaoMapsReady()) {
     return Promise.resolve(window.kakao);
   }
 
@@ -137,85 +143,92 @@ export function loadKakaoMaps() {
     return Promise.reject(new Error(translate("map.kakao.noKey")));
   }
 
-  kakaoMapsPromise = new Promise((resolve, reject) => {
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      'script[data-kakao-maps-loader="true"]',
-    );
-    const script = existingScript ?? document.createElement("script");
-    let settled = false;
-    let timeoutId: number | null = null;
+  let startLoading!: () => void;
+  const pending = new Promise<any>((resolve, reject) => {
+    startLoading = () => {
+      const existingScript = document.querySelector<HTMLScriptElement>(
+        'script[data-kakao-maps-loader="true"]',
+      );
+      const script = existingScript ?? document.createElement("script");
+      let settled = false;
+      let timeoutId: number | null = null;
 
-    const cleanup = () => {
-      if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
-        timeoutId = null;
-      }
-      script.removeEventListener("load", onReady);
-      script.removeEventListener("error", onError);
-    };
+      const cleanup = () => {
+        if (timeoutId !== null) {
+          window.clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        script.removeEventListener("load", onReady);
+        script.removeEventListener("error", onError);
+      };
 
-    const fail = (message: string) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      kakaoMapsPromise = null;
-      script.remove();
-      reject(new Error(message));
-    };
+      const fail = (message: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (kakaoMapsPromise === pending) {
+          kakaoMapsPromise = null;
+        }
+        script.remove();
+        reject(new Error(message));
+      };
 
-    const onError = () => {
-      fail(translate("map.kakao.script"));
-    };
-
-    const onReady = () => {
-      if (typeof window.kakao?.maps?.load !== "function") {
+      const onError = () => {
         fail(translate("map.kakao.script"));
+      };
+
+      const onReady = () => {
+        if (typeof window.kakao?.maps?.load !== "function") {
+          fail(translate("map.kakao.script"));
+          return;
+        }
+
+        try {
+          window.kakao.maps.load(() => {
+            if (settled) return;
+            if (!isKakaoMapsReady()) {
+              fail(translate("map.kakao.script"));
+              return;
+            }
+            settled = true;
+            cleanup();
+            resolve(window.kakao);
+          });
+        } catch {
+          fail(translate("map.kakao.script"));
+        }
+      };
+
+      timeoutId = window.setTimeout(() => {
+        fail(translate("map.kakao.timeout"));
+      }, MAP_LOAD_TIMEOUT_MS);
+
+      if (existingScript) {
+        if (typeof window.kakao?.maps?.load === "function") {
+          onReady();
+          return;
+        }
+
+        existingScript.addEventListener("load", onReady, { once: true });
+        existingScript.addEventListener("error", onError, { once: true });
         return;
       }
 
-      try {
-        window.kakao.maps.load(() => {
-          if (settled) return;
-          if (!window.kakao?.maps?.Map || !window.kakao?.maps?.services) {
-            fail(translate("map.kakao.script"));
-            return;
-          }
-          settled = true;
-          cleanup();
-          resolve(window.kakao);
-        });
-      } catch {
-        fail(translate("map.kakao.script"));
-      }
+      script.src =
+        `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${apiKey}` +
+        `&autoload=false&libraries=services`;
+      script.async = true;
+      script.defer = true;
+      script.dataset.kakaoMapsLoader = "true";
+      script.addEventListener("load", onReady, { once: true });
+      script.addEventListener("error", onError, { once: true });
+      document.head.appendChild(script);
     };
-
-    timeoutId = window.setTimeout(() => {
-      fail(translate("map.kakao.timeout"));
-    }, MAP_LOAD_TIMEOUT_MS);
-
-    if (existingScript) {
-      if (typeof window.kakao?.maps?.load === "function") {
-        onReady();
-        return;
-      }
-
-      existingScript.addEventListener("load", onReady, { once: true });
-      existingScript.addEventListener("error", onError, { once: true });
-      return;
-    }
-
-    script.src =
-      `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${apiKey}` +
-      `&autoload=false&libraries=services`;
-    script.async = true;
-    script.defer = true;
-    script.dataset.kakaoMapsLoader = "true";
-    script.addEventListener("load", onReady, { once: true });
-    script.addEventListener("error", onError, { once: true });
-    document.head.appendChild(script);
   });
 
-  return kakaoMapsPromise;
+  kakaoMapsPromise = pending;
+  startLoading();
+  return pending;
 }
 
 export async function fetchPlaceSuggestions(input: string, options: SuggestionSearchOptions = {}) {

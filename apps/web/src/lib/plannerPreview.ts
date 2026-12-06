@@ -168,18 +168,21 @@ export function buildPreviewTripDetail(
     routeSegments.push(segment);
     totalDistanceKm += segment.distanceKm;
     totalTravelMinutes += segment.travelMinutes;
+    currentMinutes += segment.travelMinutes;
   }
 
   const remappedStops = stops.map((stop, index) => {
     const nextStop = stops[index + 1];
 
     if (!nextStop || !isValidStopPoint(stop) || !isValidStopPoint(nextStop)) {
+      const arrivalTime = formatMinutesToTime(currentMinutes);
+      currentMinutes += stop.stayMinutes;
       return {
         ...stop,
         stopOrder: index + 1,
         distanceKm: 0,
         travelMinutes: 0,
-        time: formatMinutesToTime(currentMinutes),
+        time: arrivalTime,
       };
     }
 
