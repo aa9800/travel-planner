@@ -2,7 +2,7 @@
 SET @has_is_saved_column = (
   SELECT COUNT(*)
   FROM INFORMATION_SCHEMA.COLUMNS
-  WHERE TABLE_SCHEMA = 'travel'
+  WHERE TABLE_SCHEMA = DATABASE()
     AND TABLE_NAME = 'video_extracted_places'
     AND COLUMN_NAME = 'is_saved'
 );

@@ -21,7 +21,7 @@ services:
       - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
       - ./apps/api/src/database/sql:/sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      test: ["CMD-SHELL", "test -f /var/lib/mysql/.tripflow-init-done && mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 10s
       timeout: 5s
       retries: 20
