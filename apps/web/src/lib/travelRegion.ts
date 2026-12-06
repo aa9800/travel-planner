@@ -1,4 +1,5 @@
 import type { TravelRegion } from "@travel/shared";
+import { translate } from "@/i18n/LanguageProvider";
 
 export const travelRegionOptions: Array<{
   value: TravelRegion;
@@ -7,38 +8,66 @@ export const travelRegionOptions: Array<{
 }> = [
   {
     value: "korea",
-    label: "대한민국",
-    description: "국내 도시와 지역 여행",
+    get label() {
+      return translate("region.korea.label");
+    },
+    get description() {
+      return translate("region.korea.description");
+    },
   },
   {
     value: "japan",
-    label: "일본",
-    description: "도쿄, 오사카, 후쿠오카 등",
+    get label() {
+      return translate("region.japan.label");
+    },
+    get description() {
+      return translate("region.japan.description");
+    },
   },
   {
     value: "southeast_asia",
-    label: "동남아",
-    description: "방콕, 다낭, 싱가포르 등",
+    get label() {
+      return translate("region.southeast_asia.label");
+    },
+    get description() {
+      return translate("region.southeast_asia.description");
+    },
   },
   {
     value: "europe",
-    label: "유럽",
-    description: "파리, 런던, 바르셀로나 등",
+    get label() {
+      return translate("region.europe.label");
+    },
+    get description() {
+      return translate("region.europe.description");
+    },
   },
   {
     value: "america",
-    label: "미국",
-    description: "뉴욕, LA, 하와이 등",
+    get label() {
+      return translate("region.america.label");
+    },
+    get description() {
+      return translate("region.america.description");
+    },
   },
   {
     value: "greater_china",
-    label: "중화권",
-    description: "홍콩, 타이베이, 상하이 등",
+    get label() {
+      return translate("region.greater_china.label");
+    },
+    get description() {
+      return translate("region.greater_china.description");
+    },
   },
   {
     value: "oceania",
-    label: "오세아니아",
-    description: "시드니, 멜버른, 오클랜드 등",
+    get label() {
+      return translate("region.oceania.label");
+    },
+    get description() {
+      return translate("region.oceania.description");
+    },
   },
 ];
 
@@ -48,6 +77,6 @@ export function getMapProvider(region: TravelRegion | undefined) {
 
 export function getTravelRegionLabel(region: TravelRegion | undefined) {
   return (
-    travelRegionOptions.find((option) => option.value === region)?.label ?? "대한민국"
+    travelRegionOptions.find((option) => option.value === region)?.label ?? translate("region.korea.label")
   );
 }

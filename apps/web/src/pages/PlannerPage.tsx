@@ -1,3 +1,4 @@
+import { getLocale, translate, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -38,15 +39,15 @@ const emptySummary = {
 function getSegmentModeLabel(mode?: string) {
   switch (mode) {
     case "walk":
-      return "도보";
+      return translate("planner.mode.walk");
     case "car":
-      return "차량";
+      return translate("planner.mode.car");
     case "taxi":
-      return "택시";
+      return translate("planner.mode.taxi");
     case "subway":
-      return "지하철";
+      return translate("planner.mode.subway");
     case "bus":
-      return "버스";
+      return translate("planner.mode.bus");
     default:
       return null;
   }
@@ -72,7 +73,7 @@ function getParkingHintForStop(
     return null;
   }
 
-  return "이곳에 주차 후 도보";
+  return translate("planner.parkAndWalk");
 }
 
 function formatStartDate(dateValue: string) {
@@ -86,7 +87,7 @@ function formatStartDate(dateValue: string) {
     return dateValue;
   }
 
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return date.toLocaleDateString(getLocale(), { month: "long", day: "numeric" });
 }
 
 function addDaysToDate(dateValue: string | undefined, offset: number) {
@@ -148,6 +149,7 @@ function createPlaceDetailFromStop(stop: PlannerStop): PlaceDetail {
 }
 
 export function PlannerPage() {
+  const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tripDetail, setTripDetail] = useState<PlannerTripDetail | null>(null);
   const [myTrips, setMyTrips] = useState<TripListItem[]>([]);
@@ -202,7 +204,7 @@ export function PlannerPage() {
         setError(
           loadError instanceof Error
             ? loadError.message
-            : "플래너 결과를 불러오는 중 오류가 발생했습니다.",
+            : translate("planner.loadError"),
         );
         setTripDetail(null);
       } finally {
@@ -253,7 +255,7 @@ export function PlannerPage() {
           setWeatherError(
             weatherLoadError instanceof Error
               ? weatherLoadError.message
-              : "날씨 정보를 불러오는 중 오류가 발생했습니다.",
+              : translate("planner.weatherError"),
           );
         }
       })
@@ -299,7 +301,7 @@ export function PlannerPage() {
 
     try {
       if (tripDetail.trip.isSaved) {
-        setSaveMessage("저장된 일정에 현재 변경 사항을 반영했습니다.");
+        setSaveMessage(translate("planner.saveUpdated"));
         return;
       }
 
@@ -320,7 +322,7 @@ export function PlannerPage() {
       setError(
         saveError instanceof Error
           ? saveError.message
-          : "일정을 저장하는 중 오류가 발생했습니다.",
+          : translate("planner.saveError"),
       );
     } finally {
       setIsSaving(false);
@@ -356,7 +358,7 @@ export function PlannerPage() {
       setError(
         reorderError instanceof Error
           ? reorderError.message
-          : "방문 순서를 다시 계산하는 중 오류가 발생했습니다.",
+          : translate("planner.reorderError"),
       );
     } finally {
       setIsReordering(false);
@@ -387,10 +389,10 @@ export function PlannerPage() {
       {!tripId && !loading ? (
         <section className="planner-editor-card">
           <div className="planner-empty">
-            <strong>아직 선택된 일정이 없습니다.</strong>
-            <p>플랜 목록에서 저장된 일정을 불러오거나 새 일정 만들기로 바로 이동해 보세요.</p>
+            <strong>{t("planner.noTrip")}</strong>
+            <p>{t("planner.noTripHint")}</p>
             <Link to="/setup" className="button button--primary">
-              새 일정 만들기
+              {t("planner.newTrip")}
             </Link>
           </div>
         </section>
@@ -399,24 +401,24 @@ export function PlannerPage() {
       <div className="planner-layout">
         <section className="planner-sidebar">
           <div className="planner-sidebar__top planner-sidebar__top--stack">
-            <span className="status-chip">결과 확인 모드</span>
+            <span className="status-chip">{t("planner.viewMode")}</span>
             <div className="planner-trip-picker">
-              <label>현재 일정</label>
-              <strong>{tripDetail ? tripDetail.trip.title : loading ? "불러오는 중" : "-"}</strong>
+              <label>{t("planner.currentTrip")}</label>
+              <strong>{tripDetail ? tripDetail.trip.title : loading ? t("common.loading") : "-"}</strong>
             </div>
             {tripId ? (
               <Link to={`/setup?tripId=${tripId}`} className="button button--secondary">
                 <ArrowLeft size={16} />
-                설정으로 돌아가기
+                {t("planner.backToSetup")}
               </Link>
             ) : null}
           </div>
 
           <article className="planner-editor-card planner-day-card">
             <div className="planner-section-title">
-              <h2>일차 보기</h2>
+              <h2>{t("planner.days")}</h2>
               <span className="planner-muted">
-                {tripDetail ? `${tripDetail.days.length}일 구성` : "일정 대기 중"}
+                {tripDetail ? t("planner.dayCount", { count: tripDetail.days.length }) : t("planner.waitingTrip")}
               </span>
             </div>
 
@@ -458,20 +460,20 @@ export function PlannerPage() {
             }
           >
             <div className="planner-section-title">
-              <h2>최적화된 방문 순서</h2>
+              <h2>{t("planner.optimizedOrder")}</h2>
               <span className="planner-muted">
                 {loading
-                  ? "계산 중"
+                  ? t("planner.calculating")
                   : isReordering
-                    ? "경로 다시 계산 중"
-                    : `${displayStopsCount}개 장소`}
+                    ? t("planner.recalculating")
+                    : t("planner.placeCount", { count: displayStopsCount })}
               </span>
             </div>
 
             {displayStopsCount === 0 && !loading ? (
               <div className="planner-empty">
-                <strong>표시할 장소가 없습니다.</strong>
-                <p>일정을 먼저 불러오거나 Setup에서 장소를 추가한 뒤 다시 확인해 주세요.</p>
+                <strong>{t("planner.noStops")}</strong>
+                <p>{t("planner.noStopsHint")}</p>
               </div>
             ) : (
               <>
@@ -484,9 +486,9 @@ export function PlannerPage() {
                     moveModeLabel={getSegmentModeLabel(currentRouteSegments[0]?.mode)}
                     moveMinutes={currentRouteSegments[0]?.travelMinutes ?? currentStops[0]?.travelMinutes}
                     accent={selectedDayAccent}
-                    label={isCarryOverStart ? "전날 마지막 장소" : "출발지"}
-                    statusLabel={isCarryOverStart ? "연결" : "고정"}
-                    chipLabel={isCarryOverStart ? "이 위치에서 다음 날 시작" : "최적화 시작점"}
+                    label={isCarryOverStart ? t("planner.anchor.carryOver") : t("planner.anchor.start")}
+                    statusLabel={isCarryOverStart ? t("planner.anchor.linked") : t("planner.anchor.fixed")}
+                    chipLabel={isCarryOverStart ? t("planner.anchor.nextDayStart") : t("planner.anchor.optimizeStart")}
                   />
                 ) : null}
                 {currentStops.map((stop, index) => {
@@ -550,28 +552,28 @@ export function PlannerPage() {
         <div className="planner-main">
           <article className="planner-editor-card planner-vault">
             <div className="planner-section-title">
-              <h2>내 일정에서 플랜 가져오기</h2>
+              <h2>{t("planner.vault.title")}</h2>
               <span className="planner-muted">
-                {savedTrips.length > 0 ? `${savedTrips.length}개 저장 일정` : "저장된 일정 없음"}
+                {savedTrips.length > 0 ? t("planner.vault.count", { count: savedTrips.length }) : t("planner.vault.none")}
               </span>
             </div>
 
             <div className="planner-vault__current">
               <div>
-                <span className="planner-vault__caption">현재 보고 있는 일정</span>
-                <strong>{currentTripItem?.title ?? tripDetail?.trip.title ?? "선택된 일정 없음"}</strong>
+                <span className="planner-vault__caption">{t("planner.vault.viewing")}</span>
+                <strong>{currentTripItem?.title ?? tripDetail?.trip.title ?? t("planner.vault.noneSelected")}</strong>
                 <p>
                   {currentTripItem
                     ? `${currentTripItem.destination} · ${formatStartDate(currentTripItem.startDate)}`
                     : tripDetail
-                      ? `${tripDetail.trip.destination} · ${tripDetail.trip.days}일 일정`
-                      : "아직 불러온 일정이 없습니다."}
+                      ? t("planner.vault.destDays", { destination: tripDetail.trip.destination, days: tripDetail.trip.days })
+                      : t("planner.vault.notLoaded")}
                 </p>
               </div>
 
               <div className="planner-vault__current-actions">
                 {currentTripItem ? (
-                  <span className="planner-vault__current-badge">현재 보고 있는 일정</span>
+                  <span className="planner-vault__current-badge">{t("planner.vault.viewing")}</span>
                 ) : null}
                 {tripId ? (
                   <button
@@ -581,7 +583,7 @@ export function PlannerPage() {
                     disabled={isSaving}
                   >
                     {isSaved ? <Check size={16} /> : <Sparkles size={16} />}
-                    {isSaving ? "저장 중..." : isSaved ? "저장된 일정 업데이트" : "내 일정에 저장"}
+                    {isSaving ? t("planner.vault.saving") : isSaved ? t("planner.vault.update") : t("planner.vault.save")}
                   </button>
                 ) : null}
               </div>
@@ -593,14 +595,14 @@ export function PlannerPage() {
               onClick={() => setIsVaultOpen((current) => !current)}
               disabled={savedTrips.length === 0}
             >
-              <span>플랜 목록 {isVaultOpen ? "닫기" : "열기"}</span>
+              <span>{isVaultOpen ? t("planner.vault.closeList") : t("planner.vault.openList")}</span>
               {isVaultOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
             {savedTrips.length === 0 ? (
               <div className="planner-empty">
-                <strong>저장된 일정이 없습니다.</strong>
-                <p>결과 화면에서 내 일정에 저장하면 다음부터는 여기서 바로 불러올 수 있습니다.</p>
+                <strong>{t("planner.vault.emptyTitle")}</strong>
+                <p>{t("planner.vault.emptyHint")}</p>
               </div>
             ) : null}
 
@@ -621,15 +623,15 @@ export function PlannerPage() {
                           <div className="planner-vault__row-top">
                             <span className="planner-vault__item-badge">
                               <FolderOpen size={14} />
-                              저장됨
+                              {t("planner.vault.saved")}
                             </span>
                             {isCurrent ? (
-                              <span className="planner-vault__current-badge">현재 보고 있는 일정</span>
+                              <span className="planner-vault__current-badge">{t("planner.vault.viewing")}</span>
                             ) : null}
                           </div>
                           <strong>{item.title}</strong>
                           <p>
-                            {item.destination} · {item.days}일 · {formatStartDate(item.startDate)}
+                            {t("planner.vault.itemLine", { destination: item.destination, days: item.days, date: formatStartDate(item.startDate) })}
                           </p>
                         </div>
                       </button>

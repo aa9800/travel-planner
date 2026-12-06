@@ -1,9 +1,11 @@
+import { useT } from "@/i18n/LanguageProvider";
 import { useState } from "react";
 import { ArrowRight, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { register } from "@/lib/authApi";
 
 export function SignupPage() {
+  const t = useT();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [nickname, setNickname] = useState("");
@@ -19,7 +21,7 @@ export function SignupPage() {
     setSuccessMessage("");
 
     if (password !== passwordConfirm) {
-      setErrorMessage("비밀번호가 일치하지 않습니다.");
+      setErrorMessage(t("auth.signup.mismatch"));
       return;
     }
 
@@ -28,13 +30,13 @@ export function SignupPage() {
     try {
       await register({ email, nickname, password });
       window.dispatchEvent(new Event("auth-changed"));
-      setSuccessMessage("회원가입이 완료되었습니다. 홈으로 이동합니다.");
+      setSuccessMessage(t("auth.signup.success"));
 
       window.setTimeout(() => {
         navigate("/home");
       }, 500);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "회원가입 중 오류가 발생했습니다.");
+      setErrorMessage(error instanceof Error ? error.message : t("auth.signup.error"));
     } finally {
       setIsSubmitting(false);
     }
@@ -44,14 +46,14 @@ export function SignupPage() {
     <div className="login-standalone">
       <article className="login-form-card login-form-card--solo">
         <div className="login-form-card__header">
-          <p className="eyebrow">회원가입</p>
-          <h2>계정을 만들고 여행 기록을 이어가세요</h2>
-          <p>이메일과 닉네임만 입력하면 Travel Master를 바로 시작할 수 있습니다.</p>
+          <p className="eyebrow">{t("auth.signup.submit")}</p>
+          <h2>{t("auth.signup.title")}</h2>
+          <p>{t("auth.signup.subtitle")}</p>
         </div>
 
         <form className="login-form" onSubmit={handleSubmit}>
           <label className="input-field">
-            <span>이메일</span>
+            <span>{t("auth.email")}</span>
             <div className="input-field__box">
               <Mail size={18} />
               <input
@@ -65,12 +67,12 @@ export function SignupPage() {
           </label>
 
           <label className="input-field">
-            <span>닉네임</span>
+            <span>{t("auth.signup.nickname")}</span>
             <div className="input-field__box">
               <UserRound size={18} />
               <input
                 type="text"
-                placeholder="서비스에서 사용할 이름"
+                placeholder={t("auth.signup.nicknamePlaceholder")}
                 value={nickname}
                 onChange={(event) => setNickname(event.target.value)}
                 autoComplete="nickname"
@@ -79,12 +81,12 @@ export function SignupPage() {
           </label>
 
           <label className="input-field">
-            <span>비밀번호</span>
+            <span>{t("auth.password")}</span>
             <div className="input-field__box">
               <LockKeyhole size={18} />
               <input
                 type="password"
-                placeholder="8자 이상 비밀번호"
+                placeholder={t("auth.signup.passwordPlaceholder")}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete="new-password"
@@ -93,12 +95,12 @@ export function SignupPage() {
           </label>
 
           <label className="input-field">
-            <span>비밀번호 확인</span>
+            <span>{t("auth.signup.confirm")}</span>
             <div className="input-field__box">
               <LockKeyhole size={18} />
               <input
                 type="password"
-                placeholder="비밀번호를 다시 입력하세요"
+                placeholder={t("auth.signup.confirmPlaceholder")}
                 value={passwordConfirm}
                 onChange={(event) => setPasswordConfirm(event.target.value)}
                 autoComplete="new-password"
@@ -118,13 +120,13 @@ export function SignupPage() {
             className="button button--primary login-submit"
             disabled={isSubmitting}
           >
-            {isSubmitting ? "가입 중..." : "회원가입"}
+            {isSubmitting ? t("auth.signup.submitting") : t("auth.signup.submit")}
             <ArrowRight size={16} />
           </button>
         </form>
 
         <p className="login-helper-text">
-          이미 계정이 있으신가요? <Link to="/login">로그인</Link>
+          {t("auth.signup.hasAccount")} <Link to="/login">{t("auth.login.submit")}</Link>
         </p>
       </article>
     </div>

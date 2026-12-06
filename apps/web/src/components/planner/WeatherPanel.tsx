@@ -1,3 +1,4 @@
+import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { CloudSun, MapPin, Umbrella, Wind } from "lucide-react";
 import type { TripWeather } from "@/lib/weatherApi";
 
@@ -8,7 +9,7 @@ type WeatherPanelProps = {
   locationName?: string;
 };
 
-function formatWeatherDate(dateValue?: string) {
+function formatWeatherDate(dateValue: string | undefined, locale: string) {
   if (!dateValue) {
     return "";
   }
@@ -19,10 +20,12 @@ function formatWeatherDate(dateValue?: string) {
     return dateValue;
   }
 
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return date.toLocaleDateString(locale, { month: "long", day: "numeric" });
 }
 
 export function WeatherPanel({ weather, loading, error, locationName }: WeatherPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   return (
     <section className="weather-panel">
       <div className="weather-panel__header">
@@ -30,28 +33,28 @@ export function WeatherPanel({ weather, loading, error, locationName }: WeatherP
           <CloudSun size={24} />
         </div>
         <div>
-          <p className="eyebrow">당일 여행 체크</p>
-          <h2>오늘 이 근처 날씨</h2>
+          <p className="eyebrow">{t("weather.eyebrow")}</p>
+          <h2>{t("weather.title")}</h2>
         </div>
       </div>
 
       {loading ? (
         <article className="weather-card">
-          <p>일정 주변 날씨를 확인하는 중입니다.</p>
+          <p>{t("weather.loading")}</p>
         </article>
       ) : null}
 
       {!loading && error ? (
         <article className="weather-card">
-          <strong>날씨를 불러오지 못했습니다.</strong>
+          <strong>{t("weather.error")}</strong>
           <p>{error}</p>
         </article>
       ) : null}
 
       {!loading && !error && !weather ? (
         <article className="weather-card">
-          <strong>날씨를 볼 장소가 없습니다.</strong>
-          <p>{locationName ? `${locationName} 주변 좌표가 필요합니다.` : "장소를 추가하면 당일 예보가 표시됩니다."}</p>
+          <strong>{t("weather.noPlace")}</strong>
+          <p>{locationName ? t("weather.needCoords", { name: locationName }) : t("weather.addPlace")}</p>
         </article>
       ) : null}
 
@@ -59,8 +62,8 @@ export function WeatherPanel({ weather, loading, error, locationName }: WeatherP
         <div className="weather-panel__body">
           <div className="weather-panel__place-line">
             <MapPin size={15} />
-            <span>{weather.locationName} 주변</span>
-            <b>{formatWeatherDate(weather.date)}</b>
+            <span>{t("weather.near", { name: weather.locationName })}</span>
+            <b>{formatWeatherDate(weather.date, locale)}</b>
           </div>
 
           <div className="weather-panel__forecast">

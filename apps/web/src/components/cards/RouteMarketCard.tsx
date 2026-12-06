@@ -1,3 +1,4 @@
+import { useT } from "@/i18n/LanguageProvider";
 import { CalendarDays, GitFork, Heart, MapPin, MessageSquare } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { CommunityRouteSummary } from "@/lib/contentApi";
@@ -38,6 +39,7 @@ const imageSets: Record<CommunityRouteSummary["theme"], string[]> = {
 };
 
 export function RouteMarketCard({ route }: RouteMarketCardProps) {
+  const t = useT();
   const images = imageSets[route.theme];
 
   return (
@@ -47,7 +49,7 @@ export function RouteMarketCard({ route }: RouteMarketCardProps) {
         <div className="community-post-card__author">
           <h3>{route.title}</h3>
           <p>
-            {route.author}의 일정 · {route.days}박 {route.days + 1}일
+            {t("community.cardSubtitle", { author: route.author, nights: route.days, days: route.days + 1 })}
           </p>
         </div>
       </div>

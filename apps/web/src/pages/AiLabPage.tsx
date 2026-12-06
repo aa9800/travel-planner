@@ -1,3 +1,4 @@
+import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { useEffect, useState, type FormEvent } from "react";
 import type { TravelRegion } from "@travel/shared";
 import { CheckCircle2, LoaderCircle, Plus, WandSparkles, Youtube } from "lucide-react";
@@ -10,6 +11,8 @@ import {
 import { travelRegionOptions } from "@/lib/travelRegion";
 
 export function AiLabPage() {
+  const t = useT();
+  const locale = useLocale();
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [travelRegion, setTravelRegion] = useState<TravelRegion>("korea");
   const [extractions, setExtractions] = useState<AiLabExtraction[]>([]);
@@ -46,7 +49,7 @@ export function AiLabPage() {
     event.preventDefault();
 
     if (!youtubeUrl.trim()) {
-      setError("유튜브 링크를 입력해 주세요.");
+      setError(t("extract.urlRequired"));
       return;
     }
 
@@ -67,7 +70,7 @@ export function AiLabPage() {
       setError(
         submitError instanceof Error
           ? submitError.message
-          : "장소 추출 중 오류가 발생했습니다.",
+          : t("extract.error"),
       );
     } finally {
       setIsSubmitting(false);
@@ -87,7 +90,7 @@ export function AiLabPage() {
       setError(
         saveError instanceof Error
           ? saveError.message
-          : "장소 저장 중 오류가 발생했습니다.",
+          : t("extract.saveError"),
       );
     } finally {
       setSavingPlaceId(null);
@@ -130,7 +133,7 @@ export function AiLabPage() {
 
           <button className="button button--primary" type="submit" disabled={isSubmitting}>
             {isSubmitting ? <LoaderCircle size={16} className="spin" /> : <WandSparkles size={16} />}
-            {isSubmitting ? "분석 중..." : "분석 시작"}
+            {isSubmitting ? t("extract.analyzing") : t("extract.analyze")}
           </button>
         </form>
 
@@ -140,7 +143,7 @@ export function AiLabPage() {
               <CheckCircle2 size={18} />
             </div>
             <div>
-              <h3>최근 추출한 장소</h3>
+              <h3>{t("extract.recentPlaces")}</h3>
               <div className="place-list">
                 {(latestExtraction?.places ?? []).length > 0 ? (
                   latestExtraction?.places.map((place) => (
@@ -155,7 +158,7 @@ export function AiLabPage() {
                           disabled
                           className="place-list__button place-list__button--saved"
                         >
-                          저장됨
+                          {t("extract.saved")}
                         </button>
                       ) : (
                         <button
@@ -163,7 +166,7 @@ export function AiLabPage() {
                           className="place-list__button"
                           onClick={() => void handleSavePlace(place.id)}
                           disabled={savingPlaceId === place.id}
-                          aria-label={`${place.name} 저장`}
+                          aria-label={t("extract.savePlace", { name: place.name })}
                         >
                           {savingPlaceId === place.id ? (
                             <LoaderCircle size={14} className="spin" />
@@ -176,7 +179,7 @@ export function AiLabPage() {
                   ))
                 ) : (
                   <p className="place-list__empty">
-                    아직 추출된 장소가 없습니다. 유튜브 링크를 넣고 분석을 시작해 보세요.
+                    {t("extract.emptyPlaces")}
                   </p>
                 )}
               </div>
@@ -188,19 +191,19 @@ export function AiLabPage() {
               <WandSparkles size={18} />
             </div>
             <div>
-              <h3>분석 기록</h3>
+              <h3>{t("extract.history")}</h3>
               <div className="ai-history">
                 {extractions.length > 0 ? (
                   extractions.map((extraction) => (
                     <div key={extraction.id} className="ai-history__item">
                       <strong>{extraction.videoTitle}</strong>
-                      <p>{extraction.places.length}개 장소 확인</p>
-                      <span>{new Date(extraction.requestedAt).toLocaleString("ko-KR")}</span>
+                      <p>{t("extract.placesFound", { count: extraction.places.length })}</p>
+                      <span>{new Date(extraction.requestedAt).toLocaleString(locale)}</span>
                     </div>
                   ))
                 ) : (
                   <p className="place-list__empty">
-                    아직 분석 기록이 없습니다. 첫 번째 영상을 넣어 결과를 확인해 보세요.
+                    {t("extract.emptyHistory")}
                   </p>
                 )}
               </div>

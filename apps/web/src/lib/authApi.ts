@@ -1,3 +1,4 @@
+import { translate } from "@/i18n/LanguageProvider";
 const defaultApiBaseUrl =
   typeof window === "undefined"
     ? "http://localhost:4000/api"
@@ -10,7 +11,7 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : "요청 처리 중 오류가 발생했습니다.";
+      typeof data.message === "string" ? data.message : translate("auth.requestError");
 
     throw new Error(message);
   }

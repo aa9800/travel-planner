@@ -1,6 +1,8 @@
+import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, Megaphone, Plus, Send } from "lucide-react";
 import type { MarketRoute } from "@travel/shared";
+import type { MessageKey } from "@/i18n/ko";
 import { RouteMarketCard } from "@/components/cards/RouteMarketCard";
 import {
   fetchCommunityRoutes,
@@ -11,15 +13,16 @@ import { fetchTrips, type TripListItem } from "@/lib/tripsApi";
 
 const themeOptions: Array<{
   value: MarketRoute["theme"];
-  label: string;
+  label: MessageKey;
 }> = [
-  { value: "urban", label: "도시 코스" },
-  { value: "cafe", label: "카페/맛집" },
-  { value: "walking", label: "산책" },
-  { value: "coast", label: "해변/바다" },
+  { value: "urban", label: "community.theme.urban" },
+  { value: "cafe", label: "community.theme.cafe" },
+  { value: "walking", label: "community.theme.walking" },
+  { value: "coast", label: "community.theme.coast" },
 ];
 
 export function CommunityPage() {
+  const t = useT();
   const [routes, setRoutes] = useState<CommunityRouteSummary[]>([]);
   const [myTrips, setMyTrips] = useState<TripListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,7 +73,7 @@ export function CommunityPage() {
         setError(
           loadError instanceof Error
             ? loadError.message
-            : "커뮤니티 피드를 불러오는 중 오류가 발생했습니다.",
+            : translate("community.feedError"),
         );
         setRoutes([]);
       } finally {
@@ -98,7 +101,7 @@ export function CommunityPage() {
 
   async function handlePublishRoute() {
     if (!publishTitle.trim()) {
-      setError("게시글 제목을 입력해 주세요.");
+      setError(translate("community.titleRequired"));
       return;
     }
 
@@ -112,7 +115,9 @@ export function CommunityPage() {
         title: publishTitle.trim(),
         description:
           publishDescription.trim() ||
-          `${selectedTrip?.destination ?? (publishDestination.trim() || "여행지")} 이야기를 공유합니다.`,
+          translate("community.defaultDescription", {
+            destination: selectedTrip?.destination ?? (publishDestination.trim() || translate("community.destinationFallback")),
+          }),
         theme: publishTheme,
         tags: publishTags
           .split(",")
@@ -134,7 +139,7 @@ export function CommunityPage() {
       setError(
         publishError instanceof Error
           ? publishError.message
-          : "커뮤니티 게시글을 등록하는 중 오류가 발생했습니다.",
+          : translate("community.publishError"),
       );
     } finally {
       setIsPublishing(false);
@@ -150,9 +155,9 @@ export function CommunityPage() {
         <div>
           <span>
             <Megaphone size={15} />
-            커뮤니티 글쓰기
+            {t("community.composeLabel")}
           </span>
-          <strong>여행 루트나 장소 이야기를 커뮤니티 게시글로 올려보세요.</strong>
+          <strong>{t("community.composePrompt")}</strong>
         </div>
         <button
           type="button"
@@ -160,7 +165,7 @@ export function CommunityPage() {
           onClick={() => setIsComposerOpen((current) => !current)}
         >
           <Plus size={16} />
-          {isComposerOpen ? "작성 닫기" : "글쓰기"}
+          {isComposerOpen ? t("community.composeClose") : t("community.composeOpen")}
         </button>
       </section>
 
@@ -168,7 +173,7 @@ export function CommunityPage() {
         <section className="community-publish-card">
           <div className="community-publish-card__grid">
             <label className="profile-field">
-              <span>연결할 일정</span>
+              <span>{t("community.linkTrip")}</span>
               <select
                 value={selectedTripId}
                 onChange={(event) => {
@@ -178,7 +183,7 @@ export function CommunityPage() {
                   setPublishDestination((current) => current || nextTrip?.destination || "");
                 }}
               >
-                <option value="">일정 없이 게시글 작성</option>
+                <option value="">{t("community.noTrip")}</option>
                 {publishableTrips.map((trip) => (
                   <option key={trip.id} value={trip.id}>
                     {trip.title} | {trip.destination}
@@ -188,14 +193,14 @@ export function CommunityPage() {
             </label>
 
             <label className="profile-field">
-              <span>분위기</span>
+              <span>{t("community.theme")}</span>
               <select
                 value={publishTheme}
                 onChange={(event) => setPublishTheme(event.target.value as MarketRoute["theme"])}
               >
                 {themeOptions.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {option.label}
+                    {t(option.label)}
                   </option>
                 ))}
               </select>
@@ -204,42 +209,42 @@ export function CommunityPage() {
 
           {!selectedTripId ? (
             <label className="profile-field">
-              <span>여행지</span>
+              <span>{t("community.destination")}</span>
               <input
                 type="text"
                 value={publishDestination}
                 onChange={(event) => setPublishDestination(event.target.value)}
-                placeholder="예: 성수동, 제주 동쪽, 도쿄"
+                placeholder={t("community.destinationPlaceholder")}
               />
             </label>
           ) : null}
 
           <label className="profile-field">
-            <span>게시글 제목</span>
+            <span>{t("community.postTitle")}</span>
             <input
               type="text"
               value={publishTitle}
               onChange={(event) => setPublishTitle(event.target.value)}
-              placeholder="예: 성수동 하루 코스 완전 정복"
+              placeholder={t("community.postTitlePlaceholder")}
             />
           </label>
 
           <label className="profile-field">
-            <span>내용</span>
+            <span>{t("community.postBody")}</span>
             <textarea
               value={publishDescription}
               onChange={(event) => setPublishDescription(event.target.value)}
-              placeholder="이 코스의 분위기, 추천 포인트, 이동 팁을 적어주세요."
+              placeholder={t("community.postBodyPlaceholder")}
             />
           </label>
 
           <label className="profile-field">
-            <span>태그</span>
+            <span>{t("community.tags")}</span>
             <input
               type="text"
               value={publishTags}
               onChange={(event) => setPublishTags(event.target.value)}
-              placeholder="성수, 데이트, 카페"
+              placeholder={t("community.tagsPlaceholder")}
             />
           </label>
 
@@ -251,7 +256,7 @@ export function CommunityPage() {
               disabled={isPublishing}
             >
               {isPublishing ? <LoaderCircle size={16} className="spin" /> : <Send size={16} />}
-              {isPublishing ? "등록 중..." : "커뮤니티에 등록"}
+              {isPublishing ? t("community.publishing") : t("community.publish")}
             </button>
           </div>
         </section>
@@ -260,7 +265,7 @@ export function CommunityPage() {
       {loading ? (
         <section className="community-feed-empty">
           <LoaderCircle size={18} className="spin" />
-          <p>커뮤니티 피드를 불러오는 중입니다.</p>
+          <p>{t("community.feedLoading")}</p>
         </section>
       ) : routes.length > 0 ? (
         <section className="community-post-feed">
@@ -270,7 +275,7 @@ export function CommunityPage() {
         </section>
       ) : (
         <section className="community-feed-empty">
-          <p>아직 공개된 게시글이 없습니다.</p>
+          <p>{t("community.feedEmpty")}</p>
         </section>
       )}
     </div>

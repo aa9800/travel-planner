@@ -1,3 +1,4 @@
+import { translate } from "@/i18n/LanguageProvider";
 import type { TravelRegion } from "@travel/shared";
 import type {
   PlaceDetails,
@@ -119,7 +120,7 @@ async function createPlacesService(google: any) {
   const placesLibrary = await ensurePlacesLibrary(google);
 
   if (!placesLibrary?.PlacesService) {
-    throw new Error("Google Places 라이브러리를 불러오지 못했습니다.");
+    throw new Error(translate("map.google.placesLib"));
   }
 
   return new placesLibrary.PlacesService(document.createElement("div"));
@@ -173,7 +174,7 @@ async function fetchLegacyAutocompleteSuggestions(
         return;
       }
 
-      reject(new Error(`Google 자동완성 검색에 실패했습니다. (${status})`));
+      reject(new Error(translate("map.google.autocomplete", { status })));
     });
   });
 
@@ -249,7 +250,7 @@ function normalizePlaceResult(place: any) {
 export function loadGoogleMaps() {
   if (typeof window === "undefined") {
     return Promise.reject(
-      new Error("브라우저 환경에서만 Google 지도를 불러올 수 있습니다."),
+      new Error(translate("map.google.browserOnly")),
     );
   }
 
@@ -263,7 +264,7 @@ export function loadGoogleMaps() {
 
   const apiKey = getApiKey();
   if (!apiKey) {
-    return Promise.reject(new Error("Google Maps JavaScript 키가 설정되지 않았습니다."));
+    return Promise.reject(new Error(translate("map.google.noKey")));
   }
 
   googleMapsPromise = new Promise((resolve, reject) => {
@@ -277,7 +278,7 @@ export function loadGoogleMaps() {
       existingScript.addEventListener("load", onReady, { once: true });
       existingScript.addEventListener(
         "error",
-        () => reject(new Error("Google 지도 스크립트를 불러오지 못했습니다.")),
+        () => reject(new Error(translate("map.google.script"))),
         { once: true },
       );
       return;
@@ -291,7 +292,7 @@ export function loadGoogleMaps() {
     script.defer = true;
     script.dataset.googleMapsLoader = "true";
     script.onload = onReady;
-    script.onerror = () => reject(new Error("Google 지도 스크립트를 불러오지 못했습니다."));
+    script.onerror = () => reject(new Error(translate("map.google.script")));
     document.head.appendChild(script);
   });
 
@@ -417,7 +418,7 @@ async function fetchTextSearchFallback(
         return;
       }
 
-      reject(new Error(`Google 장소 검색에 실패했습니다. (${status})`));
+      reject(new Error(translate("map.google.search", { status })));
     });
   });
 
@@ -474,7 +475,7 @@ export async function fetchPlaceDetails(placeId: string) {
       },
       (place: any, status: string) => {
         if (status !== google.maps.places.PlacesServiceStatus.OK || !place) {
-          reject(new Error(`Google 장소 상세 조회에 실패했습니다. (${status})`));
+          reject(new Error(translate("map.google.detail", { status })));
           return;
         }
 
@@ -482,7 +483,7 @@ export async function fetchPlaceDetails(placeId: string) {
         const details = placeDetailsCache.get(normalized.placeId);
 
         if (!details) {
-          reject(new Error("선택한 장소의 좌표를 불러오지 못했습니다."));
+          reject(new Error(translate("map.google.coords")));
           return;
         }
 
