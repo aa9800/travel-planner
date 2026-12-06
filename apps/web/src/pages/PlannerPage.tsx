@@ -388,6 +388,11 @@ export function PlannerPage() {
 
   return (
     <div className="planner-page">
+      <header className="page-head">
+        <h1>{t("planner.title")}</h1>
+        <p>{t("planner.lede")}</p>
+      </header>
+
       {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
       {saveMessage ? <p className="form-feedback form-feedback--success">{saveMessage}</p> : null}
 

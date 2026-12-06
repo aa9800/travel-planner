@@ -20,6 +20,7 @@ export type PopularDestination = {
   likes: number;
   theme: MarketRoute["theme"];
   imageUrl: string;
+  days?: number;
 };
 
 type PlannerInsight = {

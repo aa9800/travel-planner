@@ -1,7 +1,7 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useState } from "react";
-import { LoaderCircle, Megaphone, Plus, Send } from "lucide-react";
+import { LoaderCircle, Plus, Send } from "lucide-react";
 import type { MarketRoute } from "@travel/shared";
 import type { MessageKey } from "@/i18n/ko";
 import { RouteMarketCard } from "@/components/cards/RouteMarketCard";
@@ -37,6 +37,8 @@ export function CommunityPage() {
   const [publishDescription, setPublishDescription] = useState("");
   const [publishTags, setPublishTags] = useState("");
   const [publishTheme, setPublishTheme] = useState<MarketRoute["theme"]>("urban");
+  const [selectedTheme, setSelectedTheme] = useState<"all" | MarketRoute["theme"]>("all");
+  const [selectedDestination, setSelectedDestination] = useState<string>("all");
 
   useEffect(() => {
     let isMounted = true;
@@ -99,6 +101,40 @@ export function CommunityPage() {
     () => myTrips.find((trip) => trip.id === selectedTripId) ?? null,
     [myTrips, selectedTripId],
   );
+  const destinations = useMemo(() => {
+    const unique = new Set<string>();
+    for (const route of routes) {
+      const value = route.destination.trim();
+      if (value) unique.add(value);
+    }
+    return [...unique].sort((a, b) => a.localeCompare(b));
+  }, [routes]);
+  const themeCounts = useMemo(() => {
+    const counts: Record<MarketRoute["theme"], number> = {
+      urban: 0,
+      cafe: 0,
+      walking: 0,
+      coast: 0,
+    };
+    for (const route of routes) {
+      if (route.theme in counts) {
+        counts[route.theme] += 1;
+      }
+    }
+    return counts;
+  }, [routes]);
+  const filteredRoutes = useMemo(
+    () =>
+      routes.filter((route) => {
+        if (selectedTheme !== "all" && route.theme !== selectedTheme) return false;
+        if (selectedDestination !== "all" && route.destination.trim() !== selectedDestination) {
+          return false;
+        }
+        return true;
+      }),
+    [routes, selectedTheme, selectedDestination],
+  );
+  const hasActiveFilter = selectedTheme !== "all" || selectedDestination !== "all";
 
   async function handlePublishRoute() {
     if (!publishTitle.trim()) {
@@ -149,136 +185,216 @@ export function CommunityPage() {
 
   return (
     <div className="single-column-page">
+      <header className="page-head">
+        <h1>{t("community.title")}</h1>
+        <p>{t("community.lede")}</p>
+      </header>
+
       {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
       {feedback ? <p className="form-feedback form-feedback--success">{feedback}</p> : null}
 
-      <section className="community-publish-bar">
-        <div>
-          <span>
-            <Megaphone size={15} />
-            {t("community.composeLabel")}
-          </span>
-          <strong>{t("community.composePrompt")}</strong>
-        </div>
-        <button
-          type="button"
-          className="button button--primary"
-          onClick={() => setIsComposerOpen((current) => !current)}
-        >
-          <Plus size={16} />
-          {isComposerOpen ? t("community.composeClose") : t("community.composeOpen")}
-        </button>
-      </section>
-
-      {isComposerOpen ? (
-        <section className="community-publish-card">
-          <div className="community-publish-card__grid">
-            <label className="profile-field">
-              <span>{t("community.linkTrip")}</span>
-              <select
-                value={selectedTripId}
-                onChange={(event) => {
-                  const nextTrip = myTrips.find((trip) => trip.id === event.target.value);
-                  setSelectedTripId(event.target.value);
-                  setPublishTitle((current) => current || nextTrip?.title || "");
-                  setPublishDestination((current) => current || nextTrip?.destination || "");
-                }}
-              >
-                <option value="">{t("community.noTrip")}</option>
-                {publishableTrips.map((trip) => (
-                  <option key={trip.id} value={trip.id}>
-                    {trip.title} | {trip.destination}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="profile-field">
-              <span>{t("community.theme")}</span>
-              <select
-                value={publishTheme}
-                onChange={(event) => setPublishTheme(event.target.value as MarketRoute["theme"])}
-              >
-                {themeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {!selectedTripId ? (
-            <label className="profile-field">
-              <span>{t("community.destination")}</span>
-              <input
-                type="text"
-                value={publishDestination}
-                onChange={(event) => setPublishDestination(event.target.value)}
-                placeholder={t("community.destinationPlaceholder")}
-              />
-            </label>
-          ) : null}
-
-          <label className="profile-field">
-            <span>{t("community.postTitle")}</span>
-            <input
-              type="text"
-              value={publishTitle}
-              onChange={(event) => setPublishTitle(event.target.value)}
-              placeholder={t("community.postTitlePlaceholder")}
-            />
-          </label>
-
-          <label className="profile-field">
-            <span>{t("community.postBody")}</span>
-            <textarea
-              value={publishDescription}
-              onChange={(event) => setPublishDescription(event.target.value)}
-              placeholder={t("community.postBodyPlaceholder")}
-            />
-          </label>
-
-          <label className="profile-field">
-            <span>{t("community.tags")}</span>
-            <input
-              type="text"
-              value={publishTags}
-              onChange={(event) => setPublishTags(event.target.value)}
-              placeholder={t("community.tagsPlaceholder")}
-            />
-          </label>
-
-          <div className="community-publish-card__actions">
+      <div className="community-layout">
+        <aside className="community-rail" aria-label={t("community.railLabel")}>
+          <section className="community-rail__block">
+            <h2 className="community-rail__heading">{t("community.composeLabel")}</h2>
+            <p className="community-rail__copy">{t("community.composePrompt")}</p>
             <button
               type="button"
-              className="button button--primary"
-              onClick={() => void handlePublishRoute()}
-              disabled={isPublishing}
+              className="button button--primary community-rail__cta"
+              onClick={() => setIsComposerOpen((current) => !current)}
             >
-              {isPublishing ? <LoaderCircle size={16} className="spin" /> : <Send size={16} />}
-              {isPublishing ? t("community.publishing") : t("community.publish")}
+              <Plus size={16} aria-hidden="true" />
+              {isComposerOpen ? t("community.composeClose") : t("community.composeOpen")}
             </button>
-          </div>
-        </section>
-      ) : null}
+          </section>
 
-      {loading ? (
-        <section className="community-feed-empty">
-          <LoaderCircle size={18} className="spin" />
-          <p>{t("community.feedLoading")}</p>
-        </section>
-      ) : routes.length > 0 ? (
-        <section className="community-post-feed">
-          {routes.map((route) => (
-            <RouteMarketCard key={route.id} route={route} />
-          ))}
-        </section>
-      ) : (
-        <section className="community-feed-empty">
-          <p>{t("community.feedEmpty")}</p>
-        </section>
-      )}
+          <section className="community-rail__block">
+            <h2 className="community-rail__heading">{t("community.filterTheme")}</h2>
+            <div
+              className="community-filter-list"
+              role="radiogroup"
+              aria-label={t("community.filterTheme")}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedTheme === "all"}
+                className={
+                  selectedTheme === "all"
+                    ? "community-filter-item is-active"
+                    : "community-filter-item"
+                }
+                onClick={() => setSelectedTheme("all")}
+              >
+                <span>{t("community.filterAll")}</span>
+                <span className="tabular">{routes.length}</span>
+              </button>
+              {themeOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedTheme === option.value}
+                  className={
+                    selectedTheme === option.value
+                      ? "community-filter-item is-active"
+                      : "community-filter-item"
+                  }
+                  onClick={() => setSelectedTheme(option.value)}
+                >
+                  <span>{t(option.label)}</span>
+                  <span className="tabular">{themeCounts[option.value]}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {destinations.length > 0 ? (
+            <section className="community-rail__block">
+              <label className="community-rail__field">
+                <span className="community-rail__heading">{t("community.filterRegion")}</span>
+                <select
+                  value={selectedDestination}
+                  onChange={(event) => setSelectedDestination(event.target.value)}
+                >
+                  <option value="all">{t("community.filterAllRegions")}</option>
+                  {destinations.map((destination) => (
+                    <option key={destination} value={destination}>
+                      {destination}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+          ) : null}
+        </aside>
+
+        <div className="community-main">
+          {isComposerOpen ? (
+            <section className="community-publish-card">
+              <div className="community-publish-card__grid">
+                <label className="profile-field">
+                  <span>{t("community.linkTrip")}</span>
+                  <select
+                    value={selectedTripId}
+                    onChange={(event) => {
+                      const nextTrip = myTrips.find((trip) => trip.id === event.target.value);
+                      setSelectedTripId(event.target.value);
+                      setPublishTitle((current) => current || nextTrip?.title || "");
+                      setPublishDestination((current) => current || nextTrip?.destination || "");
+                    }}
+                  >
+                    <option value="">{t("community.noTrip")}</option>
+                    {publishableTrips.map((trip) => (
+                      <option key={trip.id} value={trip.id}>
+                        {trip.title} | {trip.destination}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="profile-field">
+                  <span>{t("community.theme")}</span>
+                  <select
+                    value={publishTheme}
+                    onChange={(event) => setPublishTheme(event.target.value as MarketRoute["theme"])}
+                  >
+                    {themeOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(option.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {!selectedTripId ? (
+                <label className="profile-field">
+                  <span>{t("community.destination")}</span>
+                  <input
+                    type="text"
+                    value={publishDestination}
+                    onChange={(event) => setPublishDestination(event.target.value)}
+                    placeholder={t("community.destinationPlaceholder")}
+                  />
+                </label>
+              ) : null}
+
+              <label className="profile-field">
+                <span>{t("community.postTitle")}</span>
+                <input
+                  type="text"
+                  value={publishTitle}
+                  onChange={(event) => setPublishTitle(event.target.value)}
+                  placeholder={t("community.postTitlePlaceholder")}
+                />
+              </label>
+
+              <label className="profile-field">
+                <span>{t("community.postBody")}</span>
+                <textarea
+                  value={publishDescription}
+                  onChange={(event) => setPublishDescription(event.target.value)}
+                  placeholder={t("community.postBodyPlaceholder")}
+                />
+              </label>
+
+              <label className="profile-field">
+                <span>{t("community.tags")}</span>
+                <input
+                  type="text"
+                  value={publishTags}
+                  onChange={(event) => setPublishTags(event.target.value)}
+                  placeholder={t("community.tagsPlaceholder")}
+                />
+              </label>
+
+              <div className="community-publish-card__actions">
+                <button
+                  type="button"
+                  className="button button--primary"
+                  onClick={() => void handlePublishRoute()}
+                  disabled={isPublishing}
+                >
+                  {isPublishing ? <LoaderCircle size={16} className="spin" /> : <Send size={16} />}
+                  {isPublishing ? t("community.publishing") : t("community.publish")}
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          {loading ? (
+            <section className="community-feed-empty">
+              <LoaderCircle size={18} className="spin" />
+              <p>{t("community.feedLoading")}</p>
+            </section>
+          ) : filteredRoutes.length > 0 ? (
+            <section className="community-post-feed" aria-label={t("community.feedLabel")}>
+              {filteredRoutes.map((route) => (
+                <RouteMarketCard key={route.id} route={route} />
+              ))}
+            </section>
+          ) : routes.length > 0 && hasActiveFilter ? (
+            <section className="community-feed-empty community-feed-empty--stack">
+              <p>{t("community.filterEmpty")}</p>
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={() => {
+                  setSelectedTheme("all");
+                  setSelectedDestination("all");
+                }}
+              >
+                {t("community.filterReset")}
+              </button>
+            </section>
+          ) : (
+            <section className="community-feed-empty">
+              <p>{t("community.feedEmpty")}</p>
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

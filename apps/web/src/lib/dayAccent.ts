@@ -1,3 +1,12 @@
+export const DAY_LINE_VARS = [
+  "var(--d1)",
+  "var(--d2)",
+  "var(--d3)",
+  "var(--d4)",
+  "var(--d5)",
+  "var(--d6)",
+] as const;
+
 export type DayAccent = {
   solid: string;
   deep: string;

@@ -2,7 +2,7 @@ import { localizeServerMessage } from "@/i18n/serverMessages";
 import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { useEffect, useState, type FormEvent } from "react";
 import type { TravelRegion } from "@travel/shared";
-import { CheckCircle2, History, LoaderCircle, MapPin, Plus, Youtube } from "lucide-react";
+import { LoaderCircle, MapPin, Plus, Youtube } from "lucide-react";
 import {
   fetchAiLabOverview,
   runAiExtraction,
@@ -99,17 +99,24 @@ export function AiLabPage() {
   }
 
   const latestExtraction = extractions[0] ?? null;
+  const extractedPlaces = latestExtraction?.places ?? [];
+  const examplePlaces = [
+    { name: t("extract.examplePlace1Name"), address: t("extract.examplePlace1Addr") },
+    { name: t("extract.examplePlace2Name"), address: t("extract.examplePlace2Addr") },
+    { name: t("extract.examplePlace3Name"), address: t("extract.examplePlace3Addr") },
+  ];
 
   return (
     <div className="single-column-page">
+      <header className="page-head">
+        <h1 id="extract-title">{t("extract.title")}</h1>
+        <p>{t("extract.lede")}</p>
+      </header>
+
       {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
       {feedback ? <p className="form-feedback form-feedback--success">{feedback}</p> : null}
 
-      <section className="lab-hero" aria-labelledby="extract-title">
-        <div className="page-head">
-          <h1 id="extract-title">{t("extract.title")}</h1>
-          <p>{t("extract.lede")}</p>
-        </div>
+      <section className="lab-workbench-bar" aria-labelledby="extract-title">
         <form className="lab-hero__input" onSubmit={handleSubmit}>
           <label className="lab-input">
             <Youtube size={18} aria-hidden="true" />
@@ -147,78 +154,104 @@ export function AiLabPage() {
         </form>
       </section>
 
-      <div className="lab-hero__grid">
-          <article className="info-card">
-            <div className="info-card__icon">
-              <CheckCircle2 size={18} />
-            </div>
-            <div>
-              <h3>{t("extract.recentPlaces")}</h3>
-              <div className="place-list">
-                {(latestExtraction?.places ?? []).length > 0 ? (
-                  latestExtraction?.places.map((place) => (
-                    <div key={place.id} className="place-list__item">
-                      <div>
-                        <span>{place.name}</span>
+      <div className="lab-workbench">
+        <section className="lab-sheet" aria-labelledby="lab-places-heading">
+          <div className="lab-sheet__head">
+            <h2 id="lab-places-heading">{t("extract.recentPlaces")}</h2>
+            <span className="lab-sheet__meta">
+              {extractedPlaces.length > 0
+                ? t("extract.placesFound", { count: extractedPlaces.length })
+                : t("extract.exampleLabel")}
+            </span>
+          </div>
+
+          {extractedPlaces.length > 0 ? (
+            <ol className="lab-stop-list">
+              {extractedPlaces.map((place, index) => (
+                <li key={place.id} className="lab-stop-item">
+                  <span className="lab-stop-num" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <div className="lab-stop-copy">
+                    <strong>{place.name}</strong>
+                    <small>{place.address}</small>
+                  </div>
+                  {place.isSaved ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="place-list__button place-list__button--saved"
+                    >
+                      {t("extract.saved")}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="place-list__button"
+                      onClick={() => void handleSavePlace(place.id)}
+                      disabled={savingPlaceId === place.id}
+                      aria-label={t("extract.savePlace", { name: place.name })}
+                    >
+                      {savingPlaceId === place.id ? (
+                        <LoaderCircle size={14} className="spin" />
+                      ) : (
+                        <Plus size={14} />
+                      )}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <>
+              <p className="place-list__empty">{t("extract.emptyPlaces")}</p>
+              <div className="lab-example" aria-label={t("extract.exampleRegion")}>
+                <p className="lab-example__note">{t("extract.exampleNote")}</p>
+                <ol className="lab-stop-list lab-stop-list--example">
+                  {examplePlaces.map((place, index) => (
+                    <li key={place.name} className="lab-stop-item">
+                      <span className="lab-stop-num" aria-hidden="true">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <div className="lab-stop-copy">
+                        <strong>{place.name}</strong>
                         <small>{place.address}</small>
                       </div>
-                      {place.isSaved ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="place-list__button place-list__button--saved"
-                        >
-                          {t("extract.saved")}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="place-list__button"
-                          onClick={() => void handleSavePlace(place.id)}
-                          disabled={savingPlaceId === place.id}
-                          aria-label={t("extract.savePlace", { name: place.name })}
-                        >
-                          {savingPlaceId === place.id ? (
-                            <LoaderCircle size={14} className="spin" />
-                          ) : (
-                            <Plus size={14} />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <p className="place-list__empty">
-                    {t("extract.emptyPlaces")}
-                  </p>
-                )}
+                      <span className="lab-example__tag">{t("extract.exampleLabel")}</span>
+                    </li>
+                  ))}
+                </ol>
               </div>
-            </div>
-          </article>
+            </>
+          )}
+        </section>
 
-          <article className="info-card">
-            <div className="info-card__icon">
-              <History size={18} />
+        <aside className="lab-aside" aria-labelledby="lab-history-heading">
+          <div className="lab-sheet__head">
+            <h2 id="lab-history-heading">{t("extract.history")}</h2>
+          </div>
+
+          {extractions.length > 0 ? (
+            <div className="ai-history">
+              {extractions.map((extraction) => (
+                <div key={extraction.id} className="ai-history__item">
+                  <strong>{extraction.videoTitle}</strong>
+                  <p>{t("extract.placesFound", { count: extraction.places.length })}</p>
+                  <span className="tabular">{new Date(extraction.requestedAt).toLocaleString(locale)}</span>
+                </div>
+              ))}
             </div>
-            <div>
-              <h3>{t("extract.history")}</h3>
-              <div className="ai-history">
-                {extractions.length > 0 ? (
-                  extractions.map((extraction) => (
-                    <div key={extraction.id} className="ai-history__item">
-                      <strong>{extraction.videoTitle}</strong>
-                      <p>{t("extract.placesFound", { count: extraction.places.length })}</p>
-                      <span>{new Date(extraction.requestedAt).toLocaleString(locale)}</span>
-                    </div>
-                  ))
-                ) : (
-                  <p className="place-list__empty">
-                    {t("extract.emptyHistory")}
-                  </p>
-                )}
+          ) : (
+            <>
+              <p className="place-list__empty">{t("extract.emptyHistory")}</p>
+              <div className="lab-example lab-example--compact">
+                <span className="lab-example__tag">{t("extract.exampleLabel")}</span>
+                <strong>{t("extract.exampleHistoryTitle")}</strong>
+                <p className="lab-example__note">{t("extract.placesFound", { count: 3 })}</p>
               </div>
-            </div>
-          </article>
+            </>
+          )}
+        </aside>
       </div>
     </div>
   );
