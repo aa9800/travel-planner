@@ -4057,24 +4057,6 @@ button {
 }
 
 @media (max-width: 840px) {
-  .topbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .topbar--overlay {
-    position: absolute;
-  }
-
-  .nav,
-  .topbar__actions {
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-
-  .page-frame {
-    padding: 18px;
-  }
 
   .hero-panel,
   .page-header,
@@ -4107,7 +4089,7 @@ button {
   }
 
   .travel-region-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .community-post-card {
@@ -5153,23 +5135,58 @@ textarea {
   .topbar,
   .topbar--overlay,
   .topbar--immersive {
-    flex-wrap: wrap;
-    gap: 0 12px;
-    padding-top: 6px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0 10px;
+    padding: 8px 14px 0;
+  }
+
+  .topbar__actions {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    gap: 6px;
   }
 
   .nav,
   .nav--overlay,
   .nav--immersive {
-    order: 3;
-    width: 100%;
-    height: 44px;
-    margin: 0 -8px;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    height: 42px;
+    margin: 0 -14px;
+    padding: 0 6px;
     overflow-x: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav__link {
+    white-space: nowrap;
+    padding: 0 10px;
+  }
+
+  .profile-link {
+    padding: 0 10px;
   }
 
   .flow-line__hint {
     display: none;
+  }
+
+  .flow-line__stop {
+    font-size: 0.76rem;
+    padding-right: 6px;
+  }
+
+  .page-flow {
+    padding: 12px 14px 10px;
   }
 }
 
@@ -5494,11 +5511,6 @@ textarea {
   .sample-board__daycol + .sample-board__daycol {
     border-left: 0;
     border-top: 1px solid var(--rule);
-  }
-
-  .flow-line {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 16px;
   }
 }
 
