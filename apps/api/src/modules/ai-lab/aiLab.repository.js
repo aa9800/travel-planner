@@ -1,5 +1,5 @@
 import { getDbPool } from "../../database/mysql.js";
-import { toSafeHttpUrl } from "../../lib/safeUrl.js";
+import { toStorableHttpUrl } from "../../lib/safeUrl.js";
 
 function mapTravelRegionLabel(region) {
   switch (region) {
@@ -96,8 +96,8 @@ async function createPlace(connection, place) {
       place.provider ?? "internal",
       place.providerPlaceId ?? null,
       place.phone ?? null,
-      toSafeHttpUrl(place.websiteUrl),
-      toSafeHttpUrl(place.providerUrl),
+      toStorableHttpUrl(place.websiteUrl),
+      toStorableHttpUrl(place.providerUrl),
       place.openingHours ? JSON.stringify(place.openingHours) : null,
       place.rawPayload ? JSON.stringify(place.rawPayload) : null,
     ],

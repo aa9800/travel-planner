@@ -49,6 +49,17 @@ test("item2b: toSafeHttpUrl keeps http/https and drops other schemes", async () 
   }
 });
 
+test("review5: toStorableHttpUrl drops over-long URLs instead of truncating", async () => {
+  const { toStorableHttpUrl } = await import("../src/lib/safeUrl.js");
+  const prefix = "https://example.com/";
+  const exact = `${prefix}${"a".repeat(255 - prefix.length)}`;
+
+  assert.equal(toStorableHttpUrl(exact), exact);
+  assert.equal(toStorableHttpUrl(`${exact}b`), null);
+  assert.equal(toStorableHttpUrl("javascript:alert(1)"), null);
+  assert.equal(toStorableHttpUrl(` ${exact} `), exact);
+});
+
 test("item2b: getPlaceDetail never returns a non-http website or provider URL", async () => {
   installFakeDb(() => [
     [placeRow({ website_url: "javascript:alert(1)", provider_url: "data:text/html,x" })],

@@ -14,3 +14,10 @@ export function toSafeHttpUrl(value) {
     return null;
   }
 }
+
+// For writes to a VARCHAR(maxLength) URL column: a longer URL is dropped (null), never cut,
+// because a truncated link points somewhere else.
+export function toStorableHttpUrl(value, maxLength = 255) {
+  const url = toSafeHttpUrl(value);
+  return url !== null && url.length <= maxLength ? url : null;
+}

@@ -1,4 +1,6 @@
 import { getDbPool } from "../../database/mysql.js";
+import { canViewPlace, isPrivatePlace } from "../places/places.access.js";
+import { getPlaceAccess } from "../places/places.repository.js";
 
 function parseJsonValue(value, fallback) {
   if (!value) {
@@ -617,17 +619,29 @@ export async function publishCommunityRoute(userId, payload) {
   }
 }
 
+// trips.title is VARCHAR(120) (002_content_schema.sql); MySQL counts characters, not bytes.
+const TRIP_TITLE_MAX_LENGTH = 120;
+const IMPORTED_TITLE_SUFFIX = " 가져온 일정";
+
+function buildImportedTripTitle(routeTitle) {
+  const maxBaseLength = TRIP_TITLE_MAX_LENGTH - [...IMPORTED_TITLE_SUFFIX].length;
+  return `${[...String(routeTitle ?? "")].slice(0, maxBaseLength).join("")}${IMPORTED_TITLE_SUFFIX}`;
+}
+
 export async function importCommunityRoute(userId, routeId) {
   const db = getDbPool();
   const connection = await db.getConnection();
 
   try {
+    // Reads happen inside the transaction so the copy matches one state of the route.
+    await connection.beginTransaction();
+
     const [routeRows] = await connection.execute(
       `
         SELECT cr.id, cr.trip_id, cr.title, t.destination, t.start_date, t.end_date, t.days, t.theme_json
         FROM community_routes cr
         INNER JOIN trips t ON t.id = cr.trip_id
-        WHERE cr.id = ?
+        WHERE cr.id = ? AND cr.status = 'published'
         LIMIT 1
       `,
       [Number(routeId)],
@@ -636,8 +650,11 @@ export async function importCommunityRoute(userId, routeId) {
     const route = routeRows[0];
 
     if (!route) {
+      await connection.rollback();
       return null;
     }
+
+    const importedTitle = buildImportedTripTitle(route.title);
 
     const [dayRows] = await connection.execute(
       `
@@ -681,8 +698,6 @@ export async function importCommunityRoute(userId, routeId) {
     const dayIdMap = new Map();
     const newTripId = createId();
 
-    await connection.beginTransaction();
-
     await connection.execute(
       `
         INSERT INTO trips (
@@ -706,7 +721,7 @@ export async function importCommunityRoute(userId, routeId) {
       [
         newTripId,
         userId,
-        `${route.title} 가져온 일정`,
+        importedTitle,
         route.destination,
         route.start_date,
         route.end_date,
@@ -740,7 +755,7 @@ export async function importCommunityRoute(userId, routeId) {
       const clonedPlaceId = createId();
       clonedPlaceIds.set(stop.place_id, clonedPlaceId);
 
-      await connection.execute(
+      const [cloneResult] = await connection.execute(
         `
           INSERT INTO places (
             id,
@@ -774,8 +789,8 @@ export async function importCommunityRoute(userId, routeId) {
             provider,
             provider_place_id,
             phone,
-            website_url,
-            provider_url,
+            CASE WHEN website_url REGEXP '^https?://' THEN website_url ELSE NULL END,
+            CASE WHEN provider_url REGEXP '^https?://' THEN provider_url ELSE NULL END,
             opening_hours_json,
             raw_payload_json,
             last_synced_at,
@@ -786,6 +801,11 @@ export async function importCommunityRoute(userId, routeId) {
         `,
         [clonedPlaceId, stop.place_id],
       );
+
+      // A stop must never point at a missing clone; the catch below rolls everything back.
+      if (cloneResult?.affectedRows !== 1) {
+        throw new Error(`Could not copy place ${stop.place_id} for community route ${routeId}`);
+      }
     }
 
     for (const stop of stopRows) {
@@ -888,7 +908,7 @@ export async function importCommunityRoute(userId, routeId) {
     return {
       routeId: String(routeId),
       tripId: String(newTripId),
-      title: `${route.title} 가져온 일정`,
+      title: importedTitle,
     };
   } catch (error) {
     await connection.rollback();
@@ -1183,8 +1203,36 @@ export async function deleteCommunityRouteComment(userId, routeId, commentId) {
   }
 }
 
+// Returns null, writing nothing, when the place is missing or the user may not view it
+// (same rule as GET /places/:placeId).
 export async function saveCommunityPlace(userId, placeId) {
   const db = getDbPool();
+  const id = Number(placeId);
+
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return null;
+  }
+
+  const [placeRows] = await db.execute(
+    `
+      SELECT id, source_type
+      FROM places
+      WHERE id = ?
+      LIMIT 1
+    `,
+    [id],
+  );
+  const place = placeRows[0];
+
+  if (!place) {
+    return null;
+  }
+
+  const candidate = { sourceType: place.source_type };
+  if (isPrivatePlace(candidate) && !canViewPlace(candidate, await getPlaceAccess(id, userId))) {
+    return null;
+  }
+
   const connection = await db.getConnection();
 
   try {

@@ -10,19 +10,26 @@ import {
   getAiLabOverview,
   saveExtractedPlaces,
 } from "./aiLab.repository.js";
-import { buildYtDlpArgs, extractYouTubeVideoId } from "./youtubeUrl.js";
+import { buildYtDlpArgs, extractYouTubeVideoId, toCanonicalYouTubeUrl } from "./youtubeUrl.js";
 
-const execFileAsync = promisify(execFile);
+// Tests replace execFile here so they never spawn yt-dlp.
+export const aiLabRuntime = {
+  execFile: promisify(execFile),
+};
+const YT_DLP_TIMEOUT_MS = 30_000;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
 // yt-dlp is not bundled. Set YT_DLP_PATH, put yt-dlp on PATH, or drop a local
 // (git-ignored) binary into tools/.
-const ytDlpExecutableCandidates = [
-  process.env.YT_DLP_PATH,
-  "yt-dlp",
-  path.resolve(__dirname, "../../../../../tools/yt-dlp.exe"),
-  path.resolve(__dirname, "../../../../../tools/yt-dlp"),
-].filter(Boolean);
+function getYtDlpExecutableCandidates() {
+  return [
+    env.ytDlp?.path,
+    "yt-dlp",
+    path.resolve(__dirname, "../../../../../tools/yt-dlp.exe"),
+    path.resolve(__dirname, "../../../../../tools/yt-dlp"),
+  ].filter(Boolean);
+}
 
 const KOREAN_PLACE_SUFFIXES = [
   "공항",
@@ -209,14 +216,15 @@ async function fetchTranscriptFromSubtitleEntry(entry) {
 }
 
 async function fetchYouTubeBundleWithYtDlp(videoId) {
-  for (const executablePath of ytDlpExecutableCandidates) {
+  for (const executablePath of getYtDlpExecutableCandidates()) {
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await aiLabRuntime.execFile(
         executablePath,
         buildYtDlpArgs(videoId),
         {
           windowsHide: true,
           maxBuffer: 20 * 1024 * 1024,
+          timeout: YT_DLP_TIMEOUT_MS,
         },
       );
 
@@ -240,7 +248,12 @@ async function fetchYouTubeBundleWithYtDlp(videoId) {
               .filter(Boolean)
           : [],
       };
-    } catch {
+    } catch (error) {
+      // ENOENT only means this candidate is not installed; anything else (timeout, crash,
+      // bad JSON) is worth seeing in the log before trying the next one.
+      if (error?.code !== "ENOENT") {
+        console.error(`yt-dlp failed (${executablePath}):`, error);
+      }
       continue;
     }
   }
@@ -835,13 +848,15 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
     throw error;
   }
 
+  // Store and return the rebuilt URL, never the raw input (tracking params, odd hosts).
+  const canonicalUrl = toCanonicalYouTubeUrl(videoId);
   const ytDlpBundle = await fetchYouTubeBundleWithYtDlp(videoId);
   const metadata = ytDlpBundle
     ? { title: ytDlpBundle.title }
     : await fetchYouTubeMetadata(videoId);
   const extractionId = await createVideoExtraction({
     userId,
-    youtubeUrl,
+    youtubeUrl: canonicalUrl,
     videoTitle: metadata.title,
     status: "processing",
   });
@@ -904,7 +919,7 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
           : "자막은 찾았지만 검증된 장소를 찾지 못했습니다.",
       extraction: {
         id: String(extractionId),
-        youtubeUrl,
+        youtubeUrl: canonicalUrl,
         videoTitle: metadata.title,
         status: "completed",
         requestedAt: new Date().toISOString(),

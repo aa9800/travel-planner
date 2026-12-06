@@ -1,8 +1,11 @@
-// places has no owner or visibility column. Rows a user typed in (source_type 'user', created
-// per trip stop) can hold private addresses and phones; every other source (seed, ai-lab, ...)
-// is shared provider data that any visitor may see.
+// places has no owner or visibility column. Only shared reference data is public: seed rows
+// (the schema default, migration 012) and places the AI lab resolved from providers ('ai-lab').
+// Every other source type, including 'user' (typed in per trip stop, may hold private addresses
+// and phones), empty or unknown values, is private.
+export const PUBLIC_PLACE_SOURCE_TYPES = Object.freeze(["seed", "ai-lab"]);
+
 export function isPrivatePlace(place) {
-  return place.sourceType === "user";
+  return !PUBLIC_PLACE_SOURCE_TYPES.includes(place.sourceType);
 }
 
 // access: { linkedToPublicRoute, ownedByViewer } from getPlaceAccess.

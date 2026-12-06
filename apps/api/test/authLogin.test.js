@@ -27,7 +27,8 @@ function installUser(status) {
   return installFakeDb((sql) => (/FROM users/.test(sql) ? [[userRow(status)]] : [[]]));
 }
 
-for (const status of ["suspended", "deleted", "pending"]) {
+// users.status is ENUM(active, blocked, deleted); the others guard against legacy or bad values.
+for (const status of ["blocked", "deleted", "suspended", "pending"]) {
   test(`item8: loginUser refuses a ${status} account even with the right password`, async () => {
     const calls = installUser(status);
 
