@@ -1,7 +1,7 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useState } from "react";
-import { LoaderCircle, Plus, Send } from "lucide-react";
+import { ChevronDown, LoaderCircle, Plus, Send, SlidersHorizontal } from "lucide-react";
 import type { MarketRoute } from "@travel/shared";
 import type { MessageKey } from "@/i18n/ko";
 import { RouteMarketCard } from "@/components/cards/RouteMarketCard";
@@ -30,6 +30,7 @@ export function CommunityPage() {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [selectedTripId, setSelectedTripId] = useState("");
   const [publishDestination, setPublishDestination] = useState("");
@@ -134,7 +135,9 @@ export function CommunityPage() {
       }),
     [routes, selectedTheme, selectedDestination],
   );
-  const hasActiveFilter = selectedTheme !== "all" || selectedDestination !== "all";
+  const activeFilterCount =
+    (selectedTheme !== "all" ? 1 : 0) + (selectedDestination !== "all" ? 1 : 0);
+  const hasActiveFilter = activeFilterCount > 0;
 
   async function handlePublishRoute() {
     if (!publishTitle.trim()) {
@@ -195,12 +198,50 @@ export function CommunityPage() {
 
       <div className="community-layout">
         <aside className="community-rail" aria-label={t("community.railLabel")}>
-          <section className="community-rail__block">
+          <div className="community-rail__mobile-bar">
+            <button
+              type="button"
+              className={
+                hasActiveFilter
+                  ? "community-rail__filter-toggle is-active"
+                  : "community-rail__filter-toggle"
+              }
+              aria-expanded={isFilterOpen}
+              aria-controls="community-rail-filters"
+              onClick={() => setIsFilterOpen((current) => !current)}
+            >
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              <span>
+                {activeFilterCount > 0
+                  ? t("community.filterToggleActive", { count: activeFilterCount })
+                  : t("community.filterToggle")}
+              </span>
+              <ChevronDown size={15} className="community-rail__chevron" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="button button--primary community-rail__mobile-cta"
+              aria-expanded={isComposerOpen}
+              onClick={() =>
+                setIsComposerOpen((current) => {
+                  const next = !current;
+                  if (next) setIsFilterOpen(false);
+                  return next;
+                })
+              }
+            >
+              <Plus size={16} aria-hidden="true" />
+              {isComposerOpen ? t("community.composeClose") : t("community.composeOpen")}
+            </button>
+          </div>
+
+          <section className="community-rail__block community-rail__compose">
             <h2 className="community-rail__heading">{t("community.composeLabel")}</h2>
             <p className="community-rail__copy">{t("community.composePrompt")}</p>
             <button
               type="button"
               className="button button--primary community-rail__cta"
+              aria-expanded={isComposerOpen}
               onClick={() => setIsComposerOpen((current) => !current)}
             >
               <Plus size={16} aria-hidden="true" />
@@ -208,65 +249,70 @@ export function CommunityPage() {
             </button>
           </section>
 
-          <section className="community-rail__block">
-            <h2 className="community-rail__heading">{t("community.filterTheme")}</h2>
-            <div
-              className="community-filter-list"
-              role="radiogroup"
-              aria-label={t("community.filterTheme")}
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={selectedTheme === "all"}
-                className={
-                  selectedTheme === "all"
-                    ? "community-filter-item is-active"
-                    : "community-filter-item"
-                }
-                onClick={() => setSelectedTheme("all")}
+          <div
+            id="community-rail-filters"
+            className={isFilterOpen ? "community-rail__filters is-open" : "community-rail__filters"}
+          >
+            <section className="community-rail__block">
+              <h2 className="community-rail__heading">{t("community.filterTheme")}</h2>
+              <div
+                className="community-filter-list"
+                role="radiogroup"
+                aria-label={t("community.filterTheme")}
               >
-                <span>{t("community.filterAll")}</span>
-                <span className="tabular">{routes.length}</span>
-              </button>
-              {themeOptions.map((option) => (
                 <button
-                  key={option.value}
                   type="button"
                   role="radio"
-                  aria-checked={selectedTheme === option.value}
+                  aria-checked={selectedTheme === "all"}
                   className={
-                    selectedTheme === option.value
+                    selectedTheme === "all"
                       ? "community-filter-item is-active"
                       : "community-filter-item"
                   }
-                  onClick={() => setSelectedTheme(option.value)}
+                  onClick={() => setSelectedTheme("all")}
                 >
-                  <span>{t(option.label)}</span>
-                  <span className="tabular">{themeCounts[option.value]}</span>
+                  <span>{t("community.filterAll")}</span>
+                  <span className="tabular">{routes.length}</span>
                 </button>
-              ))}
-            </div>
-          </section>
-
-          {destinations.length > 0 ? (
-            <section className="community-rail__block">
-              <label className="community-rail__field">
-                <span className="community-rail__heading">{t("community.filterRegion")}</span>
-                <select
-                  value={selectedDestination}
-                  onChange={(event) => setSelectedDestination(event.target.value)}
-                >
-                  <option value="all">{t("community.filterAllRegions")}</option>
-                  {destinations.map((destination) => (
-                    <option key={destination} value={destination}>
-                      {destination}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                {themeOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedTheme === option.value}
+                    className={
+                      selectedTheme === option.value
+                        ? "community-filter-item is-active"
+                        : "community-filter-item"
+                    }
+                    onClick={() => setSelectedTheme(option.value)}
+                  >
+                    <span>{t(option.label)}</span>
+                    <span className="tabular">{themeCounts[option.value]}</span>
+                  </button>
+                ))}
+              </div>
             </section>
-          ) : null}
+
+            {destinations.length > 0 ? (
+              <section className="community-rail__block">
+                <label className="community-rail__field">
+                  <span className="community-rail__heading">{t("community.filterRegion")}</span>
+                  <select
+                    value={selectedDestination}
+                    onChange={(event) => setSelectedDestination(event.target.value)}
+                  >
+                    <option value="all">{t("community.filterAllRegions")}</option>
+                    {destinations.map((destination) => (
+                      <option key={destination} value={destination}>
+                        {destination}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </section>
+            ) : null}
+          </div>
         </aside>
 
         <div className="community-main">

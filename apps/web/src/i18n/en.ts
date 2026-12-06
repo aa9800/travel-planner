@@ -501,6 +501,8 @@ export const en: Record<MessageKey, string> = {
   "community.filterAllRegions": "All regions",
   "community.filterEmpty": "No shared routes match the current filter.",
   "community.filterReset": "Reset filters",
+  "community.filterToggle": "Filters",
+  "community.filterToggleActive": "Filters ({count})",
   "community.dayDots": "{count}-day route",
   "extract.exampleLabel": "Example",
   "extract.exampleNote": "Example: extracted places appear like this after analysis.",

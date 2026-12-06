@@ -500,6 +500,8 @@ export const ko = {
   "community.filterAllRegions": "모든 지역",
   "community.filterEmpty": "선택한 조건에 맞는 공유 경로가 없습니다.",
   "community.filterReset": "필터 초기화",
+  "community.filterToggle": "필터",
+  "community.filterToggleActive": "필터 ({count})",
   "community.dayDots": "{count}일 노선",
   "extract.exampleLabel": "예시",
   "extract.exampleNote": "예시: 영상을 분석하면 장소가 아래처럼 정리됩니다.",
