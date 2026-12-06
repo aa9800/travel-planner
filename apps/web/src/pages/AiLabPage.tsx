@@ -1,7 +1,7 @@
 import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { useEffect, useState, type FormEvent } from "react";
 import type { TravelRegion } from "@travel/shared";
-import { CheckCircle2, LoaderCircle, Plus, WandSparkles, Youtube } from "lucide-react";
+import { CheckCircle2, History, LoaderCircle, MapPin, Plus, Youtube } from "lucide-react";
 import {
   fetchAiLabOverview,
   runAiExtraction,
@@ -140,7 +140,7 @@ export function AiLabPage() {
           </select>
 
           <button className="button button--primary" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? <LoaderCircle size={16} className="spin" /> : <WandSparkles size={16} />}
+            {isSubmitting ? <LoaderCircle size={16} className="spin" /> : <MapPin size={16} />}
             {isSubmitting ? t("extract.analyzing") : t("extract.analyze")}
           </button>
         </form>
@@ -197,7 +197,7 @@ export function AiLabPage() {
 
           <article className="info-card">
             <div className="info-card__icon">
-              <WandSparkles size={18} />
+              <History size={18} />
             </div>
             <div>
               <h3>{t("extract.history")}</h3>

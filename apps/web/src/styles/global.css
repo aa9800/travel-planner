@@ -13,7 +13,7 @@
   --shell: #1c2733;
   --shell-soft: #2a3746;
   --focus: #e0531f;
-  --danger: var(--danger);
+  --danger: #b3261e;
   --danger-soft: #fbe5e1;
   --ok: #1f6b41;
   --ok-soft: #e1efe5;
@@ -2364,8 +2364,9 @@ button {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--d4) 18%, var(--paper-raised));
-  color: #fff;
+  background: var(--paper-sunk);
+  border: 1px solid var(--rule);
+  color: var(--ink);
   font-size: 1.1rem;
   font-weight: 800;
 }
@@ -2461,12 +2462,13 @@ button {
 .community-post-card__tags span {
   display: inline-flex;
   align-items: center;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--accent);
-  font-size: 0.84rem;
-  font-weight: 700;
+  padding: 4px 9px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .community-post-card__stats span.is-active {

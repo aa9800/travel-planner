@@ -30,17 +30,33 @@ const imageSets: Record<CommunityRouteSummary["theme"], string[]> = {
     "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=80",
   ],
   coast: [
-    "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+    "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80",
     "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=900&q=80",
     "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1505142468610-359e7d316be0?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1506929562872-bb421503ef21?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1510414842594-a61c69b5ae57?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1471922694854-ff1b63b20054?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1473116763249-2faaef81ccda?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1520942702018-0862200e6873?auto=format&fit=crop&w=900&q=80",
   ],
 };
 
+const GALLERY_SIZE = 5;
+
+// Routes that share a theme start at different photos, so the feed does not repeat one gallery.
+function galleryFor(route: CommunityRouteSummary) {
+  const pool = imageSets[route.theme] ?? imageSets.urban;
+  const seed = [...route.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const count = Math.min(GALLERY_SIZE, pool.length);
+  // Route ids are sequential; stepping by a whole gallery keeps neighbouring cards from sharing photos.
+  const start = (seed * (pool.length > GALLERY_SIZE ? GALLERY_SIZE : 1)) % pool.length;
+  return Array.from({ length: count }, (_, index) => pool[(start + index) % pool.length]);
+}
+
 export function RouteMarketCard({ route }: RouteMarketCardProps) {
   const t = useT();
-  const images = imageSets[route.theme];
+  const images = galleryFor(route);
 
   return (
     <article className="community-post-card">
