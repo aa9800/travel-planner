@@ -6,6 +6,7 @@ import { getDayAccent } from "@/lib/dayAccent";
 import { loadGoogleMaps } from "@/lib/googleMaps";
 import { loadKakaoMaps } from "@/lib/kakaoMaps";
 import { getMapProvider } from "@/lib/travelRegion";
+import { SchematicRouteMap } from "./SchematicRouteMap";
 
 type PlannerCanvasProps = {
   stops: PlannerStop[];
@@ -506,7 +507,14 @@ export function PlannerCanvas({
         </div>
       ) : null}
 
-      {mapError ? <p className="planner-map__error">{mapError}</p> : null}
+      {mapError && geoStops.length > 0 ? (
+        <SchematicRouteMap
+          stops={geoStops as Array<PlannerStop & { lat: number; lng: number }>}
+          note={t("planner.canvas.schematicNote", { reason: mapError })}
+        />
+      ) : null}
+
+      {mapError && geoStops.length === 0 ? <p className="planner-map__error">{mapError}</p> : null}
     </section>
   );
 }

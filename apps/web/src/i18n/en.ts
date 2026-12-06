@@ -241,6 +241,7 @@ export const en: Record<MessageKey, string> = {
   "planner.backToSetup": "Back to setup",
   "planner.calculating": "Calculating...",
   "planner.canvas.mapError": "Couldn't load the map.",
+  "planner.canvas.schematicNote": "Schematic map from the stops' coordinates. The live map is unavailable here ({reason}).",
   "planner.canvas.minutes": "{minutes} min",
   "planner.canvas.noCoords": "No places with coordinates yet.",
   "planner.canvas.noCoordsHint": "Pick a place from the suggestion cards to show it on the map.",

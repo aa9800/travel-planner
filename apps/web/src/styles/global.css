@@ -6271,3 +6271,74 @@ html {
   position: relative;
   z-index: 0;
 }
+
+/* ---- schematic route map: shown when no map provider can load ---- */
+
+.schematic-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  margin: 0;
+  background: var(--dot-grid), var(--paper);
+}
+
+.schematic-map__frame {
+  position: relative;
+  min-height: 0;
+}
+
+.schematic-map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.schematic-map__line {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.schematic-map__stop {
+  fill: var(--paper-raised);
+  stroke-width: 3;
+}
+
+.schematic-map__num {
+  font-size: 11px;
+  font-weight: 800;
+  text-anchor: middle;
+}
+
+.schematic-map__label {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.schematic-map__compass path {
+  fill: var(--ink-soft);
+}
+
+.schematic-map__compass text {
+  fill: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.schematic-map__note {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px dashed var(--rule-strong);
+  color: var(--ink-faint);
+  font-size: 0.8rem;
+}
