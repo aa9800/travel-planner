@@ -1,4 +1,5 @@
 import { formatDotDate, todayLocal, toDateOnly } from "../../lib/dateOnly.js";
+import { pickLocalizedText } from "../../lib/requestLang.js";
 import { getDbPool } from "../../database/mysql.js";
 import { canViewPlace, isPrivatePlace } from "../places/places.access.js";
 import { getPlaceAccess } from "../places/places.repository.js";
@@ -31,7 +32,13 @@ function formatDateRange(startDate, endDate) {
   const start = formatDotDate(startDate);
   const end = formatDotDate(endDate);
 
-  return start && end ? `${start} - ${end.slice(5)}` : start;
+  if (start && end) {
+    return start.slice(0, 4) === end.slice(0, 4)
+      ? `${start} - ${end.slice(5)}`
+      : `${start} - ${end}`;
+  }
+
+  return start || end;
 }
 
 function mapCommunityTheme(value) {
@@ -117,7 +124,7 @@ async function getLatestTripAnalysis(connection, tripId) {
   return analysisRows[0] ?? null;
 }
 
-export async function listCommunityRoutes(userId = null) {
+export async function listCommunityRoutes(userId = null, lang = "ko") {
   const db = getDbPool();
   const [routeRows] = await db.execute(
     `
@@ -125,7 +132,9 @@ export async function listCommunityRoutes(userId = null) {
         cr.id,
         cr.trip_id,
         cr.title,
+        cr.title_en,
         cr.description,
+        cr.description_en,
         cr.theme,
         cr.like_count,
         cr.comment_count,
@@ -133,6 +142,7 @@ export async function listCommunityRoutes(userId = null) {
         cr.published_at,
         u.nickname AS author,
         t.destination,
+        t.destination_en,
         t.start_date,
         t.end_date,
         t.days,
@@ -199,15 +209,15 @@ export async function listCommunityRoutes(userId = null) {
     return {
       id: String(row.id),
       tripId: String(row.trip_id),
-      title: row.title,
-      description: row.description ?? "",
+      title: pickLocalizedText(lang, row.title, row.title_en),
+      description: pickLocalizedText(lang, row.description ?? "", row.description_en),
       author: row.author,
       likes: Number(row.like_count ?? 0),
       comments: Number(row.comment_count ?? 0),
       forkCount: Number(row.fork_count ?? 0),
       theme: mapCommunityTheme(row.theme),
       tags: tagsByRouteId.get(row.id) ?? [],
-      destination: row.destination,
+      destination: pickLocalizedText(lang, row.destination, row.destination_en),
       days: Number(row.days ?? 1),
       dateRange: formatDateRange(row.start_date, row.end_date),
       publishedAt: row.published_at,
@@ -218,7 +228,7 @@ export async function listCommunityRoutes(userId = null) {
   });
 }
 
-export async function getCommunityRouteDetail(routeId, userId = null) {
+export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko") {
   const db = getDbPool();
   const [routeRows] = await db.execute(
     `
@@ -226,7 +236,9 @@ export async function getCommunityRouteDetail(routeId, userId = null) {
         cr.id,
         cr.trip_id,
         cr.title,
+        cr.title_en,
         cr.description,
+        cr.description_en,
         cr.theme,
         cr.like_count,
         cr.comment_count,
@@ -234,6 +246,7 @@ export async function getCommunityRouteDetail(routeId, userId = null) {
         cr.published_at,
         u.nickname AS author,
         t.destination,
+        t.destination_en,
         t.start_date,
         t.end_date,
         t.days,
@@ -361,11 +374,16 @@ export async function getCommunityRouteDetail(routeId, userId = null) {
     }
   }
 
+  const localizedDestination = pickLocalizedText(lang, route.destination, route.destination_en);
+
   const days = dayRows.map((day) => ({
     id: String(day.id),
     dayNumber: Number(day.day_number),
     date: toDateOnly(day.date),
-    title: `${day.day_number}일차 (${route.destination})`,
+    title:
+      lang === "en"
+        ? `Day ${day.day_number} (${localizedDestination})`
+        : `${day.day_number}일차 (${localizedDestination})`,
     stops: stopRows
       .filter((stop) => Number(stop.day_number) === Number(day.day_number))
       .map((stop) => ({
@@ -393,11 +411,11 @@ export async function getCommunityRouteDetail(routeId, userId = null) {
   return {
     id: String(route.id),
     tripId: String(route.trip_id),
-    title: route.title,
-    description: route.description ?? "",
+    title: pickLocalizedText(lang, route.title, route.title_en),
+    description: pickLocalizedText(lang, route.description ?? "", route.description_en),
     author: route.author,
     theme: mapCommunityTheme(route.theme),
-    destination: route.destination,
+    destination: localizedDestination,
     dateRange: formatDateRange(route.start_date, route.end_date),
     daysCount: Number(route.days ?? 1),
     likes: Number(route.like_count ?? 0),

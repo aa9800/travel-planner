@@ -1,4 +1,4 @@
-import { addDaysToDate, todayLocal } from "../../lib/dateOnly.js";
+import { addDaysToDate, toDateOnly, todayLocal } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
 import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
 
@@ -239,8 +239,8 @@ function mapTripListItem(row) {
     id: String(row.id),
     title: row.title,
     destination: row.destination,
-    startDate: row.start_date,
-    endDate: row.end_date,
+    startDate: toDateOnly(row.start_date),
+    endDate: toDateOnly(row.end_date),
     days: row.days,
     status: row.status,
     isSaved: Boolean(row.featured_saved),
@@ -668,13 +668,16 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
     theme.startPoint,
   );
 
+  const tripStartDate = toDateOnly(trip.start_date);
+  const tripEndDate = toDateOnly(trip.end_date);
+
   return {
     trip: {
       id: String(trip.id),
       title: trip.title,
       destination: trip.destination,
-      startDate: trip.start_date,
-      endDate: trip.end_date,
+      startDate: tripStartDate,
+      endDate: tripEndDate,
       days: trip.days,
       status: trip.status,
       isSaved: Boolean(trip.featured_saved),
@@ -683,7 +686,7 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
       title: trip.title,
       destination: trip.destination,
       days: trip.days,
-      startDate: trip.start_date,
+      startDate: tripStartDate,
       lunchTime: theme.lunchTime ?? "12:00",
       dinnerTime: theme.dinnerTime ?? "18:30",
       tags: normalizeTags(theme.tags),
@@ -694,7 +697,7 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
     days: dayRows.map((row) => ({
       id: String(row.id),
       dayNumber: row.day_number,
-      date: row.date,
+      date: toDateOnly(row.date),
     })),
     selectedDayNumber,
     stops: stopRows.map(mapStop),
@@ -789,7 +792,7 @@ export async function updateTrip(userId, tripId, payload) {
     const currentTheme = parseJsonValue(trip.theme_json, {});
     const title = String(payload.title ?? trip.title).trim() || trip.title;
     const destination = String(payload.destination ?? trip.destination).trim() || trip.destination;
-    const startDate = normalizeDate(payload.startDate ?? trip.start_date);
+    const startDate = normalizeDate(payload.startDate ?? toDateOnly(trip.start_date));
     const days = normalizeDays(payload.days ?? trip.days);
     const lunchTime = normalizeTime(payload.lunchTime ?? currentTheme.lunchTime, "12:00");
     const dinnerTime = normalizeTime(payload.dinnerTime ?? currentTheme.dinnerTime, "18:30");
@@ -917,10 +920,15 @@ export async function createTripStop(userId, tripId, payload) {
       [tripDay.id],
     );
 
-    const stopOrder = normalizeInteger(payload.stopOrder, {
-      min: 1,
-      max: Number(orderRows[0]?.max_order ?? 0) + 1,
-    });
+    const maxOrder = Number(orderRows[0]?.max_order ?? 0);
+    const hasExplicitStopOrder =
+      payload.stopOrder !== undefined && payload.stopOrder !== null && payload.stopOrder !== "";
+    const stopOrder = hasExplicitStopOrder
+      ? normalizeInteger(payload.stopOrder, {
+          min: 1,
+          max: maxOrder + 1,
+        })
+      : maxOrder + 1;
 
     const name = String(payload.name ?? "").trim();
     if (!name) {
@@ -1143,18 +1151,24 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       return false;
     }
 
-    const requestedDayNumber = normalizeInteger(payload.dayNumber, { min: 1, max: trip.days });
-    const [dayRows] = await connection.execute(
-      `
-        SELECT id
-        FROM trip_days
-        WHERE trip_id = ? AND day_number = ?
-        LIMIT 1
-      `,
-      [tripIdNumber, requestedDayNumber],
-    );
+    const hasExplicitDayNumber =
+      payload.dayNumber !== undefined && payload.dayNumber !== null && payload.dayNumber !== "";
+    let nextTripDayId = stop.trip_day_id;
 
-    const nextTripDayId = dayRows[0]?.id ?? stop.trip_day_id;
+    if (hasExplicitDayNumber) {
+      const requestedDayNumber = normalizeInteger(payload.dayNumber, { min: 1, max: trip.days });
+      const [dayRows] = await connection.execute(
+        `
+          SELECT id
+          FROM trip_days
+          WHERE trip_id = ? AND day_number = ?
+          LIMIT 1
+        `,
+        [tripIdNumber, requestedDayNumber],
+      );
+
+      nextTripDayId = dayRows[0]?.id ?? stop.trip_day_id;
+    }
     const name = String(payload.name ?? stop.name).trim() || stop.name;
     const categoryKey = normalizeCategoryKey(payload.categoryKey ?? stop.category_key);
     const categoryLabel = CATEGORY_LABELS[categoryKey];

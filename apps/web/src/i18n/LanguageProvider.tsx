@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { en } from "./en";
 import { ko } from "./ko";
@@ -55,10 +55,17 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, [lang]);
 
-  const setLang = useCallback((next: Language) => setLangState(next), []);
+  const setLang = useCallback((next: Language) => {
+    currentLanguage = next;
+    setLangState(next);
+  }, []);
   const value = useMemo(() => ({ lang, setLang }), [lang, setLang]);
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  return (
+    <LanguageContext.Provider value={value}>
+      <Fragment key={lang}>{children}</Fragment>
+    </LanguageContext.Provider>
+  );
 }
 
 export function useLanguage(): [Language, (lang: Language) => void] {

@@ -18,9 +18,10 @@ function haversineDistanceKm(from: { lat: number; lng: number }, to: { lat: numb
   const lat1 = toRadians(from.lat);
   const lat2 = toRadians(to.lat);
 
-  const a =
+  const rawA =
     Math.sin(dLat / 2) ** 2 +
     Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
+  const a = Math.max(0, Math.min(1, rawA));
 
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
@@ -113,8 +114,9 @@ function isValidPoint(
     point &&
       typeof point.lat === "number" &&
       typeof point.lng === "number" &&
-      !Number.isNaN(point.lat) &&
-      !Number.isNaN(point.lng),
+      Number.isFinite(point.lat) &&
+      Number.isFinite(point.lng) &&
+      !(point.lat === 0 && point.lng === 0),
   );
 }
 
@@ -122,8 +124,9 @@ function isValidStopPoint(stop: PlannerStop): stop is PlannerStop & { lat: numbe
   return (
     typeof stop.lat === "number" &&
     typeof stop.lng === "number" &&
-    !Number.isNaN(stop.lat) &&
-    !Number.isNaN(stop.lng)
+    Number.isFinite(stop.lat) &&
+    Number.isFinite(stop.lng) &&
+    !(stop.lat === 0 && stop.lng === 0)
   );
 }
 

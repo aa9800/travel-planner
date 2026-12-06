@@ -33,8 +33,17 @@ type MarkerDisplayItem = {
   displayLng: number;
 };
 
+function escapeHtml(value: string) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function createTooltipHtml(label: string) {
-  return `<div style="padding:6px 8px;border-radius:12px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 10px 24px rgba(15,23,42,.12);font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${label}</div>`;
+  return `<div style="padding:6px 8px;border-radius:12px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 10px 24px rgba(15,23,42,.12);font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${escapeHtml(label)}</div>`;
 }
 
 function hasPoint<T extends { lat?: number | null; lng?: number | null }>(
@@ -203,6 +212,9 @@ export function PlannerCanvas({
       const kakao = await loadKakaoMaps();
       if (!isMounted || !mapRef.current) return;
 
+      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
+      overlaysRef.current = [];
+
       const map = new kakao.maps.Map(mapRef.current, {
         center: new kakao.maps.LatLng(
           geoStops[0]?.lat ?? anchorPoints[0]?.lat ?? fallbackCenter.lat,
@@ -244,7 +256,7 @@ export function PlannerCanvas({
         const detailOverlay = new kakao.maps.CustomOverlay({
           position,
           yAnchor: 1.2,
-          content: `<div style="min-width:190px;padding:12px 14px;border-radius:18px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 16px 30px rgba(15,23,42,.12);"><strong style="display:block;font-size:14px;margin-bottom:6px;">${stop.name}</strong><div style="font-size:12px;color:#475569;">${stop.time}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${stop.address}</div>` : ""}</div>`,
+          content: `<div style="min-width:190px;padding:12px 14px;border-radius:18px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 16px 30px rgba(15,23,42,.12);"><strong style="display:block;font-size:14px;margin-bottom:6px;">${escapeHtml(stop.name)}</strong><div style="font-size:12px;color:#475569;">${escapeHtml(stop.time)}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${escapeHtml(stop.address)}</div>` : ""}</div>`,
         });
 
         let hoverOverlay: any = null;
@@ -338,6 +350,9 @@ export function PlannerCanvas({
       const google = await loadGoogleMaps();
       if (!isMounted || !mapRef.current) return;
 
+      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
+      overlaysRef.current = [];
+
       const map = new google.maps.Map(mapRef.current, {
         center: {
           lat: geoStops[0]?.lat ?? anchorPoints[0]?.lat ?? fallbackCenter.lat,
@@ -373,7 +388,7 @@ export function PlannerCanvas({
         marker.addListener("mouseout", () => infoWindow.close());
         marker.addListener("click", () => {
           infoWindow.setContent(
-            `<div style="min-width:190px;padding:4px 2px;"><strong style="display:block;font-size:14px;margin-bottom:6px;">${stop.name}</strong><div style="font-size:12px;color:#475569;">${stop.time}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${stop.address}</div>` : ""}</div>`,
+            `<div style="min-width:190px;padding:4px 2px;"><strong style="display:block;font-size:14px;margin-bottom:6px;">${escapeHtml(stop.name)}</strong><div style="font-size:12px;color:#475569;">${escapeHtml(stop.time)}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${escapeHtml(stop.address)}</div>` : ""}</div>`,
           );
           infoWindow.open({ map, anchor: marker });
         });
@@ -446,16 +461,15 @@ export function PlannerCanvas({
       if (!mapRef.current) return;
 
       try {
-        overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
-        overlaysRef.current = [];
-
         if (provider === "kakao") {
           await renderKakaoMap();
         } else {
           await renderGoogleMap();
         }
 
-        setMapError("");
+        if (isMounted) {
+          setMapError("");
+        }
       } catch (error) {
         if (isMounted) {
           setMapError(error instanceof Error ? error.message : translate("planner.canvas.mapError"));

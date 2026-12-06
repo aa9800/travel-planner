@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
+import { resolveRequestLang } from "../../lib/requestLang.js";
 import { getUserSession } from "../auth/session.store.js";
 import { requireAuth } from "../auth/auth.middleware.js";
 import {
@@ -16,11 +17,11 @@ import {
 
 export const communityRouter = Router();
 
-communityRouter.get("/routes", async (_req, res, next) => {
+communityRouter.get("/routes", async (req, res, next) => {
   try {
-    const sessionId = _req.cookies?.[env.session.cookieName];
+    const sessionId = req.cookies?.[env.session.cookieName];
     const session = await getUserSession(sessionId);
-    const routes = await listCommunityRoutes(session?.userId ?? null);
+    const routes = await listCommunityRoutes(session?.userId ?? null, resolveRequestLang(req));
     res.status(200).json({ routes });
   } catch (error) {
     next(error);
@@ -53,7 +54,11 @@ communityRouter.get("/routes/:routeId", async (req, res, next) => {
   try {
     const sessionId = req.cookies?.[env.session.cookieName];
     const session = await getUserSession(sessionId);
-    const route = await getCommunityRouteDetail(req.params.routeId, session?.userId ?? null);
+    const route = await getCommunityRouteDetail(
+      req.params.routeId,
+      session?.userId ?? null,
+      resolveRequestLang(req),
+    );
 
     if (!route) {
       res.status(404).json({
