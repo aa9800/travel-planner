@@ -70,3 +70,18 @@
 | F8 | 맞음 | Google 로더가 `LatLng`·`Places` 없이, Kakao 로더가 `services.Places` 생성자 없이 성공을 반환·캐시함을 재현 | [googleMaps.ts]에서 `Map`, `LatLng`, `places` 생성자 확인(`importLibrary("core")` 포함), [kakaoMaps.ts]에서 `Map`, `LatLng`, `services.Places` 생성자 확인 후에만 성공 resolve | [webMapLoaders.test.js] (Google·Kakao F8 2건) |
 | F9 | 맞음 | `Accept-Language: en;q=1.,ko;q=0.5`에서 `q=1.`이 거부되어 `ko`를 반환함을 재현 | [requestLang.js] 정규식을 `/^q\s*=\s*(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/i`로 수정(0~1 범위 유지) | [demoLocalization.test.js] (`q=1.`, `q=0.`, `q=1.000`, `q=1.0000`, `q=1.1`) |
 | M15 | 맞음 | 지도 키 부재/검증 실패 시 후보가 모두 버려져 `places: []`를 반환했고 `saveExtractedPlaces`가 `(0,0)`/null 좌표 행을 `places`에 삽입함을 재현 | [aiLab.repository.js]에서 좌표 없는/`(0,0)` 행 DB 저장 차단; [aiLab.service.js]·[aiLab.routes.js]에서 미확인 후보(`locationStatus: "unverified"`, `locationVerified: false`, `lat: null`, `lng: null`) 반환 및 미확인 ID 저장 404 차단; [AiLabPage.tsx]·[aiLabPlaceStatus.ts]·[ko.ts]·[en.ts]·[serverMessages.ts]·[contentApi.ts]에 i18n 미확인 표시·이유 안내·저장 비활성화 반영 | [aiLab.test.js] (서비스·저장소·HTTP·웹 M15 시험 4건) |
+
+## 4회째: Codex 단독 재검수 tripflow-agy-fix4 (ef89985..62da472, 사용자 승인 상한 초과분)
+
+검수 호출을 모두 썼다(사용자 승인분 포함). 남은 결함은 고칠지·수용할지·재설계할지 사용자 결정 대기.
+
+| # | 지적 | 심각도 | 판정 | 근거 |
+|---|---|---|---|---|
+| G1 | 장소 순서가 같으면 거리 비교를 건너뛰어, 이동수단이 바뀐 후보(34.60km → 88.69km)가 저장됨 (trips.optimizer.js:2961) | 높음 | 미검증(Codex 모의 실행) | |
+| G2 | 숙소가 한 곳인 날은 출발 숙소를 고정하지 않아 첫날 '숙소 → 방문지'가 '방문지 → 숙소'로 저장됨 (trips.optimizer.js:2386) | 높음 | 미검증(Codex 모의 실행) | |
+| G3 | React StrictMode 개발 모드에서 첫 정리가 요청 가드를 영구 비활성화해 커뮤니티 목록이 로딩에서 멈춤 (CommunityPage.tsx:60) | 중간(개발 실행 차단) | [맞음] | main.tsx가 StrictMode. 마운트 효과 정리에서 dispose()가 active=false로 만들고, useRef 가드를 재마운트 때 재사용(communityRoutesGuard.ts) |
+| G4 | 시간 초과 뒤 늦게 채워진 전역 지도 객체를 다음 호출이 바로 성공으로 반환 (googleMaps.ts:280, kakaoMaps.ts:136) | 중간 | 미검증 | |
+| G5 | Google 장소 라이브러리 준비 판정에 PlacesService 미확인 (googleMaps.ts:258) | 중간 | 미검증 | |
+| G6 | 같은 일차·같은 순번(1001)을 보내도 먼저 제한한 값으로 비교해 순번 재부여 (trips.repository.js:1275) | 중간 | 미검증 | |
+| G7 | 접미사 목록 밖 지명 뒤 한 글자 조사 잔존('성수는', '을지로는') (aiLab.service.js:992) | 중간 | 미검증 | |
+| G8 | 검증 장소가 8개면 미확인 후보 응답 슬롯 0 (aiLab.service.js:1598) | 중간 | 미검증 | |
