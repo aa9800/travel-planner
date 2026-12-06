@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { useEffect, useState, type FormEvent } from "react";
 import type { TravelRegion } from "@travel/shared";
@@ -63,7 +64,7 @@ export function AiLabPage() {
         travelRegion,
       });
 
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       setExtractions(result.overview.extractions);
       setYoutubeUrl("");
     } catch (submitError) {
@@ -84,7 +85,7 @@ export function AiLabPage() {
 
     try {
       const result = await saveAiPlace(placeId);
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       setExtractions(result.overview.extractions);
     } catch (saveError) {
       setError(

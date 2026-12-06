@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { getLocale, translate, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -307,7 +308,7 @@ export function PlannerPage() {
 
       const result = await saveTrip(tripId, tripDetail.selectedDayNumber);
       setTripDetail(result.trip);
-      setSaveMessage(result.message);
+      setSaveMessage(localizeServerMessage(result.message, "common.done"));
       setMyTrips((currentTrips) =>
         currentTrips.map((item) =>
           item.id === tripId

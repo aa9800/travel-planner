@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 import {
@@ -131,7 +132,7 @@ export function MyPage() {
 
       setProfile(result.user);
       setNickname(result.user.nickname);
-      setSuccessMessage(result.message);
+      setSuccessMessage(localizeServerMessage(result.message, "common.done"));
       setAccountDialog(null);
       window.dispatchEvent(new Event("auth-changed"));
     } catch (error) {
@@ -167,7 +168,7 @@ export function MyPage() {
       setCurrentPassword("");
       setNextPassword("");
       setNextPasswordConfirm("");
-      setSuccessMessage(result.message);
+      setSuccessMessage(localizeServerMessage(result.message, "common.done"));
       setAccountDialog(null);
     } catch (error) {
       setErrorMessage(
@@ -225,7 +226,7 @@ export function MyPage() {
     try {
       const result = await deleteTrip(tripId);
       setSavedPlans((current) => current.filter((plan) => plan.id !== tripId));
-      setSuccessMessage(result.message);
+      setSuccessMessage(localizeServerMessage(result.message, "common.done"));
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t("my.tripDeleteError"),
@@ -291,7 +292,7 @@ export function MyPage() {
 
     try {
       const result = await importCommunityRoute(routeId);
-      setSuccessMessage(result.message);
+      setSuccessMessage(localizeServerMessage(result.message, "common.done"));
       navigate(`/setup?tripId=${result.imported.tripId}`);
     } catch (error) {
       setErrorMessage(

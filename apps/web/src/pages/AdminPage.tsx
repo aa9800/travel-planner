@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -111,7 +112,7 @@ export function AdminPage() {
 
     try {
       const result = await action();
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       await loadAdmin();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : t("admin.actionError"));

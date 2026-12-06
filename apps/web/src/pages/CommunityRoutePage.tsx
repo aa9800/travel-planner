@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { getLocale, translate, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -251,7 +252,7 @@ export function CommunityRoutePage() {
 
     try {
       const result = await importCommunityRoute(route.id);
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       navigate(`/setup?tripId=${result.imported.tripId}`);
     } catch (importError) {
       setError(
@@ -284,7 +285,7 @@ export function CommunityRoutePage() {
             }
           : current,
       );
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
     } catch (likeError) {
       setError(
         likeError instanceof Error
@@ -315,7 +316,7 @@ export function CommunityRoutePage() {
             }
           : current,
       );
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
     } catch (bookmarkError) {
       setError(
         bookmarkError instanceof Error
@@ -353,7 +354,7 @@ export function CommunityRoutePage() {
 
     try {
       const result = await saveCommunityPlace(stop.placeId);
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       setRoute((current) =>
         current
           ? {
@@ -431,7 +432,7 @@ export function CommunityRoutePage() {
             }
           : current,
       );
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
     } catch (deleteError) {
       setError(
         deleteError instanceof Error

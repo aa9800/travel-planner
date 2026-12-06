@@ -70,6 +70,7 @@ export const en: Record<MessageKey, string> = {
   "common.cancel": "Cancel",
   "common.close": "Close",
   "common.delete": "Delete",
+  "common.done": "Done.",
   "common.edit": "Edit",
   "common.language": "Language",
   "common.loadError": "Couldn't load the data.",

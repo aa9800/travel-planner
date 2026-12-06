@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { apiFetch } from "@/lib/http";
 import { translate } from "@/i18n/LanguageProvider";
 const defaultApiBaseUrl =
@@ -12,7 +13,9 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : translate("auth.requestError");
+      typeof data.message === "string"
+        ? localizeServerMessage(data.message, "auth.requestError")
+        : translate("auth.requestError");
 
     throw new Error(message);
   }

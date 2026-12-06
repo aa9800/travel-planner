@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { apiFetch } from "@/lib/http";
 import { translate } from "@/i18n/LanguageProvider";
 import type { MarketRoute, PlannerStop, SavedPlan, TrendSpot, TripConfig } from "@travel/shared";
@@ -151,7 +152,9 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : translate("common.loadError");
+      typeof data.message === "string"
+        ? localizeServerMessage(data.message, "common.loadError")
+        : translate("common.loadError");
 
     throw new Error(message);
   }

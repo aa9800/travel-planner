@@ -1,3 +1,4 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, Megaphone, Plus, Send } from "lucide-react";
@@ -128,7 +129,7 @@ export function CommunityPage() {
       const nextRoutes = await fetchCommunityRoutes();
 
       setRoutes(nextRoutes.routes);
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       setIsComposerOpen(false);
       setSelectedTripId("");
       setPublishDestination("");

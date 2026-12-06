@@ -69,6 +69,7 @@ export const ko = {
   "common.cancel": "취소",
   "common.close": "닫기",
   "common.delete": "삭제",
+  "common.done": "완료했습니다.",
   "common.edit": "수정",
   "common.language": "언어",
   "common.loadError": "데이터를 불러오는 중 오류가 발생했습니다.",
