@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/http";
 import { translate } from "@/i18n/LanguageProvider";
 const defaultApiBaseUrl =
   typeof window === "undefined"
@@ -24,7 +25,7 @@ export async function login(payload: {
   password: string;
   rememberMe?: boolean;
 }) {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -47,7 +48,7 @@ export async function login(payload: {
 }
 
 export async function register(payload: { email: string; nickname: string; password: string }) {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -70,7 +71,7 @@ export async function register(payload: { email: string; nickname: string; passw
 }
 
 export async function fetchMe() {
-  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/me`, {
     method: "GET",
     credentials: "include",
   });
@@ -90,7 +91,7 @@ export async function fetchMe() {
 }
 
 export async function updateProfile(payload: { nickname: string }) {
-  const response = await fetch(`${API_BASE_URL}/auth/profile`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/profile`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -118,7 +119,7 @@ export async function changePassword(payload: {
   currentPassword: string;
   nextPassword: string;
 }) {
-  const response = await fetch(`${API_BASE_URL}/auth/password`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/password`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -131,7 +132,7 @@ export async function changePassword(payload: {
 }
 
 export async function deleteAccount(payload: { password: string }) {
-  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/me`, {
     method: "DELETE",
     headers: {
       "Content-Type": "application/json",
@@ -144,7 +145,7 @@ export async function deleteAccount(payload: { password: string }) {
 }
 
 export async function logout() {
-  const response = await fetch(`${API_BASE_URL}/auth/logout`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/logout`, {
     method: "POST",
     credentials: "include",
   });

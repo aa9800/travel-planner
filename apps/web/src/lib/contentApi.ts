@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/http";
 import { translate } from "@/i18n/LanguageProvider";
 import type { MarketRoute, PlannerStop, SavedPlan, TrendSpot, TripConfig } from "@travel/shared";
 import { API_BASE_URL } from "./authApi";
@@ -159,7 +160,7 @@ async function parseJson<T>(response: Response): Promise<T> {
 }
 
 export async function fetchHomeContent() {
-  const response = await fetch(`${API_BASE_URL}/home`, {
+  const response = await apiFetch(`${API_BASE_URL}/home`, {
     method: "GET",
     credentials: "include",
   });
@@ -173,7 +174,7 @@ export async function fetchHomeContent() {
 }
 
 export async function fetchPlannerOverview() {
-  const response = await fetch(`${API_BASE_URL}/planner/overview`, {
+  const response = await apiFetch(`${API_BASE_URL}/planner/overview`, {
     method: "GET",
     credentials: "include",
   });
@@ -187,7 +188,7 @@ export async function fetchPlannerOverview() {
 }
 
 export async function fetchCommunityRoutes() {
-  const response = await fetch(`${API_BASE_URL}/community/routes`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes`, {
     method: "GET",
     credentials: "include",
   });
@@ -198,7 +199,7 @@ export async function fetchCommunityRoutes() {
 }
 
 export async function publishCommunityRoute(payload: PublishCommunityRoutePayload) {
-  const response = await fetch(`${API_BASE_URL}/community/routes`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -219,7 +220,7 @@ export async function publishCommunityRoute(payload: PublishCommunityRoutePayloa
 }
 
 export async function fetchCommunityRouteDetail(routeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}`, {
     method: "GET",
     credentials: "include",
   });
@@ -230,7 +231,7 @@ export async function fetchCommunityRouteDetail(routeId: string) {
 }
 
 export async function importCommunityRoute(routeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}/import`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/import`, {
     method: "POST",
     credentials: "include",
   });
@@ -246,7 +247,7 @@ export async function importCommunityRoute(routeId: string) {
 }
 
 export async function toggleCommunityRouteLike(routeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}/like`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/like`, {
     method: "POST",
     credentials: "include",
   });
@@ -259,7 +260,7 @@ export async function toggleCommunityRouteLike(routeId: string) {
 }
 
 export async function toggleCommunityRouteBookmark(routeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}/bookmark`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/bookmark`, {
     method: "POST",
     credentials: "include",
   });
@@ -271,7 +272,7 @@ export async function toggleCommunityRouteBookmark(routeId: string) {
 }
 
 export async function createCommunityComment(routeId: string, content: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}/comments`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/comments`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -288,7 +289,7 @@ export async function createCommunityComment(routeId: string, content: string) {
 }
 
 export async function deleteCommunityComment(routeId: string, commentId: string) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/community/routes/${routeId}/comments/${commentId}`,
     {
       method: "DELETE",
@@ -304,7 +305,7 @@ export async function deleteCommunityComment(routeId: string, commentId: string)
 }
 
 export async function saveCommunityPlace(placeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/places/${placeId}/save`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/places/${placeId}/save`, {
     method: "POST",
     credentials: "include",
   });
@@ -313,7 +314,7 @@ export async function saveCommunityPlace(placeId: string) {
 }
 
 export async function fetchAiLabOverview() {
-  const response = await fetch(`${API_BASE_URL}/place-extraction/overview`, {
+  const response = await apiFetch(`${API_BASE_URL}/place-extraction/overview`, {
     method: "GET",
     credentials: "include",
   });
@@ -328,7 +329,7 @@ export async function runAiExtraction(payload: {
   youtubeUrl: string;
   travelRegion: string;
 }) {
-  const response = await fetch(`${API_BASE_URL}/place-extraction/extract`, {
+  const response = await apiFetch(`${API_BASE_URL}/place-extraction/extract`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -348,7 +349,7 @@ export async function runAiExtraction(payload: {
 }
 
 export async function saveAiPlace(placeId: string) {
-  const response = await fetch(`${API_BASE_URL}/place-extraction/places/${placeId}/save`, {
+  const response = await apiFetch(`${API_BASE_URL}/place-extraction/places/${placeId}/save`, {
     method: "POST",
     credentials: "include",
   });
@@ -363,7 +364,7 @@ export async function saveAiPlace(placeId: string) {
 }
 
 export async function fetchMySummary() {
-  const response = await fetch(`${API_BASE_URL}/my/summary`, {
+  const response = await apiFetch(`${API_BASE_URL}/my/summary`, {
     method: "GET",
     credentials: "include",
   });

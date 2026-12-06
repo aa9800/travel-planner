@@ -104,12 +104,19 @@ export function AiLabPage() {
       {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
       {feedback ? <p className="form-feedback form-feedback--success">{feedback}</p> : null}
 
-      <section className="lab-hero">
+      <section className="lab-hero" aria-labelledby="extract-title">
+        <div className="page-head">
+          <h1 id="extract-title">{t("extract.title")}</h1>
+          <p>{t("extract.lede")}</p>
+        </div>
         <form className="lab-hero__input" onSubmit={handleSubmit}>
-          <div className="lab-input">
-            <Youtube size={18} />
+          <label className="lab-input">
+            <Youtube size={18} aria-hidden="true" />
+            <span className="sr-only">{t("extract.urlLabel")}</span>
             <input
-              type="text"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
               value={youtubeUrl}
               onChange={(event) => {
                 setYoutubeUrl(event.target.value);
@@ -117,9 +124,10 @@ export function AiLabPage() {
               }}
               placeholder="https://www.youtube.com/watch?v=..."
             />
-          </div>
+          </label>
 
           <select
+            aria-label={t("extract.regionLabel")}
             className="setup-select setup-select--compact"
             value={travelRegion}
             onChange={(event) => setTravelRegion(event.target.value as TravelRegion)}
@@ -136,8 +144,9 @@ export function AiLabPage() {
             {isSubmitting ? t("extract.analyzing") : t("extract.analyze")}
           </button>
         </form>
+      </section>
 
-        <div className="lab-hero__grid">
+      <div className="lab-hero__grid">
           <article className="info-card">
             <div className="info-card__icon">
               <CheckCircle2 size={18} />
@@ -209,8 +218,7 @@ export function AiLabPage() {
               </div>
             </div>
           </article>
-        </div>
-      </section>
+      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/http";
 import { translate } from "@/i18n/LanguageProvider";
 import { API_BASE_URL } from "./authApi";
 
@@ -53,7 +54,7 @@ async function parseJson<T>(response: Response): Promise<T> {
 }
 
 export async function fetchAdminOverview() {
-  const response = await fetch(`${API_BASE_URL}/admin/overview`, {
+  const response = await apiFetch(`${API_BASE_URL}/admin/overview`, {
     method: "GET",
     credentials: "include",
   });
@@ -62,7 +63,7 @@ export async function fetchAdminOverview() {
 }
 
 export async function updateAdminUserStatus(userId: string, status: "active" | "blocked") {
-  const response = await fetch(`${API_BASE_URL}/admin/users/${userId}/status`, {
+  const response = await apiFetch(`${API_BASE_URL}/admin/users/${userId}/status`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -78,7 +79,7 @@ export async function updateAdminCommunityRouteStatus(
   routeId: string,
   status: "published" | "hidden",
 ) {
-  const response = await fetch(`${API_BASE_URL}/admin/community/routes/${routeId}/status`, {
+  const response = await apiFetch(`${API_BASE_URL}/admin/community/routes/${routeId}/status`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -91,7 +92,7 @@ export async function updateAdminCommunityRouteStatus(
 }
 
 export async function deleteAdminTrip(tripId: string) {
-  const response = await fetch(`${API_BASE_URL}/admin/trips/${tripId}`, {
+  const response = await apiFetch(`${API_BASE_URL}/admin/trips/${tripId}`, {
     method: "DELETE",
     credentials: "include",
   });

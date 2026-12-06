@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/http";
 import { translate } from "@/i18n/LanguageProvider";
 import type { PlaceProvider } from "@travel/shared";
 import { API_BASE_URL } from "./authApi";
@@ -45,7 +46,7 @@ export async function fetchPlaceDetail(placeId: string) {
     throw new Error(translate("common.placeIdMissing"));
   }
 
-  const response = await fetch(`${API_BASE_URL}/places/${encodeURIComponent(normalizedPlaceId)}`, {
+  const response = await apiFetch(`${API_BASE_URL}/places/${encodeURIComponent(normalizedPlaceId)}`, {
     method: "GET",
     credentials: "include",
   });
