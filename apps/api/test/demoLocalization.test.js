@@ -48,6 +48,11 @@ test("requestLang: resolves Accept-Language priority and defaults to ko", () => 
   assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=2,ko" } }), "ko");
   assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=-1,ko" } }), "ko");
   assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=1.5,ko" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=1.,ko;q=0.5" } }), "en");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=0.,ko;q=0.5" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=1.000,ko;q=0.5" } }), "en");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=1.0000,ko;q=0.5" } }), "ko");
+  assert.equal(resolveRequestLang({ headers: { "accept-language": "en;q=1.1,ko;q=0.5" } }), "ko");
   assert.equal(resolveRequestLang({ headers: { "accept-language": "en-GB;q=0.8,ko;q=0.5" } }), "en");
   assert.equal(resolveRequestLang({ headers: { "accept-language": "ko-KR;q=0.9,en;q=0.5" } }), "ko");
   assert.equal(pickLocalizedText("en", "한글 제목", "English Title"), "English Title");

@@ -12,7 +12,7 @@ function parseAcceptLanguageHeader(headerValue) {
 
       for (const segment of segments.slice(1)) {
         if (/^q\s*=/i.test(segment)) {
-          const match = /^q\s*=\s*(?:0(?:\.\d{1,3})?|1(?:\.0{1,3})?)$/i.exec(segment);
+          const match = /^q\s*=\s*(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/i.exec(segment);
           q = match ? Number(segment.split("=")[1].trim()) : 0;
         }
       }

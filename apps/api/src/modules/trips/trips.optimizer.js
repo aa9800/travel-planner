@@ -2376,9 +2376,43 @@ function isFixedDayStop(stop) {
   return stop?.category_key === "lodging";
 }
 
+function extractOriginalDayLodgingLayout(dayRows, originalStopsMap) {
+  const layoutByDayNumber = new Map();
+
+  for (const dayRow of dayRows) {
+    const rawStops = originalStopsMap.get(dayRow.day_number) ?? [];
+    const validStops = rawStops.filter(hasValidCoordinates);
+    const lodgings = validStops.filter(isFixedDayStop);
+    const startLodging =
+      lodgings.length >= 2 && isFixedDayStop(validStops[0]) ? validStops[0] : null;
+    const endLodging =
+      validStops.length > 1
+        ? [...lodgings]
+            .reverse()
+            .find((stop) => !startLodging || String(stop.id) !== String(startLodging.id)) ?? null
+        : null;
+    const middleLodgings = lodgings.filter(
+      (stop) => stop !== startLodging && stop !== endLodging,
+    );
+
+    layoutByDayNumber.set(dayRow.day_number, {
+      startLodging,
+      middleLodgings,
+      endLodging,
+      fixedStartId: startLodging ? startLodging.id : null,
+      fixedEndId: endLodging ? endLodging.id : null,
+    });
+  }
+
+  return layoutByDayNumber;
+}
+
 function planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint = null) {
+  const originalStopsMap = buildStopsByDayNumber(dayRows, stopRows);
+  const fixedPinsByDay = extractOriginalDayLodgingLayout(dayRows, originalStopsMap);
+
   if (dayRows.length <= 1 || stopRows.length <= 1) {
-    return buildStopsByDayNumber(dayRows, stopRows);
+    return { stopsByDay: originalStopsMap, fixedPinsByDay };
   }
 
   const fixedValidByDayNumber = new Map(dayRows.map((dayRow) => [dayRow.day_number, []]));
@@ -2402,7 +2436,7 @@ function planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint = n
   }
 
   if (movableValidStops.length === 0) {
-    return buildStopsByDayNumber(dayRows, stopRows);
+    return { stopsByDay: originalStopsMap, fixedPinsByDay };
   }
 
   const buckets = buildDayBuckets(movableValidStops, dayRows, startPoint, endPoint);
@@ -2410,12 +2444,43 @@ function planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint = n
 
   for (const bucket of buckets) {
     const dayNum = bucket.dayRow.day_number;
+    const layout = fixedPinsByDay.get(dayNum);
     const fixedLodgings = fixedValidByDayNumber.get(dayNum) ?? [];
     const invalidStops = invalidByDayNumber.get(dayNum) ?? [];
-    result.set(dayNum, [...bucket.stops, ...fixedLodgings, ...invalidStops]);
+
+    if (layout) {
+      const assignedIds = new Set(
+        [layout.startLodging, ...layout.middleLodgings, layout.endLodging]
+          .filter(Boolean)
+          .map((stop) => String(stop.id)),
+      );
+      const extraLodgings = fixedLodgings.filter((stop) => !assignedIds.has(String(stop.id)));
+      result.set(dayNum, [
+        ...(layout.startLodging ? [layout.startLodging] : []),
+        ...bucket.stops,
+        ...layout.middleLodgings,
+        ...extraLodgings,
+        ...(layout.endLodging ? [layout.endLodging] : []),
+        ...invalidStops,
+      ]);
+    } else {
+      result.set(dayNum, [...bucket.stops, ...fixedLodgings, ...invalidStops]);
+    }
   }
 
-  return result;
+  return { stopsByDay: result, fixedPinsByDay };
+}
+
+async function fetchCachedRouteSegment(from, to, kind, travelRegion, segmentCache) {
+  if (!segmentCache) {
+    return fetchRouteSegment(from, to, kind, travelRegion);
+  }
+
+  const cacheKey = `${travelRegion}|${kind}|${Number(from.lat)},${Number(from.lng)}->${Number(to.lat)},${Number(to.lng)}`;
+  if (!segmentCache.has(cacheKey)) {
+    segmentCache.set(cacheKey, await fetchRouteSegment(from, to, kind, travelRegion));
+  }
+  return segmentCache.get(cacheKey);
 }
 
 async function buildRouteSegments({
@@ -2425,6 +2490,7 @@ async function buildRouteSegments({
   transportType,
   clusterByStopId,
   travelRegion,
+  segmentCache = null,
 }) {
   const segments = [];
 
@@ -2432,7 +2498,13 @@ async function buildRouteSegments({
     const firstStop = orderedNodes[0];
     const firstMode =
       transportType === "car" ? "car" : transportType === "walk" ? "walk" : transportType;
-    const segment = await fetchRouteSegment(startAnchor, firstStop, firstMode, travelRegion);
+    const segment = await fetchCachedRouteSegment(
+      startAnchor,
+      firstStop,
+      firstMode,
+      travelRegion,
+      segmentCache,
+    );
     segments.push({
       id: `start-${firstStop.id}`,
       label: `${startAnchor.name} → ${firstStop.name}`,
@@ -2458,7 +2530,13 @@ async function buildRouteSegments({
         : transportType === "walk"
           ? "walk"
           : transportType;
-    const segment = await fetchRouteSegment(current, next, kind, travelRegion);
+    const segment = await fetchCachedRouteSegment(
+      current,
+      next,
+      kind,
+      travelRegion,
+      segmentCache,
+    );
 
     segments.push({
       id: `${current.id}-${next.id}`,
@@ -2474,7 +2552,13 @@ async function buildRouteSegments({
     const lastStop = orderedNodes[orderedNodes.length - 1];
     const lastMode =
       transportType === "car" ? "car" : transportType === "walk" ? "walk" : transportType;
-    const segment = await fetchRouteSegment(lastStop, endAnchor, lastMode, travelRegion);
+    const segment = await fetchCachedRouteSegment(
+      lastStop,
+      endAnchor,
+      lastMode,
+      travelRegion,
+      segmentCache,
+    );
     segments.push({
       id: `${lastStop.id}-end`,
       label: `${lastStop.name} → ${endAnchor.name}`,
@@ -2634,6 +2718,7 @@ function buildDayPlansFromMap(dayRows, stopsMap, {
   manualOrderByDay,
   tripTheme,
   preserveOriginalOrder = false,
+  fixedPinsByDay = null,
 }) {
   const plans = [];
   let carryOverStartAnchor = toRouteAnchor(startPoint);
@@ -2653,6 +2738,7 @@ function buildDayPlansFromMap(dayRows, stopsMap, {
     const dayStartAnchor =
       dayRow.day_number === 1 ? toRouteAnchor(startPoint) : carryOverStartAnchor;
     const dayEndAnchor = dayRow.day_number === dayRows.length ? endPoint : null;
+    const dayPins = fixedPinsByDay?.get(dayRow.day_number) ?? null;
 
     let routeResult;
     if (preserveOriginalOrder) {
@@ -2665,8 +2751,8 @@ function buildDayPlansFromMap(dayRows, stopsMap, {
         endLeg: { distanceKm: 0, minutes: 0, kind: transportType },
         clusterCount: clusters.filter((cluster) => cluster.nodes.length > 1).length,
         clusterByStopId,
-        fixedStartId: null,
-        fixedEndId: null,
+        fixedStartId: dayPins?.fixedStartId ?? null,
+        fixedEndId: !dayEndAnchor && validStops.length > 1 ? (dayPins?.fixedEndId ?? null) : null,
       };
     } else if (Array.isArray(requestedOrderIds)) {
       routeResult = optimizeManualDay(
@@ -2681,6 +2767,8 @@ function buildDayPlansFromMap(dayRows, stopsMap, {
         transportType,
         startAnchor: dayStartAnchor,
         endAnchor: dayEndAnchor,
+        fixedStartId: dayPins?.fixedStartId ?? null,
+        fixedEndId: !dayEndAnchor && validStops.length > 1 ? (dayPins?.fixedEndId ?? null) : null,
       });
 
       if (routeResult.orderedNodes.length > 0) {
@@ -2709,44 +2797,70 @@ function buildDayPlansFromMap(dayRows, stopsMap, {
   return plans;
 }
 
-function computePlansTotalDistanceKm(plans) {
-  let total = 0;
+function computeSegmentsTotalDistanceKm(routeSegments) {
+  const startSegment = routeSegments.find((segment) => segment.id.startsWith("start-")) ?? null;
+  const endSegment = routeSegments.find((segment) => segment.id.endsWith("-end")) ?? null;
+  const betweenSegments = routeSegments.filter(
+    (segment) => !segment.id.startsWith("start-") && !segment.id.endsWith("-end"),
+  );
+
+  return roundTo(
+    (startSegment?.distanceKm ?? 0) +
+      betweenSegments.reduce((sum, segment) => sum + segment.distanceKm, 0) +
+      (endSegment?.distanceKm ?? 0),
+    2,
+  );
+}
+
+async function evaluatePlansWithSegments(plans, travelRegion, segmentCache) {
+  const items = [];
+  let totalDistanceKm = 0;
 
   for (const plan of plans) {
-    const nodes = plan.routeResult.orderedNodes;
-    if (nodes.length === 0) {
-      continue;
-    }
+    const routeSegments = await buildRouteSegments({
+      orderedNodes: plan.routeResult.orderedNodes,
+      startAnchor: plan.dayStartAnchor,
+      endAnchor: plan.dayEndAnchor,
+      transportType: plan.transportType,
+      clusterByStopId: plan.routeResult.clusterByStopId,
+      travelRegion,
+      segmentCache,
+    });
+    const dayDistanceKm = computeSegmentsTotalDistanceKm(routeSegments);
+    totalDistanceKm += dayDistanceKm;
+    items.push({ plan, routeSegments, dayDistanceKm });
+  }
 
-    if (plan.dayStartAnchor) {
-      total += getOrderedLeg(
-        plan.dayStartAnchor,
-        nodes[0],
-        plan.transportType,
-        plan.routeResult.clusterByStopId,
-      ).distanceKm;
-    }
+  return {
+    items,
+    totalDistanceKm: roundTo(totalDistanceKm, 2),
+  };
+}
 
-    for (let index = 0; index < nodes.length - 1; index += 1) {
-      total += getOrderedLeg(
-        nodes[index],
-        nodes[index + 1],
-        plan.transportType,
-        plan.routeResult.clusterByStopId,
-      ).distanceKm;
-    }
+function arePlansOrderEqual(plansA, plansB) {
+  if (plansA.length !== plansB.length) {
+    return false;
+  }
 
-    if (plan.dayEndAnchor) {
-      total += getOrderedLeg(
-        nodes[nodes.length - 1],
-        plan.dayEndAnchor,
-        plan.transportType,
-        plan.routeResult.clusterByStopId,
-      ).distanceKm;
+  for (let i = 0; i < plansA.length; i += 1) {
+    const a = plansA[i];
+    const b = plansB[i];
+    if (Number(a.dayRow.day_number) !== Number(b.dayRow.day_number)) {
+      return false;
+    }
+    const nodesA = a.routeResult.orderedNodes;
+    const nodesB = b.routeResult.orderedNodes;
+    if (nodesA.length !== nodesB.length) {
+      return false;
+    }
+    for (let j = 0; j < nodesA.length; j += 1) {
+      if (String(nodesA[j].id) !== String(nodesB[j].id)) {
+        return false;
+      }
     }
   }
 
-  return total;
+  return true;
 }
 
 export async function optimizeTripRoute(userId, tripId, options = {}) {
@@ -2814,18 +2928,25 @@ export async function optimizeTripRoute(userId, tripId, options = {}) {
     const shouldAutoDistribute = Object.keys(manualOrderByDay).length === 0;
 
     const originalStopsMap = buildStopsByDayNumber(dayRows, stopRows);
-    const candidateStopsMap = shouldAutoDistribute
+    const redistributed = shouldAutoDistribute
       ? planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint)
-      : originalStopsMap;
+      : { stopsByDay: originalStopsMap, fixedPinsByDay: null };
 
-    const candidatePlans = buildDayPlansFromMap(dayRows, candidateStopsMap, {
+    const candidatePlans = buildDayPlansFromMap(dayRows, redistributed.stopsByDay, {
       startPoint,
       endPoint,
       manualOrderByDay,
       tripTheme: theme,
+      fixedPinsByDay: redistributed.fixedPinsByDay,
     });
 
-    let finalPlans = candidatePlans;
+    const segmentCache = new Map();
+    const candidateEvaluated = await evaluatePlansWithSegments(
+      candidatePlans,
+      travelRegion,
+      segmentCache,
+    );
+    let selectedEvaluated = candidateEvaluated;
 
     if (shouldAutoDistribute) {
       const originalPlans = buildDayPlansFromMap(dayRows, originalStopsMap, {
@@ -2834,18 +2955,25 @@ export async function optimizeTripRoute(userId, tripId, options = {}) {
         manualOrderByDay,
         tripTheme: theme,
         preserveOriginalOrder: true,
+        fixedPinsByDay: redistributed.fixedPinsByDay,
       });
-      const candidateDistanceKm = computePlansTotalDistanceKm(candidatePlans);
-      const originalDistanceKm = computePlansTotalDistanceKm(originalPlans);
 
-      if (candidateDistanceKm > originalDistanceKm + 1e-6) {
-        finalPlans = originalPlans;
+      if (!arePlansOrderEqual(candidatePlans, originalPlans)) {
+        const originalEvaluated = await evaluatePlansWithSegments(
+          originalPlans,
+          travelRegion,
+          segmentCache,
+        );
+
+        if (candidateEvaluated.totalDistanceKm > originalEvaluated.totalDistanceKm + 1e-6) {
+          selectedEvaluated = originalEvaluated;
+        }
       }
     }
 
     await connection.beginTransaction();
 
-    for (const plan of finalPlans) {
+    for (const { plan } of selectedEvaluated.items) {
       const allDayStops = [...plan.routeResult.orderedNodes, ...plan.invalidDayStops];
       for (const stop of allDayStops) {
         if (Number(stop.trip_day_id) !== Number(plan.dayRow.id)) {
@@ -2871,19 +2999,10 @@ export async function optimizeTripRoute(userId, tripId, options = {}) {
     let dominantTransportType = "walk";
     const routeSegmentsByDay = {};
 
-    for (const plan of finalPlans) {
-      const { dayRow, transportType, dayStartAnchor, dayEndAnchor, routeResult, invalidDayStops } =
-        plan;
+    for (const { plan, routeSegments } of selectedEvaluated.items) {
+      const { dayRow, transportType, routeResult, invalidDayStops } = plan;
       dominantTransportType = transportType;
 
-      const routeSegments = await buildRouteSegments({
-        orderedNodes: routeResult.orderedNodes,
-        startAnchor: dayStartAnchor,
-        endAnchor: dayEndAnchor,
-        transportType,
-        clusterByStopId: routeResult.clusterByStopId,
-        travelRegion,
-      });
       routeSegmentsByDay[String(dayRow.day_number)] = routeSegments;
 
       const dayMetrics = await updateDayRoute(

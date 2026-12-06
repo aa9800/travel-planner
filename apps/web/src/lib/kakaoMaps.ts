@@ -14,6 +14,7 @@ declare global {
 
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 let kakaoMapsPromise: Promise<any> | null = null;
+let kakaoMapsLoadAttemptId = 0;
 const placeDetailsCache = new Map<string, PlaceDetails>();
 
 function getApiKey() {
@@ -119,9 +120,11 @@ function scoreSuggestion(suggestion: PlaceSuggestion, query: string) {
   return score;
 }
 
-function isKakaoMapsReady() {
+function isKakaoMapsReady(kakaoObj: any = window.kakao) {
   return Boolean(
-    typeof window.kakao?.maps?.Map === "function" && window.kakao?.maps?.services,
+    typeof kakaoObj?.maps?.Map === "function" &&
+      typeof kakaoObj?.maps?.LatLng === "function" &&
+      typeof kakaoObj?.maps?.services?.Places === "function",
   );
 }
 
@@ -143,6 +146,7 @@ export function loadKakaoMaps() {
     return Promise.reject(new Error(translate("map.kakao.noKey")));
   }
 
+  const attemptId = ++kakaoMapsLoadAttemptId;
   let startLoading!: () => void;
   const pending = new Promise<any>((resolve, reject) => {
     startLoading = () => {
@@ -152,6 +156,11 @@ export function loadKakaoMaps() {
       const script = existingScript ?? document.createElement("script");
       let settled = false;
       let timeoutId: number | null = null;
+
+      const isActiveAttempt = () =>
+        !settled &&
+        attemptId === kakaoMapsLoadAttemptId &&
+        kakaoMapsPromise === pending;
 
       const cleanup = () => {
         if (timeoutId !== null) {
@@ -166,7 +175,7 @@ export function loadKakaoMaps() {
         if (settled) return;
         settled = true;
         cleanup();
-        if (kakaoMapsPromise === pending) {
+        if (attemptId === kakaoMapsLoadAttemptId && kakaoMapsPromise === pending) {
           kakaoMapsPromise = null;
         }
         script.remove();
@@ -178,21 +187,28 @@ export function loadKakaoMaps() {
       };
 
       const onReady = () => {
-        if (typeof window.kakao?.maps?.load !== "function") {
+        if (!isActiveAttempt()) {
+          return;
+        }
+
+        const kakaoInstance = window.kakao;
+        if (typeof kakaoInstance?.maps?.load !== "function") {
           fail(translate("map.kakao.script"));
           return;
         }
 
         try {
-          window.kakao.maps.load(() => {
-            if (settled) return;
-            if (!isKakaoMapsReady()) {
+          kakaoInstance.maps.load(() => {
+            if (!isActiveAttempt() || window.kakao !== kakaoInstance) {
+              return;
+            }
+            if (!isKakaoMapsReady(kakaoInstance)) {
               fail(translate("map.kakao.script"));
               return;
             }
             settled = true;
             cleanup();
-            resolve(window.kakao);
+            resolve(kakaoInstance);
           });
         } catch {
           fail(translate("map.kakao.script"));

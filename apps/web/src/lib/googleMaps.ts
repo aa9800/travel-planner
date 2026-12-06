@@ -15,6 +15,7 @@ declare global {
 
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 let googleMapsPromise: Promise<any> | null = null;
+let googleMapsLoadAttemptId = 0;
 let autocompleteSessionToken: any | null = null;
 const placeDetailsCache = new Map<string, PlaceDetails>();
 
@@ -248,9 +249,24 @@ function normalizePlaceResult(place: any) {
   } as PlaceSuggestion;
 }
 
-function isGoogleMapsReady() {
+function hasGooglePlacesReady(places: any) {
+  if (!places || typeof places !== "object") {
+    return false;
+  }
+
+  return (
+    typeof places.PlacesService === "function" ||
+    typeof places.AutocompleteService === "function" ||
+    typeof places.AutocompleteSuggestion === "function" ||
+    typeof places.AutocompleteSuggestion?.fetchAutocompleteSuggestions === "function"
+  );
+}
+
+function isGoogleMapsReady(googleObj: any = window.google) {
   return Boolean(
-    typeof window.google?.maps?.Map === "function" && window.google?.maps?.places,
+    typeof googleObj?.maps?.Map === "function" &&
+      typeof googleObj?.maps?.LatLng === "function" &&
+      hasGooglePlacesReady(googleObj?.maps?.places),
   );
 }
 
@@ -274,6 +290,7 @@ export function loadGoogleMaps() {
     return Promise.reject(new Error(translate("map.google.noKey")));
   }
 
+  const attemptId = ++googleMapsLoadAttemptId;
   let startLoading!: () => void;
   const pending = new Promise<any>((resolve, reject) => {
     startLoading = () => {
@@ -283,6 +300,11 @@ export function loadGoogleMaps() {
       const script = existingScript ?? document.createElement("script");
       let settled = false;
       let timeoutId: number | null = null;
+
+      const isActiveAttempt = () =>
+        !settled &&
+        attemptId === googleMapsLoadAttemptId &&
+        googleMapsPromise === pending;
 
       const cleanup = () => {
         if (timeoutId !== null) {
@@ -297,7 +319,7 @@ export function loadGoogleMaps() {
         if (settled) return;
         settled = true;
         cleanup();
-        if (googleMapsPromise === pending) {
+        if (attemptId === googleMapsLoadAttemptId && googleMapsPromise === pending) {
           googleMapsPromise = null;
         }
         script.remove();
@@ -309,34 +331,89 @@ export function loadGoogleMaps() {
       };
 
       const onReady = async () => {
-        if (!window.google?.maps) {
+        if (!isActiveAttempt()) {
+          return;
+        }
+
+        const googleInstance = window.google;
+        const mapsNamespace = googleInstance?.maps;
+        if (!mapsNamespace) {
           fail(translate("map.google.script"));
           return;
         }
 
         try {
-          if (
-            typeof window.google.maps.Map !== "function" &&
-            typeof window.google.maps.importLibrary === "function"
-          ) {
-            const mapsLibrary = await window.google.maps.importLibrary("maps");
-            if (
-              typeof window.google.maps.Map !== "function" &&
-              typeof mapsLibrary?.Map === "function"
-            ) {
-              window.google.maps.Map = mapsLibrary.Map;
+          if (typeof mapsNamespace.importLibrary === "function") {
+            if (typeof mapsNamespace.Map !== "function") {
+              const mapsLibrary = await mapsNamespace.importLibrary("maps");
+              if (
+                !isActiveAttempt() ||
+                window.google !== googleInstance ||
+                window.google?.maps !== mapsNamespace
+              ) {
+                return;
+              }
+              if (
+                typeof mapsNamespace.Map !== "function" &&
+                typeof mapsLibrary?.Map === "function"
+              ) {
+                mapsNamespace.Map = mapsLibrary.Map;
+              }
+            }
+
+            if (typeof mapsNamespace.LatLng !== "function") {
+              const coreLibrary = await mapsNamespace.importLibrary("core");
+              if (
+                !isActiveAttempt() ||
+                window.google !== googleInstance ||
+                window.google?.maps !== mapsNamespace
+              ) {
+                return;
+              }
+              if (
+                typeof mapsNamespace.LatLng !== "function" &&
+                typeof coreLibrary?.LatLng === "function"
+              ) {
+                mapsNamespace.LatLng = coreLibrary.LatLng;
+              }
+            }
+
+            if (!hasGooglePlacesReady(mapsNamespace.places)) {
+              const placesLibrary = await mapsNamespace.importLibrary("places");
+              if (
+                !isActiveAttempt() ||
+                window.google !== googleInstance ||
+                window.google?.maps !== mapsNamespace
+              ) {
+                return;
+              }
+              if (
+                !hasGooglePlacesReady(mapsNamespace.places) &&
+                hasGooglePlacesReady(placesLibrary)
+              ) {
+                mapsNamespace.places = mapsNamespace.places
+                  ? { ...mapsNamespace.places, ...placesLibrary }
+                  : placesLibrary;
+              }
             }
           }
 
-          if (typeof window.google?.maps?.Map !== "function") {
+          if (
+            !isActiveAttempt() ||
+            window.google !== googleInstance ||
+            window.google?.maps !== mapsNamespace
+          ) {
+            return;
+          }
+
+          if (!isGoogleMapsReady(googleInstance)) {
             fail(translate("map.google.script"));
             return;
           }
 
-          if (settled) return;
           settled = true;
           cleanup();
-          resolve(window.google);
+          resolve(googleInstance);
         } catch {
           fail(translate("map.google.script"));
         }

@@ -850,10 +850,12 @@ async function fetchYouTubeTranscript(videoId) {
   return fetchYouTubeTranscriptFromTimedText(videoId);
 }
 
+const COMMON_PLACE_SPLIT_PATTERN = "[,/|·•・ㆍ;~→]+|->";
+
 function buildKoreanPlaceTokenRegex() {
   const suffixes = KOREAN_PLACE_SUFFIXES.join("|");
   return new RegExp(
-    `^([가-힣A-Za-z0-9·&'’.-]*(?:${suffixes}))(?:${KOREAN_PARTICLES_PATTERN})?$`,
+    `^([가-힣A-Za-z0-9&'’.-]*(?:${suffixes}))(?:${KOREAN_PARTICLES_PATTERN})?$`,
   );
 }
 
@@ -880,7 +882,9 @@ function isKoreanBoundaryToken(token) {
 
 function extractKoreanCandidates(sourceText, collect) {
   const tokenRegex = buildKoreanPlaceTokenRegex();
-  const segments = sourceText.split(/(?:[,/|;!?()[\]"~→]+|->|\.\s+|\.$)/);
+  const segments = sourceText.split(
+    new RegExp(`(?:${COMMON_PLACE_SPLIT_PATTERN}|[!?()[\\]"]+|\\.\\s+|\\.$)`),
+  );
 
   for (const segment of segments) {
     const rawTokens = segment.trim().split(/\s+/).filter(Boolean);
@@ -910,7 +914,7 @@ function extractKoreanCandidates(sourceText, collect) {
           break;
         }
 
-        if (!/^[가-힣A-Za-z0-9·&'’.-]+$/.test(prevClean)) {
+        if (!/^[가-힣A-Za-z0-9&'’.-]+$/.test(prevClean)) {
           break;
         }
 
@@ -982,10 +986,24 @@ function cleanChapterCandidate(item) {
   if (GENERIC_NON_PLACE_TERMS.has(cleaned.toLowerCase())) {
     return "";
   }
-  cleaned = cleaned.replace(
-    new RegExp(`([가-힣])(?:${KOREAN_CHAPTER_PARTICLES_PATTERN})$`),
-    "$1",
-  );
+  const tokens = cleaned.split(" ").filter(Boolean);
+  if (tokens.length > 0) {
+    const lastToken = tokens[tokens.length - 1];
+    const matched = buildKoreanPlaceTokenRegex().exec(lastToken);
+    if (
+      matched &&
+      matched[1] !== lastToken &&
+      (!KOREAN_SUFFIX_ONLY_SET.has(matched[1]) || tokens.length > 1)
+    ) {
+      tokens[tokens.length - 1] = matched[1];
+      cleaned = tokens.join(" ");
+    } else {
+      cleaned = cleaned.replace(
+        new RegExp(`([가-힣])(?:${KOREAN_CHAPTER_PARTICLES_PATTERN})$`),
+        "$1",
+      );
+    }
+  }
   return normalizeWhitespace(cleaned);
 }
 
@@ -1050,7 +1068,7 @@ export function extractPlaceCandidates(transcript, title, chapters = []) {
 
   (Array.isArray(chapters) ? chapters : []).forEach((chapterTitle) => {
     String(chapterTitle ?? "")
-      .split(/[,&/·|]| 그리고 |와 |, /)
+      .split(new RegExp(`(?:${COMMON_PLACE_SPLIT_PATTERN}|&| 그리고 |와 )`))
       .map((item) => cleanChapterCandidate(item))
       .filter(Boolean)
       .forEach((item) => collect(item, 0.9, "chapter"));
@@ -1449,23 +1467,44 @@ async function resolveGooglePlace(query, travelRegion) {
   };
 }
 
+function hasValidCoordinates(lat, lng) {
+  if (lat === null || lat === undefined || lng === null || lng === undefined || lat === "" || lng === "") {
+    return false;
+  }
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
+    return false;
+  }
+  if (latNum < -90 || latNum > 90 || lngNum < -180 || lngNum > 180) {
+    return false;
+  }
+  return !(latNum === 0 && lngNum === 0);
+}
+
 async function resolvePlaceCandidate(candidate, travelRegions) {
   for (const travelRegion of travelRegions) {
-    const resolved =
-      travelRegion === "korea"
-        ? (await resolveKakaoPlace(candidate.rawPlaceName)) ??
-          (await resolveGooglePlace(candidate.rawPlaceName, travelRegion))
-        : await resolveGooglePlace(candidate.rawPlaceName, travelRegion);
+    try {
+      const resolved =
+        travelRegion === "korea"
+          ? (await resolveKakaoPlace(candidate.rawPlaceName)) ??
+            (await resolveGooglePlace(candidate.rawPlaceName, travelRegion))
+          : await resolveGooglePlace(candidate.rawPlaceName, travelRegion);
 
-    if (!resolved) {
+      if (!resolved || !hasValidCoordinates(resolved.lat, resolved.lng)) {
+        continue;
+      }
+
+      return {
+        ...resolved,
+        lat: Number(resolved.lat),
+        lng: Number(resolved.lng),
+        rawPlaceName: candidate.rawPlaceName,
+        confidenceScore: candidate.confidenceScore,
+      };
+    } catch {
       continue;
     }
-
-    return {
-      ...resolved,
-      rawPlaceName: candidate.rawPlaceName,
-      confidenceScore: candidate.confidenceScore,
-    };
   }
 
   return null;
@@ -1494,9 +1533,19 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
   });
 
   try {
-    const transcript = ytDlpBundle?.transcript || (await fetchYouTubeTranscript(videoId));
-
+    const chapters = ytDlpBundle?.chapters ?? [];
+    let transcript = ytDlpBundle?.transcript || "";
     if (!transcript) {
+      try {
+        transcript = await fetchYouTubeTranscript(videoId);
+      } catch (transcriptError) {
+        if (chapters.length === 0) {
+          throw transcriptError;
+        }
+      }
+    }
+
+    if (!transcript && chapters.length === 0) {
       await completeVideoExtraction(extractionId, "no_transcript");
       const overview = await getAiLabOverview(userId);
       return {
@@ -1508,28 +1557,32 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
     const heuristicCandidates = extractPlaceCandidates(
       transcript,
       metadata.title,
-      ytDlpBundle?.chapters ?? [],
+      chapters,
     );
     const llmCandidates = await extractPlaceCandidatesWithLlm({
       transcript,
       title: metadata.title,
-      chapters: ytDlpBundle?.chapters ?? [],
+      chapters,
       travelRegion,
     });
     const candidates = dedupeCandidates([...llmCandidates, ...heuristicCandidates]).slice(0, 24);
     const validationRegions = getValidationRegions(
       travelRegion,
-      `${metadata.title} ${transcript} ${(ytDlpBundle?.chapters ?? []).join(" ")}`,
+      `${metadata.title} ${transcript} ${chapters.join(" ")}`,
     );
     const verifiedPlaces = [];
+    const unverifiedCandidates = [];
+    const verifiedRawKeys = new Set();
 
     for (const candidate of candidates) {
       const resolvedPlace = await resolvePlaceCandidate(candidate, validationRegions);
 
       if (!resolvedPlace) {
+        unverifiedCandidates.push(candidate);
         continue;
       }
 
+      verifiedRawKeys.add(candidate.rawPlaceName.toLowerCase());
       const duplicate = verifiedPlaces.find(
         (place) =>
           place.name.toLowerCase() === resolvedPlace.name.toLowerCase() &&
@@ -1542,13 +1595,33 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
     }
 
     const savedPlaces = await saveExtractedPlaces(extractionId, verifiedPlaces.slice(0, 8));
+    const remainingSlots = Math.max(0, 8 - savedPlaces.length);
+    const unverifiedPlaces = unverifiedCandidates
+      .filter((candidate) => !verifiedRawKeys.has(candidate.rawPlaceName.toLowerCase()))
+      .slice(0, remainingSlots)
+      .map((candidate, index) => ({
+        id: `unverified-${extractionId}-${index + 1}`,
+        placeId: null,
+        name: candidate.rawPlaceName,
+        rawPlaceName: candidate.rawPlaceName,
+        address: "",
+        lat: null,
+        lng: null,
+        confidenceScore: Number(candidate.confidenceScore ?? 0.7),
+        isSaved: false,
+        locationStatus: "unverified",
+        locationVerified: false,
+      }));
+    const allPlaces = [...savedPlaces, ...unverifiedPlaces];
     await completeVideoExtraction(extractionId, "completed");
 
     return {
       message:
         savedPlaces.length > 0
           ? "영상에서 장소를 추출해 마이페이지에 저장했습니다."
-          : "자막은 찾았지만 검증된 장소를 찾지 못했습니다.",
+          : unverifiedPlaces.length > 0
+            ? "영상에서 장소 후보를 찾았지만 위치 확인에 실패했습니다."
+            : "자막은 찾았지만 검증된 장소를 찾지 못했습니다.",
       extraction: {
         id: String(extractionId),
         youtubeUrl: canonicalUrl,
@@ -1556,7 +1629,7 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
         status: "completed",
         requestedAt: new Date().toISOString(),
         completedAt: new Date().toISOString(),
-        places: savedPlaces,
+        places: allPlaces,
       },
     };
   } catch (error) {

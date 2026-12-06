@@ -37,15 +37,17 @@ type PlannerSummary = {
 
 export type AiLabPlace = {
   id: string;
-  placeId: string;
+  placeId: string | null;
   name: string;
   rawPlaceName?: string;
   address: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   confidenceScore: number;
   isSaved?: boolean;
   region?: string;
+  locationStatus?: "verified" | "unverified";
+  locationVerified?: boolean;
 };
 
 export type AiLabExtraction = {

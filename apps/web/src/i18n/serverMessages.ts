@@ -37,6 +37,8 @@ export const serverMessagesEn: Record<string, string> = {
   "회원가입이 완료되었습니다.": "Account created.",
   "영상에서 장소를 추출해 마이페이지에 저장했습니다.":
     "Extracted places from the video and saved them to My Page.",
+  "영상에서 장소 후보를 찾았지만 위치 확인에 실패했습니다.":
+    "Found place candidates in the video, but couldn't verify their locations.",
   "자막은 찾았지만 검증된 장소를 찾지 못했습니다.":
     "Captions were found, but no verified places were in them.",
   "자막을 찾지 못해 분석 결과가 비어 있습니다.":

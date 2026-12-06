@@ -1,5 +1,6 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
-import { translate, useLanguage, useT } from "@/i18n/LanguageProvider";
+import { getLanguage, translate, useLanguage, useT, type Language } from "@/i18n/LanguageProvider";
+import { createCommunityRoutesGuard } from "@/lib/communityRoutesGuard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, LoaderCircle, Plus, Send, SlidersHorizontal } from "lucide-react";
 import type { MarketRoute } from "@travel/shared";
@@ -42,7 +43,23 @@ export function CommunityPage() {
   const [selectedTheme, setSelectedTheme] = useState<"all" | MarketRoute["theme"]>("all");
   const [selectedDestination, setSelectedDestination] = useState<string>("all");
   const hasLoadedRoutesRef = useRef(false);
+  const activeLangRef = useRef<Language>(lang);
+  activeLangRef.current = lang;
+  const isMountedRef = useRef(true);
+  const routesGuardRef = useRef(
+    createCommunityRoutesGuard<Language | "__lang_mismatch__">(() =>
+      activeLangRef.current === getLanguage() ? activeLangRef.current : "__lang_mismatch__",
+    ),
+  );
   const themeRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      routesGuardRef.current.dispose();
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -68,7 +85,7 @@ export function CommunityPage() {
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
+    const request = routesGuardRef.current.begin(lang);
 
     async function loadRoutes() {
       if (!hasLoadedRoutesRef.current) {
@@ -79,14 +96,14 @@ export function CommunityPage() {
       try {
         const communityResult = await fetchCommunityRoutes();
 
-        if (!isMounted) {
+        if (!request.isCurrent()) {
           return;
         }
 
         hasLoadedRoutesRef.current = true;
         setRoutes(communityResult.routes);
       } catch (loadError) {
-        if (!isMounted) {
+        if (!request.isCurrent()) {
           return;
         }
 
@@ -99,7 +116,7 @@ export function CommunityPage() {
           setRoutes([]);
         }
       } finally {
-        if (isMounted) {
+        if (request.isCurrent()) {
           setLoading(false);
         }
       }
@@ -108,7 +125,7 @@ export function CommunityPage() {
     void loadRoutes();
 
     return () => {
-      isMounted = false;
+      routesGuardRef.current.invalidate();
     };
   }, [lang]);
 
@@ -222,9 +239,17 @@ export function CommunityPage() {
           .filter(Boolean),
         destination: selectedTrip?.destination ?? publishDestination.trim(),
       });
+      const request = routesGuardRef.current.begin(getLanguage());
       const nextRoutes = await fetchCommunityRoutes();
 
-      setRoutes(nextRoutes.routes);
+      if (request.isCurrent()) {
+        hasLoadedRoutesRef.current = true;
+        setRoutes(nextRoutes.routes);
+        setLoading(false);
+      }
+      if (!isMountedRef.current) {
+        return;
+      }
       setFeedback(localizeServerMessage(result.message, "common.done"));
       setIsComposerOpen(false);
       setSelectedTripId("");
@@ -233,13 +258,17 @@ export function CommunityPage() {
       setPublishDescription("");
       setPublishTags("");
     } catch (publishError) {
-      setError(
-        publishError instanceof Error
-          ? publishError.message
-          : translate("community.publishError"),
-      );
+      if (isMountedRef.current) {
+        setError(
+          publishError instanceof Error
+            ? publishError.message
+            : translate("community.publishError"),
+        );
+      }
     } finally {
-      setIsPublishing(false);
+      if (isMountedRef.current) {
+        setIsPublishing(false);
+      }
     }
   }
 

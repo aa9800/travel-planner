@@ -8,7 +8,12 @@ import {
   runAiExtraction,
   saveAiPlace,
   type AiLabExtraction,
+  type AiLabPlace,
 } from "@/lib/contentApi";
+import {
+  isExtractedPlaceVerified,
+  preserveUnverifiedPlaces,
+} from "@/lib/aiLabPlaceStatus";
 import { travelRegionOptions } from "@/lib/travelRegion";
 
 export function AiLabPage() {
@@ -78,15 +83,19 @@ export function AiLabPage() {
     }
   }
 
-  async function handleSavePlace(placeId: string) {
-    setSavingPlaceId(placeId);
+  async function handleSavePlace(place: AiLabPlace) {
+    if (!isExtractedPlaceVerified(place)) {
+      return;
+    }
+
+    setSavingPlaceId(place.id);
     setError("");
     setFeedback("");
 
     try {
-      const result = await saveAiPlace(placeId);
+      const result = await saveAiPlace(place.id);
       setFeedback(localizeServerMessage(result.message, "common.done"));
-      setExtractions(result.overview.extractions);
+      setExtractions((prev) => preserveUnverifiedPlaces(prev, result.overview.extractions));
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -167,40 +176,65 @@ export function AiLabPage() {
 
           {extractedPlaces.length > 0 ? (
             <ol className="lab-stop-list">
-              {extractedPlaces.map((place, index) => (
-                <li key={place.id} className="lab-stop-item">
-                  <span className="lab-stop-num" aria-hidden="true">
-                    {index + 1}
-                  </span>
-                  <div className="lab-stop-copy">
-                    <strong>{place.name}</strong>
-                    <small>{place.address}</small>
-                  </div>
-                  {place.isSaved ? (
-                    <button
-                      type="button"
-                      disabled
-                      className="place-list__button place-list__button--saved"
-                    >
-                      {t("extract.saved")}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="place-list__button"
-                      onClick={() => void handleSavePlace(place.id)}
-                      disabled={savingPlaceId === place.id}
-                      aria-label={t("extract.savePlace", { name: place.name })}
-                    >
-                      {savingPlaceId === place.id ? (
-                        <LoaderCircle size={14} className="spin" />
-                      ) : (
-                        <Plus size={14} />
-                      )}
-                    </button>
-                  )}
-                </li>
-              ))}
+              {extractedPlaces.map((place, index) => {
+                const verified = isExtractedPlaceVerified(place);
+                return (
+                  <li key={place.id} className="lab-stop-item">
+                    <span className="lab-stop-num" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <div className="lab-stop-copy">
+                      <strong>
+                        {place.name}
+                        {!verified ? (
+                          <span className="lab-example__tag">
+                            {" "}
+                            · {t("extract.locationUnverified")}
+                          </span>
+                        ) : null}
+                      </strong>
+                      <small>
+                        {verified
+                          ? place.address
+                          : place.address || t("extract.locationUnverifiedHint")}
+                      </small>
+                    </div>
+                    {place.isSaved ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="place-list__button place-list__button--saved"
+                      >
+                        {t("extract.saved")}
+                      </button>
+                    ) : !verified ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="place-list__button"
+                        title={t("extract.locationUnverifiedHint")}
+                        aria-label={t("extract.cannotSaveUnverified", { name: place.name })}
+                      >
+                        {t("extract.locationUnverified")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="place-list__button"
+                        onClick={() => void handleSavePlace(place)}
+                        disabled={savingPlaceId === place.id}
+                        aria-label={t("extract.savePlace", { name: place.name })}
+                      >
+                        {savingPlaceId === place.id ? (
+                          <LoaderCircle size={14} className="spin" />
+                        ) : (
+                          <Plus size={14} />
+                        )}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <>

@@ -14,6 +14,7 @@ const CATEGORY_LABELS = {
 };
 
 const CATEGORY_KEYS = new Set(Object.keys(CATEGORY_LABELS));
+const MAX_INT32 = 2147483647;
 
 const MAP_POSITIONS = [
   { x: 18, y: 52 },
@@ -939,13 +940,16 @@ export async function createTripStop(userId, tripId, payload) {
       [tripDay.id],
     );
 
-    const maxOrder = Number(orderRows[0]?.max_order ?? 0);
+    const maxOrder = normalizeInteger(orderRows[0]?.max_order ?? 0, {
+      min: 0,
+      max: MAX_INT32 - 1,
+    });
     const hasExplicitStopOrder =
       payload.stopOrder !== undefined && payload.stopOrder !== null && payload.stopOrder !== "";
     const stopOrder = hasExplicitStopOrder
       ? normalizeInteger(payload.stopOrder, {
           min: 1,
-          max: maxOrder + 1,
+          max: Math.min(MAX_INT32, maxOrder + 1),
         })
       : maxOrder + 1;
 
@@ -1249,12 +1253,29 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       payload.stopOrder !== null &&
       payload.stopOrder !== "";
     const dayChanged = Number(nextTripDayId) !== Number(stop.trip_day_id);
+    const currentStopOrder = normalizeInteger(stop.stop_order || 1, {
+      min: 1,
+      max: MAX_INT32,
+    });
     let requestedStopOrder;
 
     if (hasExplicitStopOrder) {
+      const [targetDayRows] = await connection.execute(
+        `
+          SELECT id
+          FROM trip_stops
+          WHERE trip_day_id = ?
+          ORDER BY stop_order ASC, arrival_time ASC, id ASC
+        `,
+        [nextTripDayId],
+      );
+      const otherCount = targetDayRows.filter(
+        (row) => Number(row.id) !== stopIdNumber,
+      ).length;
+      const maxInsertableOrder = Math.min(MAX_INT32, otherCount + 1);
       requestedStopOrder = normalizeInteger(payload.stopOrder, {
         min: 1,
-        max: Number.MAX_SAFE_INTEGER,
+        max: maxInsertableOrder,
       });
     } else if (dayChanged) {
       const [maxOrderRows] = await connection.execute(
@@ -1265,10 +1286,14 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
         `,
         [nextTripDayId],
       );
-      requestedStopOrder = Math.max(1, Number(maxOrderRows[0]?.nextOrder ?? 1));
+      requestedStopOrder = normalizeInteger(maxOrderRows[0]?.nextOrder ?? 1, {
+        min: 1,
+        max: MAX_INT32,
+      });
     } else {
-      requestedStopOrder = Math.max(1, Math.trunc(Number(stop.stop_order) || 1));
+      requestedStopOrder = currentStopOrder;
     }
+    const orderChanged = hasExplicitStopOrder && requestedStopOrder !== currentStopOrder;
 
     await connection.beginTransaction();
 
@@ -1346,16 +1371,9 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       ],
     );
 
-    await normalizeStopOrders(
-      connection,
-      stop.trip_day_id,
-      !dayChanged && hasExplicitStopOrder
-        ? { prioritizedStopId: stopIdNumber, targetOrder: requestedStopOrder }
-        : {},
-    );
-    await syncStopPositions(connection, stop.trip_day_id);
-
     if (dayChanged) {
+      await normalizeStopOrders(connection, stop.trip_day_id);
+      await syncStopPositions(connection, stop.trip_day_id);
       await normalizeStopOrders(
         connection,
         nextTripDayId,
@@ -1364,6 +1382,12 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
           : {},
       );
       await syncStopPositions(connection, nextTripDayId);
+    } else if (orderChanged) {
+      await normalizeStopOrders(connection, stop.trip_day_id, {
+        prioritizedStopId: stopIdNumber,
+        targetOrder: requestedStopOrder,
+      });
+      await syncStopPositions(connection, stop.trip_day_id);
     }
 
     await connection.commit();

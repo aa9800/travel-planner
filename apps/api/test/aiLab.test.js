@@ -1,11 +1,21 @@
 import "./helpers/testEnv.js";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { installFakeDb } from "./helpers/fakeDb.js";
+import { listen } from "./helpers/httpApp.js";
 
 const { env } = await import("../src/config/env.js");
+const { createApp } = await import("../src/app.js");
+const { createUserSession } = await import("../src/modules/auth/session.store.js");
 const { analyzeYoutubeVideo, aiLabRuntime } = await import("../src/modules/ai-lab/aiLab.service.js");
 const { saveExtractedPlaces } = await import("../src/modules/ai-lab/aiLab.repository.js");
+
+const here = dirname(fileURLToPath(import.meta.url));
+const webSrc = join(here, "..", "..", "web", "src");
 
 const ID = "dQw4w9WgXcQ";
 const CANONICAL = `https://www.youtube.com/watch?v=${ID}`;
@@ -118,4 +128,221 @@ test("review6: AI extraction only reuses public place rows, never another user's
   assert.ok(lookup, "existing-place lookup ran");
   assert.match(lookup.sql, /source_type IN \(/);
   assert.ok(lookup.params.includes("seed") && lookup.params.includes("ai-lab"));
+});
+
+test("M15: analyzeYoutubeVideo returns unverified candidates when map validation fails or is unavailable without inserting places or (0,0) rows", async () => {
+  env.kakao.restApiKey = "test-kakao-key";
+  aiLabRuntime.execFile = async () => ({
+    stdout: JSON.stringify({
+      id: ID,
+      title: "제주 여행",
+      subtitles: { ko: [{ ext: "json3", url: "https://subs.example/ko.json3" }] },
+      chapters: [{ title: "01. 성산일출봉" }],
+    }),
+  });
+  globalThis.fetch = async (url) => {
+    if (String(url) === "https://subs.example/ko.json3") {
+      return {
+        ok: true,
+        json: async () => ({
+          events: [{ segs: [{ utf8: "함덕해수욕장에 갔다가 비자림에 들렀어요." }] }],
+        }),
+      };
+    }
+    // Map provider fails with 500
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+
+  const calls = installFakeDb((sql) => {
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM video_extractions/.test(sql)) {
+      return [[{ nextId: 101 }]];
+    }
+    return [[]];
+  });
+
+  const result = await analyzeYoutubeVideo({ userId: 42, youtubeUrl: CANONICAL });
+  const places = result.extraction.places;
+  assert.ok(places.length >= 2, `expected unverified candidates returned, got ${JSON.stringify(places)}`);
+
+  const names = places.map((p) => p.name);
+  assert.ok(names.includes("성산일출봉"));
+  assert.ok(names.includes("함덕해수욕장"));
+  for (const place of places) {
+    assert.equal(place.locationStatus, "unverified");
+    assert.equal(place.locationVerified, false);
+    assert.equal(place.lat, null);
+    assert.equal(place.lng, null);
+    assert.equal(place.placeId, null);
+    assert.equal(place.isSaved, false);
+  }
+
+  assert.equal(
+    calls.some((c) => /INSERT INTO places/.test(c.sql)),
+    false,
+    "must not insert unverified candidates into public places table",
+  );
+  assert.equal(
+    calls.some((c) => /INSERT INTO video_extracted_places/.test(c.sql)),
+    false,
+    "must not insert unverified candidates into video_extracted_places",
+  );
+});
+
+test("M15: saveExtractedPlaces refuses candidates without valid coordinates or with (0,0)", async () => {
+  const calls = installFakeDb(() => [[]]);
+
+  const savedResult = await saveExtractedPlaces(1, [
+    { name: "좌표없음", address: "", lat: null, lng: null },
+    { name: "영점좌표", address: "", lat: 0, lng: 0 },
+  ]);
+
+  assert.deepEqual(savedResult, []);
+  assert.equal(calls.some((c) => /INSERT INTO places/.test(c.sql)), false);
+  assert.equal(calls.some((c) => /INSERT INTO video_extracted_places/.test(c.sql)), false);
+});
+
+test("M15 HTTP: /api/place-extraction/extract exposes unverified candidates in overview and refuses saving unverified ids", async () => {
+  const prevFetch = saved.fetch;
+  aiLabRuntime.execFile = async () => ({
+    stdout: JSON.stringify({
+      id: ID,
+      title: "제주 브이로그",
+      subtitles: { ko: [{ ext: "json3", url: "https://subs.example/ko.json3" }] },
+    }),
+  });
+  globalThis.fetch = async (url, init) => {
+    if (String(url) === "https://subs.example/ko.json3") {
+      return {
+        ok: true,
+        json: async () => ({
+          events: [{ segs: [{ utf8: "경복궁에 갔다가 남산타워에 올라갔어요." }] }],
+        }),
+      };
+    }
+    return prevFetch(url, init);
+  };
+
+  const calls = installFakeDb((sql) => {
+    if (/FROM users\s+WHERE id = \?/.test(sql)) {
+      return [[{ id: 42, status: "active", role: "user" }]];
+    }
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM video_extractions/.test(sql)) {
+      return [[{ nextId: 55 }]];
+    }
+    if (/FROM video_extractions\s+WHERE user_id = \?/.test(sql)) {
+      return [[{
+        id: 55,
+        youtube_url: CANONICAL,
+        video_title: "제주 브이로그",
+        status: "completed",
+        requested_at: "2026-12-07T00:00:00.000Z",
+        completed_at: "2026-12-07T00:00:01.000Z",
+      }]];
+    }
+    return [[]];
+  });
+
+  const session = await createUserSession({
+    id: 42,
+    email: "m15@example.com",
+    nickname: "m15",
+    provider: "local",
+    status: "active",
+  });
+  const cookie = `${env.session.cookieName}=${session.id}`;
+  const { baseUrl, close } = await listen(createApp());
+
+  try {
+    const extractRes = await prevFetch(`${baseUrl}/api/place-extraction/extract`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ youtubeUrl: CANONICAL, travelRegion: "korea" }),
+    });
+    assert.equal(extractRes.status, 201);
+    const body = await extractRes.json();
+    assert.ok(body.extraction.places.length >= 2);
+    assert.equal(body.extraction.places[0].locationStatus, "unverified");
+    assert.equal(body.overview.extractions[0].places.length, body.extraction.places.length);
+    assert.equal(body.overview.extractions[0].places[0].locationStatus, "unverified");
+
+    const saveRes = await prevFetch(
+      `${baseUrl}/api/place-extraction/places/${encodeURIComponent(body.extraction.places[0].id)}/save`,
+      {
+        method: "POST",
+        headers: { cookie },
+      },
+    );
+    assert.equal(saveRes.status, 404);
+    assert.equal(
+      calls.some((c) => /UPDATE video_extracted_places/.test(c.sql)),
+      false,
+    );
+  } finally {
+    await close();
+  }
+});
+
+test("M15 web: AiLabPage and i18n keys show unverified status and block saving without coordinates", async () => {
+  const statusModulePath = join(webSrc, "lib", "aiLabPlaceStatus.ts");
+  assert.ok(existsSync(statusModulePath), "aiLabPlaceStatus.ts must exist");
+  const transpiled = ts.transpileModule(readFileSync(statusModulePath, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const { isExtractedPlaceVerified, preserveUnverifiedPlaces } = await import(
+    `data:text/javascript;base64,${Buffer.from(transpiled, "utf8").toString("base64")}`
+  );
+
+  assert.equal(
+    isExtractedPlaceVerified({ placeId: null, lat: null, lng: null, locationStatus: "unverified", locationVerified: false }),
+    false,
+  );
+  assert.equal(isExtractedPlaceVerified({ placeId: "1", lat: 0, lng: 0 }), false);
+  assert.equal(
+    isExtractedPlaceVerified({ placeId: "1", lat: 37.56, lng: 126.97, locationStatus: "verified", locationVerified: true }),
+    true,
+  );
+
+  const merged = preserveUnverifiedPlaces(
+    [{
+      id: "55",
+      youtubeUrl: CANONICAL,
+      videoTitle: "V",
+      status: "completed",
+      requestedAt: "2026-12-07T00:00:00Z",
+      completedAt: "2026-12-07T00:00:01Z",
+      places: [
+        { id: "10", placeId: "20", name: "경복궁", address: "서울", lat: 37.57, lng: 126.97, confidenceScore: 0.9, isSaved: false },
+        { id: "unverified-55-1", placeId: null, name: "비자림", address: "", lat: null, lng: null, confidenceScore: 0.8, isSaved: false, locationStatus: "unverified", locationVerified: false },
+      ],
+    }],
+    [{
+      id: "55",
+      youtubeUrl: CANONICAL,
+      videoTitle: "V",
+      status: "completed",
+      requestedAt: "2026-12-07T00:00:00Z",
+      completedAt: "2026-12-07T00:00:01Z",
+      places: [
+        { id: "10", placeId: "20", name: "경복궁", address: "서울", lat: 37.57, lng: 126.97, confidenceScore: 0.9, isSaved: true },
+      ],
+    }],
+  );
+  assert.equal(merged[0].places.length, 2);
+  assert.equal(merged[0].places[0].isSaved, true);
+  assert.equal(merged[0].places[1].name, "비자림");
+
+  const koSource = readFileSync(join(webSrc, "i18n", "ko.ts"), "utf8");
+  const enSource = readFileSync(join(webSrc, "i18n", "en.ts"), "utf8");
+  const pageSource = readFileSync(join(webSrc, "pages", "AiLabPage.tsx"), "utf8");
+  for (const key of [
+    "extract.locationUnverified",
+    "extract.locationUnverifiedHint",
+    "extract.cannotSaveUnverified",
+  ]) {
+    assert.ok(koSource.includes(`"${key}"`), `ko.ts must define ${key}`);
+    assert.ok(enSource.includes(`"${key}"`), `en.ts must define ${key}`);
+  }
+  assert.match(pageSource, /isExtractedPlaceVerified/);
+  assert.match(pageSource, /extract\.locationUnverified/);
+  assert.match(pageSource, /extract\.locationUnverifiedHint/);
 });

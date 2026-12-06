@@ -173,3 +173,24 @@ test("ai-lab extraction: blocks adnominal modifiers before generic suffixes and 
   assert.ok(!landmarks.includes("숲길"));
   assert.ok(!landmarks.includes("시장"));
 });
+
+test("ai-lab extraction F5: splits middle-dot delimiters in transcript/chapters and strips particles only after recognized places", () => {
+  const transcriptNames = extractPlaceCandidates("경복궁·덕수궁·을지로·비자림에 갔어요.", "", []).map(
+    (c) => c.rawPlaceName,
+  );
+  assert.ok(!transcriptNames.some((name) => name.includes("·")));
+  assert.ok(transcriptNames.includes("경복궁"));
+  assert.ok(transcriptNames.includes("덕수궁"));
+  assert.ok(transcriptNames.includes("비자림"));
+
+  const dotChapterNames = extractPlaceCandidates("", "", ["경복궁·덕수궁·을지로·비자림"]).map(
+    (c) => c.rawPlaceName,
+  );
+  assert.deepEqual(dotChapterNames, ["경복궁", "덕수궁", "을지로", "비자림"]);
+
+  const particleChapterNames = extractPlaceCandidates("", "", [
+    "경복궁을,덕수궁은,을지로,비자림은",
+  ]).map((c) => c.rawPlaceName);
+  assert.deepEqual(particleChapterNames, ["경복궁", "덕수궁", "을지로", "비자림"]);
+  assert.ok(!particleChapterNames.includes("을지"));
+});

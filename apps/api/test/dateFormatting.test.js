@@ -293,3 +293,169 @@ test("content: getMySummary guards missing end_date and preserves cross-year end
   assert.equal(summary.savedCommunityRoutes[0].dateRange, "2026.07.18");
   assert.equal(summary.savedCommunityRoutes[1].dateRange, "2026.12.30 - 2027.01.02");
 });
+
+test("trips F3: clamps explicit stopOrder to INT range and target day insertable bounds", async () => {
+  const stateStops = [
+    { id: 10, trip_day_id: 201, stop_order: 1, arrival_time: "09:00:00" },
+    { id: 20, trip_day_id: 201, stop_order: 2, arrival_time: "11:00:00" },
+    { id: 30, trip_day_id: 201, stop_order: 3, arrival_time: "13:00:00" },
+    { id: 40, trip_day_id: 202, stop_order: 1, arrival_time: "10:00:00" },
+    { id: 50, trip_day_id: 202, stop_order: 2, arrival_time: "12:00:00" },
+  ];
+
+  const callsSameDay = installFakeDb((sql, params) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ id: 10, user_id: 42, title: "Test", destination: "서울", days: 2 }]];
+    }
+    if (/FROM trip_stops ts/.test(sql) && /WHERE ts\.id = \? AND td\.trip_id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[0]);
+      return [[{
+        ...target,
+        place_id: 300,
+        transport_type: "walk",
+        travel_minutes_from_prev: 0,
+        distance_km_from_prev: 0,
+        category_key: "cafe",
+        stay_minutes: 60,
+        is_forked: 0,
+        name: "카페",
+        address: "서울",
+        lat: 37.5,
+        lng: 127.0,
+      }]];
+    }
+    if (/SELECT id\s+FROM trip_stops\s+WHERE trip_day_id = \?/.test(sql)) {
+      const sorted = stateStops
+        .filter((s) => s.trip_day_id === params[0])
+        .sort((a, b) => a.stop_order - b.stop_order || a.arrival_time.localeCompare(b.arrival_time) || a.id - b.id);
+      return [sorted.map((s) => ({ id: s.id }))];
+    }
+    if (/UPDATE trip_stops\s+SET\s+trip_day_id/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[13]);
+      if (target) {
+        target.trip_day_id = params[0];
+        target.stop_order = params[1];
+        target.arrival_time = params[2];
+      }
+      return [[]];
+    }
+    if (/UPDATE trip_stops\s+SET stop_order = \?\s+WHERE id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[1]);
+      if (target) target.stop_order = params[0];
+      return [[]];
+    }
+    return [[]];
+  });
+
+  await updateTripStop(42, 10, 10, { stopOrder: 2147483648 });
+  const mainUpdateSameDay = callsSameDay.find((c) => /UPDATE trip_stops\s+SET\s+trip_day_id/.test(c.sql));
+  assert.ok(mainUpdateSameDay.params[1] <= 2147483647, `must not exceed INT max, got ${mainUpdateSameDay.params[1]}`);
+  assert.equal(mainUpdateSameDay.params[1], 3, "same-day explicit stopOrder must clamp to insertable max 3");
+
+  const callsCrossDay = installFakeDb((sql, params) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ id: 10, user_id: 42, title: "Test", destination: "서울", days: 2 }]];
+    }
+    if (/FROM trip_stops ts/.test(sql) && /WHERE ts\.id = \? AND td\.trip_id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[0]);
+      return [[{
+        ...target,
+        place_id: 300,
+        transport_type: "walk",
+        travel_minutes_from_prev: 0,
+        distance_km_from_prev: 0,
+        category_key: "cafe",
+        stay_minutes: 60,
+        is_forked: 0,
+        name: "카페",
+        address: "서울",
+        lat: 37.5,
+        lng: 127.0,
+      }]];
+    }
+    if (/FROM trip_days\s+WHERE trip_id = \? AND day_number = \?/.test(sql)) {
+      return [[{ id: 202 }]];
+    }
+    if (/SELECT id\s+FROM trip_stops\s+WHERE trip_day_id = \?/.test(sql)) {
+      const sorted = stateStops
+        .filter((s) => s.trip_day_id === params[0])
+        .sort((a, b) => a.stop_order - b.stop_order || a.arrival_time.localeCompare(b.arrival_time) || a.id - b.id);
+      return [sorted.map((s) => ({ id: s.id }))];
+    }
+    if (/UPDATE trip_stops\s+SET\s+trip_day_id/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[13]);
+      if (target) {
+        target.trip_day_id = params[0];
+        target.stop_order = params[1];
+        target.arrival_time = params[2];
+      }
+      return [[]];
+    }
+    if (/UPDATE trip_stops\s+SET stop_order = \?\s+WHERE id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[1]);
+      if (target) target.stop_order = params[0];
+      return [[]];
+    }
+    return [[]];
+  });
+
+  await updateTripStop(42, 10, 20, { dayNumber: 2, stopOrder: 2147483648 });
+  const mainUpdateCrossDay = callsCrossDay.find((c) => /UPDATE trip_stops\s+SET\s+trip_day_id/.test(c.sql));
+  assert.ok(mainUpdateCrossDay.params[1] <= 2147483647, `must not exceed INT max, got ${mainUpdateCrossDay.params[1]}`);
+  assert.equal(mainUpdateCrossDay.params[1], 3, "cross-day explicit stopOrder must clamp to target day insertable max 3");
+});
+
+test("trips F4: does not renumber stop_order when only name changes, verified through final SQL update", async () => {
+  const stateStops = [
+    { id: 501, trip_day_id: 202, stop_order: 1001, arrival_time: "14:00:00", name: "카페" },
+  ];
+
+  const calls = installFakeDb((sql, params) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ id: 10, user_id: 42, title: "Test", destination: "서울", days: 2 }]];
+    }
+    if (/FROM trip_stops ts/.test(sql) && /WHERE ts\.id = \? AND td\.trip_id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[0]);
+      return [[{
+        ...target,
+        place_id: 301,
+        transport_type: "walk",
+        travel_minutes_from_prev: 0,
+        distance_km_from_prev: 0,
+        category_key: "cafe",
+        stay_minutes: 60,
+        is_forked: 0,
+        address: "서울",
+        lat: 37.5,
+        lng: 127.0,
+      }]];
+    }
+    if (/UPDATE trip_stops\s+SET\s+trip_day_id/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[13]);
+      if (target) {
+        target.trip_day_id = params[0];
+        target.stop_order = params[1];
+        target.arrival_time = params[2];
+      }
+      return [[]];
+    }
+    if (/SELECT id\s+FROM trip_stops\s+WHERE trip_day_id = \?/.test(sql)) {
+      const sorted = stateStops
+        .filter((s) => s.trip_day_id === params[0])
+        .sort((a, b) => a.stop_order - b.stop_order || a.arrival_time.localeCompare(b.arrival_time) || a.id - b.id);
+      return [sorted.map((s) => ({ id: s.id }))];
+    }
+    if (/UPDATE trip_stops\s+SET stop_order = \?\s+WHERE id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[1]);
+      if (target) target.stop_order = params[0];
+      return [[]];
+    }
+    return [[]];
+  });
+
+  await updateTripStop(42, 10, 501, { name: "카페 수정" });
+
+  const reorderUpdates = calls.filter((c) => /UPDATE trip_stops\s+SET stop_order = \?\s+WHERE id = \?/.test(c.sql));
+  assert.equal(reorderUpdates.length, 0, "renumbering SQL must not run when day and order did not change");
+  assert.equal(stateStops[0].stop_order, 1001, "stop_order must remain 1001 after all SQL updates");
+});

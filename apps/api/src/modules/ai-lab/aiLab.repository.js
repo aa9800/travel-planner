@@ -2,6 +2,21 @@ import { getDbPool } from "../../database/mysql.js";
 import { toStorableHttpUrl } from "../../lib/safeUrl.js";
 import { PUBLIC_PLACE_SOURCE_TYPES } from "../places/places.access.js";
 
+function hasValidCoordinates(lat, lng) {
+  if (lat === null || lat === undefined || lng === null || lng === undefined || lat === "" || lng === "") {
+    return false;
+  }
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
+    return false;
+  }
+  if (latNum < -90 || latNum > 90 || lngNum < -180 || lngNum > 180) {
+    return false;
+  }
+  return !(latNum === 0 && lngNum === 0);
+}
+
 function mapTravelRegionLabel(region) {
   switch (region) {
     case "japan":
@@ -167,7 +182,11 @@ export async function failVideoExtraction(extractionId) {
 }
 
 export async function saveExtractedPlaces(extractionId, places) {
-  if (!Array.isArray(places) || places.length === 0) {
+  const validPlaces = (Array.isArray(places) ? places : []).filter((place) =>
+    hasValidCoordinates(place?.lat, place?.lng),
+  );
+
+  if (validPlaces.length === 0) {
     return [];
   }
 
@@ -179,7 +198,7 @@ export async function saveExtractedPlaces(extractionId, places) {
 
     const savedPlaces = [];
 
-    for (const place of places) {
+    for (const place of validPlaces) {
       const persistedPlace = await ensurePlace(connection, {
         name: place.name,
         address: place.address,
@@ -234,6 +253,8 @@ export async function saveExtractedPlaces(extractionId, places) {
         lng: Number(persistedPlace.lng),
         confidenceScore: Number(place.confidenceScore ?? 0.7),
         isSaved: false,
+        locationStatus: "verified",
+        locationVerified: true,
       });
     }
 
@@ -264,6 +285,8 @@ function groupPlacesByExtraction(extractions, placeRows) {
       confidenceScore: Number(row.confidence_score),
       isSaved: Boolean(row.is_saved),
       region: row.region ?? "",
+      locationStatus: "verified",
+      locationVerified: true,
     });
     placesByExtractionId.set(row.video_extraction_id, current);
   });
