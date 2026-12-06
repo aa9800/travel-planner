@@ -53,6 +53,12 @@ export function routesToSlides(routes: PopularDestination[]): Slide[] {
 
 const ADVANCE_MS = 5200;
 
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    : false;
+}
+
 type DestinationSlidesProps = {
   lang: Lang;
   slides: Slide[] | null;
@@ -65,11 +71,13 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
   const items = isSample ? sampleSlides[lang] : slides;
   const [active, setActive] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [isHeld, setIsHeld] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(prefersReducedMotion);
   const rootRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => setReduceMotion(query.matches);
     sync();
@@ -86,15 +94,18 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
     [items.length],
   );
 
-  const isRunning = isPlaying && !isHeld && !reduceMotion && items.length > 1;
+  // The list can shrink between renders; never render an index past its end.
+  const shown = active < items.length ? active : 0;
+  const hasMany = items.length > 1;
+  const isRunning = isPlaying && !isHovered && !isFocused && !reduceMotion && hasMany;
 
   useEffect(() => {
     if (!isRunning) return undefined;
-    const timer = window.setTimeout(() => go(active + 1), ADVANCE_MS);
+    const timer = window.setTimeout(() => go(shown + 1), ADVANCE_MS);
     return () => window.clearTimeout(timer);
-  }, [active, go, isRunning]);
+  }, [shown, go, isRunning]);
 
-  const current = items[active] ?? items[0];
+  const current = items[shown];
   if (!current) return null;
 
   return (
@@ -102,19 +113,19 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
       ref={rootRef}
       className={`slides${isRunning ? " is-running" : ""}`}
       aria-roledescription="carousel"
-      aria-label={t("home.slidesLabel")}
-      onMouseEnter={() => setIsHeld(true)}
-      onMouseLeave={() => setIsHeld(false)}
-      onFocus={() => setIsHeld(true)}
+      aria-label={isSample ? t("home.slidesSampleLabel") : t("home.slidesLabel")}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocused(true)}
       onBlur={(event) => {
-        if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setIsHeld(false);
+        if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setIsFocused(false);
       }}
     >
       <div className="slides__stage">
         {items.map((slide, index) => (
           <img
             key={slide.id}
-            className={`slides__photo${index === active ? " is-active" : ""}`}
+            className={`slides__photo${index === shown ? " is-active" : ""}`}
             src={slide.imageUrl}
             alt=""
             loading={index === 0 ? "eager" : "lazy"}
@@ -126,11 +137,12 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
           className="slides__tag"
           role="group"
           aria-roledescription="slide"
-          aria-label={t("home.slideOf", { index: active + 1, total: items.length })}
+          aria-label={t("home.slideOf", { index: shown + 1, total: items.length })}
           aria-live={isRunning ? "off" : "polite"}
+          aria-atomic="true"
         >
           <span className="slides__count">
-            {String(active + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}
+            {String(shown + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}
             {isSample ? <span className="slides__sample">{t("home.sample")}</span> : null}
           </span>
           <strong className="slides__title">
@@ -150,8 +162,9 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
           </span>
         </div>
 
+        {hasMany ? (
         <div className="slides__controls">
-          <button type="button" onClick={() => go(active - 1)} aria-label={t("home.slidePrev")}>
+          <button type="button" onClick={() => go(shown - 1)} aria-label={t("home.slidePrev")}>
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
           {!reduceMotion ? (
@@ -163,10 +176,11 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
               {isPlaying ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
             </button>
           ) : null}
-          <button type="button" onClick={() => go(active + 1)} aria-label={t("home.slideNext")}>
+          <button type="button" onClick={() => go(shown + 1)} aria-label={t("home.slideNext")}>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>
+        ) : null}
       </div>
 
       <ol className="slides__index">
@@ -174,8 +188,8 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
           <li key={slide.id}>
             <button
               type="button"
-              className={index === active ? "is-active" : undefined}
-              aria-current={index === active ? "true" : undefined}
+              className={index === shown ? "is-active" : undefined}
+              aria-current={index === shown ? "true" : undefined}
               onClick={() => go(index)}
             >
               <span className="slides__num">{String(index + 1).padStart(2, "0")}</span>
@@ -183,9 +197,9 @@ export function DestinationSlides({ lang, slides }: DestinationSlidesProps) {
                 <span>{slide.title}</span>
                 <small>{slide.place}</small>
               </span>
-              {index === active ? (
+              {index === shown ? (
                 <span
-                  key={`${slide.id}-${active}`}
+                  key={`${slide.id}-${shown}`}
                   className="slides__progress"
                   style={{ animationDuration: `${ADVANCE_MS}ms` }}
                   aria-hidden="true"

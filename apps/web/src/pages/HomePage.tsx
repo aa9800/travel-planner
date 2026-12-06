@@ -107,16 +107,17 @@ export function HomePage() {
           </p>
         ) : null}
 
-        {shelf.status === "ready" && slides?.length === 0 ? (
+        {shelf.status === "ready" && shelf.routes.length === 0 ? (
           <p className="home-shelf__note">{t("home.shelfEmpty")}</p>
         ) : null}
 
         {shelf.status === "loading" ? (
-          <div className="slides slides--loading" aria-busy="true">
-            <span className="sr-only" aria-live="polite">
+          <>
+            <p className="home-shelf__note" role="status">
               {t("common.loading")}
-            </span>
-          </div>
+            </p>
+            <div className="slides slides--loading" aria-hidden="true" />
+          </>
         ) : (
           <DestinationSlides lang={lang} slides={slides} />
         )}

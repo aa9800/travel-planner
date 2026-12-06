@@ -5694,7 +5694,7 @@ main:focus {
   clip-path: inset(0 0 50% 0);
 }
 
-.ticket > .flow-line {
+.ticket .flow-line {
   padding: 14px 18px 12px;
 }
 
@@ -5882,6 +5882,7 @@ main:focus {
 }
 
 .slides__title {
+  overflow-wrap: anywhere;
   font-size: 1.15rem;
   line-height: 1.3;
   letter-spacing: -0.015em;
@@ -6092,9 +6093,16 @@ main:focus {
   z-index: 1;
 }
 
-.lab-hero .page-head,
+/* Only the heading shares its row with the photo; the form keeps the full width. */
+.lab-hero .page-head {
+  max-width: 62%;
+}
+
 .lab-hero__input {
-  max-width: 66%;
+  padding: 10px;
+  margin: 0 -10px -10px;
+  border-radius: var(--r-md);
+  background: rgb(255 253 248 / 0.88);
 }
 
 @media (max-width: 960px) {
@@ -6126,12 +6134,19 @@ main:focus {
     border-left: 1px dashed var(--rule);
   }
 
+  .slides__index li:nth-child(3n + 1) {
+    border-left: 0;
+  }
+
+  .slides__index li:nth-child(n + 4) {
+    border-top: 1px dashed var(--rule);
+  }
+
   .lab-hero::after {
     display: none;
   }
 
-  .lab-hero .page-head,
-  .lab-hero__input {
+  .lab-hero .page-head {
     max-width: none;
   }
 }
@@ -6142,8 +6157,34 @@ main:focus {
     min-height: 340px;
   }
 
+  /* Numbers only on phones: every slide stays directly selectable. */
   .slides__index {
-    display: none;
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  }
+
+  .slides__index li:nth-child(n) {
+    border-left: 1px dashed var(--rule);
+    border-top: 0;
+  }
+
+  .slides__index li:first-child {
+    border-left: 0;
+  }
+
+  .slides__index button {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    min-height: 44px;
+    padding: 8px 4px;
+  }
+
+  .slides__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
   }
 
   .ticket {
