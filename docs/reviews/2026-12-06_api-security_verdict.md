@@ -49,6 +49,6 @@
 | R13 | testEnv의 `\|\|=`가 공백 값을 유지(Codex) | [판단] | 시험 실행 환경 문제이고 현재 시험은 통과 | 수용 |
 | R14 | yt-dlp 타임아웃 시험이 실제 프로세스 종료를 검증하지 않음(Codex) | [맞음] | 시험 보강 제안 | 수용 |
 | R15 | 오류 처리 하한 400 경계 시험 없음(Codex) | [맞음] | 시험 보강 제안 | 수용 |
-| R16 | 00-apply-sql.sh의 set -e 제거(Codex) | [판단] | 공식 mysql 진입점이 `set -eo pipefail` 상태에서 source한다(기억에 근거, 이번에 이미지 내부는 미확인) | 수용, Docker 검증 때 확인 |
+| R16 | 00-apply-sql.sh의 set -e 제거(Codex) | [맞음] (정정) | 처음에는 공식 진입점이 `set -eo pipefail` 상태에서 source한다고 기억에 기대어 [판단]으로 두었다. Docker 검증에서 실제 실행 경로가 달라 `docker_process_sql`이 없었고, SQL이 실패해도 컨테이너가 healthy로 보고되었다 | 스크립트에 `set -eo pipefail`과 `docker_process_sql` 대체 경로를 넣고 볼륨을 다시 만들어 확인(trips 10, routes 10, places 58) |
 
 시험: `npm test -w @travel/api` 59/59 통과(새 시험 2개 포함).
