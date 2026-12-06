@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, Heart, MapPin } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { FlowLine } from "@/components/FlowLine";
+import { DestinationSlides, routesToSlides } from "@/components/home/DestinationSlides";
 import { SampleDayBoard } from "@/components/home/SampleDayBoard";
-import { useLanguage, useLocale, useT } from "@/i18n/LanguageProvider";
+import { useLanguage, useT } from "@/i18n/LanguageProvider";
 import { fetchHomeContent, type PopularDestination } from "@/lib/contentApi";
 
 type ShelfState =
@@ -11,9 +12,11 @@ type ShelfState =
   | { status: "ready"; routes: PopularDestination[] }
   | { status: "error" };
 
+const heroPhoto =
+  "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=1400&q=75";
+
 export function HomePage() {
   const t = useT();
-  const locale = useLocale();
   const [lang] = useLanguage();
   const [shelf, setShelf] = useState<ShelfState>({ status: "loading" });
 
@@ -37,6 +40,11 @@ export function HomePage() {
     };
   }, []);
 
+  const slides = useMemo(
+    () => (shelf.status === "ready" ? routesToSlides(shelf.routes) : null),
+    [shelf],
+  );
+
   return (
     <div className="home">
       <section className="home-desk">
@@ -54,10 +62,37 @@ export function HomePage() {
             </Link>
           </div>
 
-          <FlowLine className="home-desk__flow" />
+          <div className="ticket home-desk__flow">
+            <span className="ticket__stub" aria-hidden="true">
+              {t("home.ticketStub")}
+            </span>
+            <FlowLine />
+          </div>
         </div>
 
-        <SampleDayBoard lang={lang} />
+        <figure className="postcard">
+          <div className="postcard__photo">
+            <img src={heroPhoto} alt={t("home.heroAlt")} fetchPriority="high" />
+          </div>
+          <figcaption className="postcard__caption">
+            <span>{t("home.heroCaption")}</span>
+            <span className="postcard__no">No. 01</span>
+          </figcaption>
+          <span className="postcard__stamp" aria-hidden="true">
+            <span>TRIP</span>
+            <strong>FLOW</strong>
+          </span>
+          <svg className="postcard__postmark" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="44" />
+            <circle cx="60" cy="60" r="36" />
+            <text x="60" y="56">
+              ON THE
+            </text>
+            <text x="60" y="72">
+              ROAD
+            </text>
+          </svg>
+        </figure>
       </section>
 
       <section className="home-shelf" aria-labelledby="home-shelf-title">
@@ -66,46 +101,33 @@ export function HomePage() {
           <Link to="/community">{t("home.shelfAll")}</Link>
         </div>
 
-        {shelf.status === "loading" ? (
-          <p className="home-shelf__note" aria-live="polite">
-            {t("common.loading")}
-          </p>
-        ) : null}
-
         {shelf.status === "error" ? (
-          <p className="empty-state home-shelf__note" role="status">
+          <p className="home-shelf__note" role="status">
             {t("home.shelfError")}
           </p>
         ) : null}
 
-        {shelf.status === "ready" && shelf.routes.length === 0 ? (
-          <p className="empty-state home-shelf__note">{t("home.shelfEmpty")}</p>
+        {shelf.status === "ready" && slides?.length === 0 ? (
+          <p className="home-shelf__note">{t("home.shelfEmpty")}</p>
         ) : null}
 
-        {shelf.status === "ready" && shelf.routes.length > 0 ? (
-          <ul className="home-shelf__list">
-            {shelf.routes.map((route) => (
-              <li key={route.id} className="home-shelf__item">
-                <Link to={`/community/${route.id}`}>
-                  <img src={route.imageUrl} alt="" loading="lazy" />
-                  <span>
-                    <strong>{route.title}</strong>
-                    <span className="home-shelf__meta">
-                      <span>
-                        <MapPin size={13} aria-hidden="true" />
-                        {route.destination}
-                      </span>
-                      <span>
-                        <Heart size={13} aria-hidden="true" />
-                        {t("home.likes", { count: route.likes.toLocaleString(locale) })}
-                      </span>
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        {shelf.status === "loading" ? (
+          <div className="slides slides--loading" aria-busy="true">
+            <span className="sr-only" aria-live="polite">
+              {t("common.loading")}
+            </span>
+          </div>
+        ) : (
+          <DestinationSlides lang={lang} slides={slides} />
+        )}
+      </section>
+
+      <section className="home-sample" aria-labelledby="home-sample-title">
+        <div className="home-sample__copy">
+          <h2 id="home-sample-title">{t("home.sampleTitle")}</h2>
+          <p>{t("home.sampleLede")}</p>
+        </div>
+        <SampleDayBoard lang={lang} />
       </section>
     </div>
   );
