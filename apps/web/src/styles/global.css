@@ -6178,3 +6178,53 @@ main:focus {
     transform: none;
   }
 }
+
+/* ---- wide screens: use more of the width, full-bleed bands ---- */
+
+html {
+  overflow-x: clip;
+}
+
+@media (min-width: 1680px) {
+  .page-frame__content,
+  .app-shell--immersive .page-frame__content {
+    width: min(100%, 1560px);
+  }
+
+  .home-desk__copy h1 {
+    font-size: 4rem;
+  }
+
+  .home-desk__lede {
+    font-size: 1.12rem;
+  }
+
+  .slides,
+  .slides__stage {
+    min-height: 500px;
+  }
+}
+
+.home-sample {
+  position: relative;
+  padding-block: clamp(32px, 5vw, 64px);
+  border-top: 0;
+}
+
+.home-sample::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  z-index: -1;
+  width: 100vw;
+  transform: translateX(-50%);
+  background: var(--dot-grid), var(--paper-sunk);
+  border-block: 1px solid var(--rule);
+}
+
+.home {
+  position: relative;
+  z-index: 0;
+}

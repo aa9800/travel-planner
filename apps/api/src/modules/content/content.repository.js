@@ -78,18 +78,24 @@ function mapCommunityTheme(value) {
   return "urban";
 }
 
-function getCommunityThemeImage(theme) {
-  switch (mapCommunityTheme(theme)) {
-    case "cafe":
-      return "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&q=80&w=900";
-    case "walking":
-      return "https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&q=80&w=900";
-    case "coast":
-      return "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&q=80&w=900";
-    case "urban":
-    default:
-      return "https://images.unsplash.com/photo-1499856871958-5b9627545d1a?auto=format&fit=crop&q=80&w=900";
-  }
+const unsplash = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&q=80&w=900`;
+
+// Several photos per theme so routes that share a theme do not all show the same picture.
+const COMMUNITY_THEME_IMAGES = {
+  cafe: [unsplash("1509042239860-f550ce710b93"), unsplash("1495474472287-4d71bcdd2085")],
+  walking: [unsplash("1500534314209-a25ddb2bd429"), unsplash("1501785888041-af3ef285b470")],
+  coast: [
+    unsplash("1507525428034-b723cf961d3e"),
+    unsplash("1500530855697-b586d89ba3ee"),
+    unsplash("1501785888041-af3ef285b470"),
+  ],
+  urban: [unsplash("1499856871958-5b9627545d1a")],
+};
+
+function getCommunityThemeImage(theme, routeId = 0) {
+  const pool = COMMUNITY_THEME_IMAGES[mapCommunityTheme(theme)] ?? COMMUNITY_THEME_IMAGES.urban;
+  const index = Math.abs(Number(routeId) || 0) % pool.length;
+  return pool[index];
 }
 
 function mapCategoryKey(value) {
@@ -151,7 +157,7 @@ export async function getHomeContent() {
       INNER JOIN trips t ON t.id = cr.trip_id
       WHERE cr.status = 'published'
       ORDER BY cr.like_count DESC, cr.comment_count DESC, cr.published_at DESC, cr.id DESC
-      LIMIT 3
+      LIMIT 6
     `,
   );
 
@@ -184,7 +190,7 @@ export async function getHomeContent() {
       author: row.author,
       likes: Number(row.like_count ?? 0),
       theme: mapCommunityTheme(row.theme),
-      imageUrl: row.thumbnail_url || getCommunityThemeImage(row.theme),
+      imageUrl: row.thumbnail_url || getCommunityThemeImage(row.theme, row.id),
     })),
   };
 }

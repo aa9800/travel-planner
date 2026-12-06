@@ -58,6 +58,8 @@ npm run dev:api                  # http://localhost:4000
 npm run dev:web                  # http://localhost:5173
 ```
 
+If port 3306 is already taken by a local MySQL, start with `MYSQL_PORT=3307 docker compose up -d --wait` and set `MYSQL_PORT=3307` in `apps/api/.env`.
+
 The demo database lives only in the `mysql-data` Docker volume. Reset it with `docker compose down -v && docker compose up -d --wait`.
 
 Create an admin account (the seed contains no loginable accounts):
