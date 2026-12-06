@@ -37,3 +37,19 @@
 | M29 | Agy #20 | 보류 | [PageHeader.tsx] 미사용 `eyebrow` prop은 동작을 깨지 않음 | 변경 안 함 | - |
 
 - M15(지도 검증 없이 자막 후보 반환)는 제품 계약 판단이라 사용자 결정 대기.
+
+## 3회째: 수정분 재검수 (Codex 단독, b813e32..07e9cd1)
+
+검수 3회를 모두 썼다. 아래는 Codex가 모의 실행으로 재현했다고 보고한 지적이며, Claude는 개별 재현을 하지 않았다(판정 미검증). 동작 결함이 남았으므로 고칠지·수용할지·재설계할지 사용자 결정 대기.
+
+| # | 지적 | 심각도 | 상태 |
+|---|---|---|---|
+| F1 | 직선거리 추정으로 후보를 승인하고 도로 거리를 저장해 기존 3km가 32km로 저장 (trips.optimizer.js:2841) | 높음 | 결정 대기 |
+| F2 | 일차 재배치에서 출발 숙소가 첫 위치를 잃음 (trips.optimizer.js:2415) | 높음 | 결정 대기 |
+| F3 | 순번 상한을 MAX_SAFE_INTEGER로 올려 INT 범위 초과 가능 (trips.repository.js:1257) | 중간 | 결정 대기 |
+| F4 | 이름만 수정해도 일차 전체 순번 재부여 (trips.repository.js:1349) | 중간 | 결정 대기 |
+| F5 | 가운뎃점(·)으로 이은 장소 병합, 챕터 조사 잔존 (aiLab.service.js:883) | 중간 | 결정 대기 |
+| F6 | 게시 직후 이전 언어 목록 응답이 늦게 와서 덮어씀 (CommunityPage.tsx:225) | 중간 | 결정 대기 |
+| F7 | 시간 초과된 Google 로딩이 늦게 끝나 전역 생성자 교체 (googleMaps.ts:322) | 중간 | 결정 대기 |
+| F8 | Google LatLng·Places, Kakao services.Places 생성자 미확인 성공 (googleMaps.ts:331) | 중간 | 결정 대기 |
+| F9 | Accept-Language `q=1.` 거부 (requestLang.js:15) | 낮음 | 결정 대기 |
