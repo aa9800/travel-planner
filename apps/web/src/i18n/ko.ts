@@ -344,6 +344,7 @@ export const ko = {
   "route.period": "여행 기간: {range}",
   "route.postComment": "댓글 등록",
   "route.posting": "등록 중...",
+  "route.dayTitle": "{day}일차 ({destination})",
   "route.savePlace": "장소 저장",
   "route.savePlaceError": "장소를 저장하는 중 오류가 발생했습니다.",
   "route.saved": "저장됨",

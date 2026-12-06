@@ -82,24 +82,28 @@ function formatStartDate(dateValue: string) {
     return "-";
   }
 
-  const date = new Date(dateValue);
-
-  if (Number.isNaN(date.getTime())) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue);
+  if (!match) {
     return dateValue;
   }
 
-  return date.toLocaleDateString(getLocale(), { month: "long", day: "numeric" });
+  // A stored DATE is a calendar date: format it in UTC so no time zone can shift the day.
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toLocaleDateString(getLocale(), { month: "long", day: "numeric", timeZone: "UTC" });
 }
 
 function addDaysToDate(dateValue: string | undefined, offset: number) {
-  const baseDate = dateValue ? new Date(`${dateValue}T00:00:00`) : new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const match = dateValue ? /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue) : null;
 
-  if (Number.isNaN(baseDate.getTime())) {
-    return new Date().toISOString().slice(0, 10);
+  if (!match) {
+    const today = new Date();
+    today.setDate(today.getDate() + offset);
+    return `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
   }
 
-  baseDate.setDate(baseDate.getDate() + offset);
-  return baseDate.toISOString().slice(0, 10);
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + offset));
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 function getWeatherPoint(detail: PlannerTripDetail | null) {

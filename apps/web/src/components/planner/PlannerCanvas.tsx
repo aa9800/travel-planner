@@ -45,7 +45,9 @@ function hasPoint(
       typeof point.lat === "number" &&
       typeof point.lng === "number" &&
       !Number.isNaN(point.lat) &&
-      !Number.isNaN(point.lng),
+      !Number.isNaN(point.lng) &&
+      // Places saved by name only come back as (0, 0); treat that as "no coordinates".
+      !(point.lat === 0 && point.lng === 0),
   );
 }
 

@@ -108,6 +108,7 @@ const HANGUL = /[ㄱ-ㆎ가-힣]/;
  * table; Korean text the table does not know falls back to `fallbackKey`, never to raw Korean.
  */
 export function localizeServerMessage(message: string, fallbackKey: MessageKey) {
+  if (!message.trim()) return translate(fallbackKey);
   if (getLanguage() === "ko") return message;
   const english = serverMessagesEn[message];
   if (english) return english;

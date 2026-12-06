@@ -19,7 +19,7 @@ const FALLBACK = { width: 640, height: 360 };
 
 function labelWidth(text: string) {
   let width = 0;
-  for (const char of text) width += /[ㄱ-힝]/.test(char) ? 13 : LABEL_CHAR;
+  for (const char of text) width += /[ㄱ-ㆎ가-힣]/.test(char) ? 13 : LABEL_CHAR;
   return width;
 }
 
@@ -53,12 +53,14 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
     const ys = stops.map((stop) => -stop.lat);
     const minX = Math.min(...xs);
     const minY = Math.min(...ys);
-    const spanX = Math.max(Math.max(...xs) - minX, 1e-6);
-    const spanY = Math.max(Math.max(...ys) - minY, 1e-6);
-    const scale = Math.min(
-      Math.max(width - PAD * 2, 1) / spanX,
-      Math.max(height - PAD * 2, 1) / spanY,
-    );
+    // An axis with no spread (one stop, or stops in a straight line) is centred, not scaled.
+    const spanX = Math.max(...xs) - minX;
+    const spanY = Math.max(...ys) - minY;
+    const scales = [
+      spanX > 1e-9 ? Math.max(width - PAD * 2, 1) / spanX : Infinity,
+      spanY > 1e-9 ? Math.max(height - PAD * 2, 1) / spanY : Infinity,
+    ];
+    const scale = Number.isFinite(Math.min(...scales)) ? Math.min(...scales) : 0;
     const offsetX = (width - spanX * scale) / 2;
     const offsetY = (height - spanY * scale) / 2;
 
@@ -70,13 +72,15 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
 
     // Every marker is an obstacle; each label takes the first side (right, left, below, above)
     // that stays inside the frame and clear of markers and earlier labels.
+    const markerCount = points.length;
     const taken: Box[] = points.map((p) => ({
       x1: p.x - RADIUS,
       y1: p.y - RADIUS,
       x2: p.x + RADIUS,
       y2: p.y + RADIUS,
     }));
-    const placed = points.map((point) => {
+    taken.push({ x1: width - 40, y1: 10, x2: width - 8, y2: 54 }); // compass
+    const placed = points.map((point, pointIndex) => {
       const w = labelWidth(point.stop.name);
       const gap = RADIUS + 6;
       const vertical = gap + LABEL_HEIGHT / 2;
@@ -96,7 +100,7 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
         return { x1: left, y1: top, x2: left + w, y2: top + LABEL_HEIGHT };
       };
       const inside = (b: Box) => b.x1 >= 2 && b.x2 <= width - 2 && b.y1 >= 2 && b.y2 <= height - 2;
-      const isOwnMarker = (t: Box) => t.x1 === point.x - RADIUS && t.y1 === point.y - RADIUS;
+      const isOwnMarker = (t: Box) => taken.indexOf(t) === pointIndex && pointIndex < markerCount;
       // Area shared with markers and earlier labels; leaving the frame costs more than any overlap.
       const cost = (c: (typeof candidates)[number]) => {
         const b = boxFor(c);
@@ -130,6 +134,10 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
     return [...days.entries()].sort(([a], [b]) => a - b);
   }, [stops, size]);
 
+  const summary = layout
+    .map(([day, points]) => `Day ${day}: ${points.map((point) => point.stop.name).join(", ")}`)
+    .join(". ");
+
   return (
     <figure className="schematic-map">
       <div ref={frameRef} className="schematic-map__frame">
@@ -137,7 +145,7 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
           viewBox={`0 0 ${size.width} ${size.height}`}
           preserveAspectRatio="xMidYMid meet"
           role="img"
-          aria-label={note}
+          aria-label={summary}
         >
           {layout.map(([day, points]) => {
             const color = getDayAccent(day).solid;

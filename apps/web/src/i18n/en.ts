@@ -345,6 +345,7 @@ export const en: Record<MessageKey, string> = {
   "route.period": "Trip dates: {range}",
   "route.postComment": "Post comment",
   "route.posting": "Posting...",
+  "route.dayTitle": "{destination}, day {day}",
   "route.savePlace": "Save place",
   "route.savePlaceError": "Couldn't save the place.",
   "route.saved": "Saved",

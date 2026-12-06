@@ -51,3 +51,11 @@ test("every Korean API message has an English entry in the web table", () => {
   const missing = [...messages].filter((text) => !keys.has(text));
   assert.deepEqual(missing, []);
 });
+
+test("every English entry is filled in and free of Korean", () => {
+  const table = readFileSync(webTable, "utf8");
+  const entries = [...table.matchAll(/^\s*"([^"]+)":\s*"([^"]*)"/gm)];
+  assert.ok(entries.length > 50, `expected the table's entries, found ${entries.length}`);
+  const bad = entries.filter(([, , english]) => !english.trim() || HANGUL.test(english)).map(([, key]) => key);
+  assert.deepEqual(bad, []);
+});
