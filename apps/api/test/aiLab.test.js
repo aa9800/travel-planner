@@ -108,3 +108,14 @@ test("review5: saved AI places drop URLs over 255 chars instead of truncating", 
   assert.ok(!insert.params.some((value) => typeof value === "string" && value.startsWith("https://example.com/")));
   assert.ok(insert.params.includes("https://map.example/p"));
 });
+
+test("review6: AI extraction only reuses public place rows, never another user's private place", async () => {
+  const calls = installFakeDb(() => [[]]);
+
+  await saveExtractedPlaces(1, [{ name: "Cafe", address: "addr", lat: 1, lng: 2 }]);
+
+  const lookup = calls.find((c) => /FROM places/.test(c.sql) && /WHERE name = \?/.test(c.sql));
+  assert.ok(lookup, "existing-place lookup ran");
+  assert.match(lookup.sql, /source_type IN \(/);
+  assert.ok(lookup.params.includes("seed") && lookup.params.includes("ai-lab"));
+});

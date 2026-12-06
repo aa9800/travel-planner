@@ -1,5 +1,6 @@
 import { getDbPool } from "../../database/mysql.js";
 import { toStorableHttpUrl } from "../../lib/safeUrl.js";
+import { PUBLIC_PLACE_SOURCE_TYPES } from "../places/places.access.js";
 
 function mapTravelRegionLabel(region) {
   switch (region) {
@@ -29,6 +30,7 @@ async function getNextId(connection, tableName) {
   return Number(rows[0]?.nextId ?? 1);
 }
 
+// Only public rows are reused, so an extraction never links another user's private place.
 async function findExistingPlace(connection, name, address) {
   const [rows] = await connection.execute(
     `
@@ -49,9 +51,10 @@ async function findExistingPlace(connection, name, address) {
         opening_hours_json
       FROM places
       WHERE name = ? AND (address <=> ?)
+        AND source_type IN (${PUBLIC_PLACE_SOURCE_TYPES.map(() => "?").join(", ")})
       LIMIT 1
     `,
-    [name, address ?? null],
+    [name, address ?? null, ...PUBLIC_PLACE_SOURCE_TYPES],
   );
 
   return rows[0] ?? null;

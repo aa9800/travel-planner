@@ -1,8 +1,8 @@
 // Same dev defaults as compose.yaml; override with MYSQL_* env vars.
-// Empty or whitespace-only values count as unset.
+// Empty or whitespace-only values count as unset; set values are used as written.
 function readEnv(name, fallback) {
   const value = process.env[name];
-  return typeof value === "string" && value.trim() !== "" ? value.trim() : fallback;
+  return typeof value === "string" && value.trim() !== "" ? value : fallback;
 }
 
 export const dbConfig = {
