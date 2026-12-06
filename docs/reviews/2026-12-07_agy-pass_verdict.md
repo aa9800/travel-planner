@@ -53,3 +53,20 @@
 | F7 | 시간 초과된 Google 로딩이 늦게 끝나 전역 생성자 교체 (googleMaps.ts:322) | 중간 | 결정 대기 |
 | F8 | Google LatLng·Places, Kakao services.Places 생성자 미확인 성공 (googleMaps.ts:331) | 중간 | 결정 대기 |
 | F9 | Accept-Language `q=1.` 거부 (requestLang.js:15) | 낮음 | 결정 대기 |
+
+## 3회째 결함 처리 (사용자 결정 2026-12-07: agy가 고치고 검수 1회 추가)
+
+- agy가 F1~F9와 M15(사용자 결정: 위치 미확인 후보도 보여 줌)를 시험으로 재현한 뒤 수정, 판정 모두 [맞음](agy 보고). 커밋 62da472.
+- Claude 검증: 시험 112/112 직접 재실행, tsc 통과, 시험 파일에서 지운 단언 0건, 기존 aiLab.test.js는 추가만(227줄).
+- 4회째(사용자 승인 상한 초과): Codex 단독 재검수 tripflow-agy-fix4(ef89985..62da472) 배경 실행. 결과는 다음 세션에서 판정.
+
+| F1 | 맞음 | 직선거리 추정치(`computePlansTotalDistanceKm`)로 후보를 승인하고 실제 저장은 제공자 도로 거리(`buildRouteSegments`)를 사용해 모의 Kakao 응답에서 기존 `3km` 경로가 `32km` 후보로 덮어써짐을 재현 | [trips.optimizer.js]에 `evaluatePlansWithSegments`, `computeSegmentsTotalDistanceKm`, `fetchCachedRouteSegment`를 도입해 기존·후보 모두 저장 기준 도로 거리로 비교·갱신하고 [optimizer.test.js]에서 `+ 0.02` 허용 제거 | `optimizer F1: compares candidate vs original using provider road distance and keeps shorter original (3km vs 32km)` |
+| F2 | 맞음 | `planRedistributedStopsByDay`가 숙소를 무조건 일반 장소 뒤에 붙여 2일 일정 첫날 `StartHotel(1) → View → EndHotel`이 `View → StartHotel(2) → EndHotel`로 바뀜을 재현 | [trips.optimizer.js]에 `extractOriginalDayLodgingLayout`을 추가해 원래 일차별 출발/중간/도착 숙소 위치와 `fixedStartId`/`fixedEndId`를 기록·복원하고 `optimizeDayRoute`에 전달 | `optimizer F2: preserves original departure and arrival lodgings across 2-day redistribution` |
+| F3 | 맞음 | `updateTripStop`이 `Number.MAX_SAFE_INTEGER`를 상한으로 써 `2147483648`이 `INT` 열 `stop_order` SQL 파라미터로 그대로 전달됨을 재현 | [trips.repository.js]에 `MAX_INT32 = 2147483647`을 두고 `createTripStop`·`updateTripStop`에서 대상 일차 실제 삽입 가능 범위(`min(MAX_INT32, otherCount + 1)`)로 제한 | `trips F3: clamps explicit stopOrder to INT range and target day insertable bounds` |
+| F4 | 맞음 | `name`만 수정해도 `normalizeStopOrders`가 실행돼 `stop_order = 1001`인 단일 장소가 후속 SQL에서 `1`로 재번호화됨을 재현 | [trips.repository.js]에서 `dayChanged` 또는 `orderChanged`일 때만 `normalizeStopOrders` 및 `syncStopPositions` 실행 | `trips F4: does not renumber stop_order when only name changes, verified through final SQL update` |
+| F5 | 맞음 | 자막 `경복궁·덕수궁·을지로·비자림`이 `·` 토큰에 묶이고, 챕터 `경복궁을,덕수궁은,을지로,비자림은`에서 `을`/`은`이 남음을 재현 | [aiLab.service.js]에 `COMMON_PLACE_SPLIT_PATTERN`(`[,/|·•・ㆍ;~→]+\|->`)을 자막·챕터에 공통 적용하고 `cleanChapterCandidate`가 `buildKoreanPlaceTokenRegex()`로 인식된 장소명 뒤 조사만 제거(`을지로` 보존) | `ai-lab extraction F5: splits middle-dot delimiters in transcript/chapters and strips particles only after recognized places` |
+| F6 | 맞음 | [CommunityPage.tsx]의 `handlePublishRoute`가 요청 순번/언어 확인 없이 `fetchCommunityRoutes()` 결과를 반영함 | [communityRoutesGuard.ts]의 `createCommunityRoutesGuard`를 `useEffect([lang])`와 `handlePublishRoute` 모두에 적용해 현재 순번·언어가 일치할 때만 목록 반영 | [webConcurrency.test.js] (`CommunityPage F6: ...`) |
+| F7 | 맞음 | 타임아웃된 Google `importLibrary("maps")`가 늦게 resolve되면 재시도 중인 `window.google.maps.Map`을 `StaleMap`으로 덮어씀을 재현 | [googleMaps.ts]와 [kakaoMaps.ts]에 `attemptId`와 `window.google`/`window.kakao` 객체 참조 일치 검사(`isActiveAttempt`) 추가 | [webMapLoaders.test.js] (Google·Kakao F7 2건) |
+| F8 | 맞음 | Google 로더가 `LatLng`·`Places` 없이, Kakao 로더가 `services.Places` 생성자 없이 성공을 반환·캐시함을 재현 | [googleMaps.ts]에서 `Map`, `LatLng`, `places` 생성자 확인(`importLibrary("core")` 포함), [kakaoMaps.ts]에서 `Map`, `LatLng`, `services.Places` 생성자 확인 후에만 성공 resolve | [webMapLoaders.test.js] (Google·Kakao F8 2건) |
+| F9 | 맞음 | `Accept-Language: en;q=1.,ko;q=0.5`에서 `q=1.`이 거부되어 `ko`를 반환함을 재현 | [requestLang.js] 정규식을 `/^q\s*=\s*(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/i`로 수정(0~1 범위 유지) | [demoLocalization.test.js] (`q=1.`, `q=0.`, `q=1.000`, `q=1.0000`, `q=1.1`) |
+| M15 | 맞음 | 지도 키 부재/검증 실패 시 후보가 모두 버려져 `places: []`를 반환했고 `saveExtractedPlaces`가 `(0,0)`/null 좌표 행을 `places`에 삽입함을 재현 | [aiLab.repository.js]에서 좌표 없는/`(0,0)` 행 DB 저장 차단; [aiLab.service.js]·[aiLab.routes.js]에서 미확인 후보(`locationStatus: "unverified"`, `locationVerified: false`, `lat: null`, `lng: null`) 반환 및 미확인 ID 저장 404 차단; [AiLabPage.tsx]·[aiLabPlaceStatus.ts]·[ko.ts]·[en.ts]·[serverMessages.ts]·[contentApi.ts]에 i18n 미확인 표시·이유 안내·저장 비활성화 반영 | [aiLab.test.js] (서비스·저장소·HTTP·웹 M15 시험 4건) |
