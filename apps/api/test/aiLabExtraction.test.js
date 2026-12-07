@@ -194,3 +194,27 @@ test("ai-lab extraction F5: splits middle-dot delimiters in transcript/chapters 
   assert.deepEqual(particleChapterNames, ["경복궁", "덕수궁", "을지로", "비자림"]);
   assert.ok(!particleChapterNames.includes("을지"));
 });
+
+test("ai-lab extraction G7: strips single-char topic/object/location particles from non-suffix chapter place names while preserving endings", () => {
+  const names = extractPlaceCandidates("", "", [
+    "01. 성수는",
+    "02. 을지로는",
+    "03. 홍대를",
+    "04. 명동은",
+    "05. 성수에",
+    "06. 북촌한옥마을",
+    "07. 을지로",
+    "08. 제주도",
+    "09. 우도",
+  ]).map((c) => c.rawPlaceName);
+
+  assert.deepEqual(names, [
+    "성수",
+    "을지로",
+    "홍대",
+    "명동",
+    "북촌한옥마을",
+    "제주도",
+    "우도",
+  ]);
+});

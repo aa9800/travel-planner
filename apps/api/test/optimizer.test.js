@@ -838,3 +838,253 @@ test("optimizer F2: preserves original departure and arrival lodgings across 2-d
     env.googleMaps.serverApiKey = prevGoogle;
   }
 });
+
+test("optimizer G1: compares road distance even when stop order is unchanged if transport mode changes", async () => {
+  const prevKakao = env.kakao.restApiKey;
+  const prevGoogle = env.googleMaps.serverApiKey;
+  const prevFetch = globalThis.fetch;
+  env.kakao.restApiKey = "test-kakao-key";
+  env.googleMaps.serverApiKey = "";
+
+  const startPoint = { name: "Start", lat: 37.49, lng: 127.0 };
+  const stops = [
+    {
+      id: 401,
+      trip_day_id: 31,
+      day_number: 1,
+      arrival_time: "09:00:00",
+      leave_time: "10:00:00",
+      stay_minutes: 60,
+      transport_type: "walk",
+      category_key: "view",
+      category_label: "view",
+      is_forked: 0,
+      name: "View1",
+      address: "서울",
+      lat: 37.5,
+      lng: 127.0,
+    },
+    {
+      id: 402,
+      trip_day_id: 31,
+      day_number: 1,
+      arrival_time: "10:30:00",
+      leave_time: "11:30:00",
+      stay_minutes: 60,
+      transport_type: "walk",
+      category_key: "lodging",
+      category_label: "lodging",
+      is_forked: 0,
+      name: "HotelMid",
+      address: "서울",
+      lat: 37.51,
+      lng: 127.0,
+    },
+    {
+      id: 403,
+      trip_day_id: 31,
+      day_number: 1,
+      arrival_time: "12:00:00",
+      leave_time: "13:00:00",
+      stay_minutes: 60,
+      transport_type: "car",
+      category_key: "view",
+      category_label: "view",
+      is_forked: 0,
+      name: "View2",
+      address: "서울",
+      lat: 37.52,
+      lng: 127.0,
+    },
+    {
+      id: 404,
+      trip_day_id: 31,
+      day_number: 1,
+      arrival_time: "13:30:00",
+      leave_time: "14:30:00",
+      stay_minutes: 60,
+      transport_type: "car",
+      category_key: "view",
+      category_label: "view",
+      is_forked: 0,
+      name: "View3",
+      address: "서울",
+      lat: 37.53,
+      lng: 127.0,
+    },
+    {
+      id: 405,
+      trip_day_id: 31,
+      day_number: 1,
+      arrival_time: "18:00:00",
+      leave_time: "19:00:00",
+      stay_minutes: 60,
+      transport_type: "bus",
+      category_key: "lodging",
+      category_label: "lodging",
+      is_forked: 0,
+      name: "HotelEnd",
+      address: "서울",
+      lat: 37.54,
+      lng: 127.0,
+    },
+    {
+      id: 406,
+      trip_day_id: 32,
+      day_number: 2,
+      arrival_time: "10:00:00",
+      leave_time: "11:00:00",
+      stay_minutes: 60,
+      transport_type: "walk",
+      category_key: "view",
+      category_label: "view",
+      is_forked: 0,
+      name: "Day2View",
+      address: "서울",
+      lat: 37.8,
+      lng: 127.0,
+    },
+  ];
+
+  // Car road distance returns 20km per leg (making total ~80-100km), whereas walk is ~34km total.
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      routes: [
+        {
+          result_code: 0,
+          summary: { distance: 20000, duration: 1200 },
+          sections: [],
+        },
+      ],
+    }),
+  });
+
+  try {
+    const calls = installFakeDb((sql) => {
+      if (/SELECT id, days, theme_json/.test(sql)) {
+        return [[{
+          id: 79,
+          days: 2,
+          theme_json: JSON.stringify({ travelRegion: "korea", startPoint }),
+        }]];
+      }
+      if (/FROM trip_days/.test(sql)) {
+        return [[{ id: 31, day_number: 1 }, { id: 32, day_number: 2 }]];
+      }
+      if (/FROM trip_stops ts/.test(sql)) return [[...stops]];
+      return [[]];
+    });
+
+    const ok = await optimizeTripRoute(1, 79);
+    assert.equal(ok, true);
+
+    const analysisInsert = calls.find((c) => /INSERT INTO trip_analyses/.test(c.sql));
+    assert.ok(analysisInsert);
+    assert.ok(
+      analysisInsert.params[2] < 50,
+      `expected shorter walk-based original distance (<50km), got ${analysisInsert.params[2]}km`,
+    );
+  } finally {
+    globalThis.fetch = prevFetch;
+    env.kakao.restApiKey = prevKakao;
+    env.googleMaps.serverApiKey = prevGoogle;
+  }
+});
+
+test("optimizer G2: preserves departure lodging at position 1 when a day has only one lodging", async () => {
+  const prevKakao = env.kakao.restApiKey;
+  const prevGoogle = env.googleMaps.serverApiKey;
+  env.kakao.restApiKey = "";
+  env.googleMaps.serverApiKey = "";
+
+  const stops = [
+    {
+      id: 501,
+      trip_day_id: 41,
+      day_number: 1,
+      arrival_time: "09:00:00",
+      leave_time: "09:30:00",
+      stay_minutes: 30,
+      transport_type: "walk",
+      category_key: "lodging",
+      category_label: "lodging",
+      is_forked: 0,
+      name: "DepartureHotel",
+      address: "",
+      lat: 37.5,
+      lng: 127.0,
+    },
+    {
+      id: 502,
+      trip_day_id: 41,
+      day_number: 1,
+      arrival_time: "11:00:00",
+      leave_time: "12:00:00",
+      stay_minutes: 60,
+      transport_type: "walk",
+      category_key: "view",
+      category_label: "view",
+      is_forked: 0,
+      name: "Day1Spot",
+      address: "",
+      lat: 37.55,
+      lng: 127.0,
+    },
+    {
+      id: 503,
+      trip_day_id: 42,
+      day_number: 2,
+      arrival_time: "10:00:00",
+      leave_time: "11:00:00",
+      stay_minutes: 60,
+      transport_type: "walk",
+      category_key: "view",
+      category_label: "view",
+      is_forked: 0,
+      name: "Day2Spot",
+      address: "",
+      lat: 37.48,
+      lng: 127.0,
+    },
+  ];
+
+  try {
+    const dayByStopId = new Map(stops.map((s) => [s.id, s.trip_day_id]));
+    const orderByStopId = new Map();
+
+    installFakeDb((sql, params) => {
+      if (/SELECT id, days, theme_json/.test(sql)) {
+        return [[{
+          id: 80,
+          days: 2,
+          theme_json: JSON.stringify({
+            travelRegion: "korea",
+            startPoint: { name: "Start", lat: 37.56, lng: 127.0 },
+          }),
+        }]];
+      }
+      if (/FROM trip_days/.test(sql)) {
+        return [[{ id: 41, day_number: 1 }, { id: 42, day_number: 2 }]];
+      }
+      if (/FROM trip_stops ts/.test(sql)) return [[...stops]];
+      if (/UPDATE trip_stops\s+SET trip_day_id = \?/i.test(sql)) {
+        dayByStopId.set(params[1], params[0]);
+      }
+      if (/UPDATE trip_stops\s+SET\s+stop_order = \?/i.test(sql)) {
+        orderByStopId.set(params[9], params[0]);
+      }
+      return [[]];
+    });
+
+    const ok = await optimizeTripRoute(1, 80);
+    assert.equal(ok, true);
+
+    assert.equal(dayByStopId.get(501), 41, "DepartureHotel must stay on day 1");
+    assert.equal(orderByStopId.get(501), 1, "DepartureHotel must remain first stop on day 1");
+    assert.equal(orderByStopId.get(502), 2, "Day1Spot must remain second stop on day 1");
+  } finally {
+    env.kakao.restApiKey = prevKakao;
+    env.googleMaps.serverApiKey = prevGoogle;
+  }
+});

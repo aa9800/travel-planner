@@ -1257,9 +1257,21 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       min: 1,
       max: MAX_INT32,
     });
+    const parsedExplicitStopOrder = hasExplicitStopOrder
+      ? normalizeInteger(payload.stopOrder, {
+          min: 1,
+          max: MAX_INT32,
+        })
+      : null;
+    const isSameDayUnchangedOrder =
+      !dayChanged &&
+      hasExplicitStopOrder &&
+      parsedExplicitStopOrder === currentStopOrder;
     let requestedStopOrder;
 
-    if (hasExplicitStopOrder) {
+    if (isSameDayUnchangedOrder) {
+      requestedStopOrder = currentStopOrder;
+    } else if (hasExplicitStopOrder) {
       const [targetDayRows] = await connection.execute(
         `
           SELECT id
@@ -1273,7 +1285,7 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
         (row) => Number(row.id) !== stopIdNumber,
       ).length;
       const maxInsertableOrder = Math.min(MAX_INT32, otherCount + 1);
-      requestedStopOrder = normalizeInteger(payload.stopOrder, {
+      requestedStopOrder = normalizeInteger(parsedExplicitStopOrder, {
         min: 1,
         max: maxInsertableOrder,
       });
@@ -1293,7 +1305,10 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
     } else {
       requestedStopOrder = currentStopOrder;
     }
-    const orderChanged = hasExplicitStopOrder && requestedStopOrder !== currentStopOrder;
+    const orderChanged =
+      hasExplicitStopOrder &&
+      !isSameDayUnchangedOrder &&
+      requestedStopOrder !== currentStopOrder;
 
     await connection.beginTransaction();
 

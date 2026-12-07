@@ -367,3 +367,39 @@ test("map loaders F7: timed-out Kakao maps.load callback cannot settle or poison
     assert.equal(loaded.maps.Map, KakaoMap);
   });
 });
+
+test("map loaders G5: Google loader requires places.PlacesService constructor before resolving ready", async () => {
+  await withMockDom(async (dom) => {
+    const { loadGoogleMaps } = await loadFreshMapModule("googleMaps.ts");
+
+    class MapCtor {}
+    class LatLngCtor {}
+    class AutocompleteServiceCtor {}
+    class PlacesServiceCtor {}
+
+    // places has only AutocompleteService, missing PlacesService required by createPlacesService
+    dom.fakeWindow.google = undefined;
+    const pMissingPlacesService = loadGoogleMaps();
+    dom.fakeWindow.google = {
+      maps: {
+        Map: MapCtor,
+        LatLng: LatLngCtor,
+        places: {
+          AutocompleteService: AutocompleteServiceCtor,
+        },
+      },
+    };
+    dom.scripts[0].dispatch("load");
+    await assert.rejects(pMissingPlacesService, /map\.google\.script/);
+
+    // Also reject fast-path when PlacesService is missing
+    const pFastPathMissing = loadGoogleMaps();
+    dom.scripts[0].dispatch("load");
+    await assert.rejects(pFastPathMissing, /map\.google\.script/);
+
+    // Once PlacesService is present, loadGoogleMaps succeeds
+    dom.fakeWindow.google.maps.places.PlacesService = PlacesServiceCtor;
+    const loaded = await loadGoogleMaps();
+    assert.equal(loaded.maps.places.PlacesService, PlacesServiceCtor);
+  });
+});

@@ -254,12 +254,7 @@ function hasGooglePlacesReady(places: any) {
     return false;
   }
 
-  return (
-    typeof places.PlacesService === "function" ||
-    typeof places.AutocompleteService === "function" ||
-    typeof places.AutocompleteSuggestion === "function" ||
-    typeof places.AutocompleteSuggestion?.fetchAutocompleteSuggestions === "function"
-  );
+  return typeof places.PlacesService === "function";
 }
 
 function isGoogleMapsReady(googleObj: any = window.google) {

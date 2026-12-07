@@ -977,6 +977,38 @@ function stripLeadingEnglishStopwords(value) {
   return tokens.join(" ");
 }
 
+function stripUnrecognizedChapterParticle(token) {
+  const withoutMultiChar = token.replace(
+    new RegExp(`([가-힣])(?:${KOREAN_CHAPTER_PARTICLES_PATTERN})$`),
+    "$1",
+  );
+  if (withoutMultiChar !== token) {
+    return withoutMultiChar;
+  }
+
+  if (token.length < 3) {
+    return token;
+  }
+
+  const lastChar = token[token.length - 1];
+  const prevCode = token.charCodeAt(token.length - 2);
+  const isHangulSyllable = prevCode >= 0xac00 && prevCode <= 0xd7a3;
+  if (!isHangulSyllable) {
+    return token;
+  }
+
+  const hasBatchim = (prevCode - 0xac00) % 28 !== 0;
+  if (
+    lastChar === "에" ||
+    (!hasBatchim && (lastChar === "는" || lastChar === "를")) ||
+    (hasBatchim && (lastChar === "은" || lastChar === "을"))
+  ) {
+    return token.slice(0, -1);
+  }
+
+  return token;
+}
+
 function cleanChapterCandidate(item) {
   let cleaned = normalizeWhitespace(item);
   cleaned = cleaned.replace(
@@ -997,11 +1029,9 @@ function cleanChapterCandidate(item) {
     ) {
       tokens[tokens.length - 1] = matched[1];
       cleaned = tokens.join(" ");
-    } else {
-      cleaned = cleaned.replace(
-        new RegExp(`([가-힣])(?:${KOREAN_CHAPTER_PARTICLES_PATTERN})$`),
-        "$1",
-      );
+    } else if (!matched) {
+      tokens[tokens.length - 1] = stripUnrecognizedChapterParticle(lastToken);
+      cleaned = tokens.join(" ");
     }
   }
   return normalizeWhitespace(cleaned);
@@ -1595,10 +1625,9 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
     }
 
     const savedPlaces = await saveExtractedPlaces(extractionId, verifiedPlaces.slice(0, 8));
-    const remainingSlots = Math.max(0, 8 - savedPlaces.length);
     const unverifiedPlaces = unverifiedCandidates
       .filter((candidate) => !verifiedRawKeys.has(candidate.rawPlaceName.toLowerCase()))
-      .slice(0, remainingSlots)
+      .slice(0, 8)
       .map((candidate, index) => ({
         id: `unverified-${extractionId}-${index + 1}`,
         placeId: null,

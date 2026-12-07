@@ -24,6 +24,9 @@ export function createCommunityRoutesGuard<TLang extends string>(
         isCurrent: () => active && seq === latestSeq && getCurrentLang() === requestLang,
       };
     },
+    activate() {
+      active = true;
+    },
     invalidate() {
       latestSeq += 1;
     },

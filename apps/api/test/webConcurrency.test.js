@@ -74,3 +74,32 @@ test("CommunityPage F6: shares a request sequence and language guard across publ
   guard.dispose();
   assert.equal(beforeUnmountToken.isCurrent(), false);
 });
+
+test("CommunityPage G3: StrictMode cleanup and re-mount reactivates the routes guard while keeping pre-cleanup tokens invalid", async () => {
+  const { createCommunityRoutesGuard } = await loadGuardModule();
+  const pageSource = readFileSync(communityPagePath, "utf8");
+
+  // CommunityPage mount effect must reactivate the guard on re-mount after StrictMode cleanup.
+  assert.match(
+    pageSource,
+    /useEffect\(\(\)\s*=>\s*\{[\s\S]*?isMountedRef\.current\s*=\s*true;[\s\S]*?routesGuardRef\.current\.activate\(\);[\s\S]*?routesGuardRef\.current\.dispose\(\);[\s\S]*?\},\s*\[\]\);/,
+  );
+
+  let activeLang = "ko";
+  const guard = createCommunityRoutesGuard(() => activeLang);
+  assert.equal(typeof guard.activate, "function");
+
+  // First mount in StrictMode
+  const firstMountToken = guard.begin(activeLang);
+  assert.equal(firstMountToken.isCurrent(), true);
+
+  // StrictMode simulated unmount cleanup
+  guard.dispose();
+  assert.equal(firstMountToken.isCurrent(), false);
+
+  // StrictMode simulated remount: effect body runs again
+  guard.activate();
+  const secondMountToken = guard.begin(activeLang);
+  assert.equal(firstMountToken.isCurrent(), false, "token from before cleanup must stay invalid");
+  assert.equal(secondMountToken.isCurrent(), true, "new token after remount must be active");
+});

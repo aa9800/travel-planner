@@ -459,3 +459,61 @@ test("trips F4: does not renumber stop_order when only name changes, verified th
   assert.equal(reorderUpdates.length, 0, "renumbering SQL must not run when day and order did not change");
   assert.equal(stateStops[0].stop_order, 1001, "stop_order must remain 1001 after all SQL updates");
 });
+
+test("trips G6: does not clamp or renumber stop_order when same day and same stopOrder (1001) are sent", async () => {
+  const stateStops = [
+    { id: 502, trip_day_id: 202, stop_order: 1001, arrival_time: "14:00:00", name: "카페" },
+  ];
+
+  const calls = installFakeDb((sql, params) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ id: 10, user_id: 42, title: "Test", destination: "서울", days: 2 }]];
+    }
+    if (/FROM trip_days\s+WHERE trip_id = \? AND day_number = \?/.test(sql)) {
+      return [[{ id: 202 }]];
+    }
+    if (/FROM trip_stops ts/.test(sql) && /WHERE ts\.id = \? AND td\.trip_id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[0]);
+      return [[{
+        ...target,
+        place_id: 302,
+        transport_type: "walk",
+        travel_minutes_from_prev: 0,
+        distance_km_from_prev: 0,
+        category_key: "cafe",
+        stay_minutes: 60,
+        is_forked: 0,
+        address: "서울",
+        lat: 37.5,
+        lng: 127.0,
+      }]];
+    }
+    if (/UPDATE trip_stops\s+SET\s+trip_day_id/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[13]);
+      if (target) {
+        target.trip_day_id = params[0];
+        target.stop_order = params[1];
+        target.arrival_time = params[2];
+      }
+      return [[]];
+    }
+    if (/SELECT id\s+FROM trip_stops\s+WHERE trip_day_id = \?/.test(sql)) {
+      const sorted = stateStops
+        .filter((s) => s.trip_day_id === params[0])
+        .sort((a, b) => a.stop_order - b.stop_order || a.arrival_time.localeCompare(b.arrival_time) || a.id - b.id);
+      return [sorted.map((s) => ({ id: s.id }))];
+    }
+    if (/UPDATE trip_stops\s+SET stop_order = \?\s+WHERE id = \?/.test(sql)) {
+      const target = stateStops.find((s) => s.id === params[1]);
+      if (target) target.stop_order = params[0];
+      return [[]];
+    }
+    return [[]];
+  });
+
+  await updateTripStop(42, 10, 502, { dayNumber: 2, stopOrder: 1001, name: "카페 수정" });
+
+  const reorderUpdates = calls.filter((c) => /UPDATE trip_stops\s+SET stop_order = \?\s+WHERE id = \?/.test(c.sql));
+  assert.equal(reorderUpdates.length, 0, "renumbering SQL must not run when same day and same stopOrder are submitted");
+  assert.equal(stateStops[0].stop_order, 1001, "stop_order must remain 1001 when same stopOrder is submitted");
+});

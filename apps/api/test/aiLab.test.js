@@ -346,3 +346,107 @@ test("M15 web: AiLabPage and i18n keys show unverified status and block saving w
   assert.match(pageSource, /extract\.locationUnverified/);
   assert.match(pageSource, /extract\.locationUnverifiedHint/);
 });
+
+test("G8: analyzeYoutubeVideo still includes unverified candidates even when 8 verified places are saved", async () => {
+  const prevKakao = env.kakao.restApiKey;
+  env.kakao.restApiKey = "test-kakao-key";
+
+  const verifiedNames = [
+    "경복궁",
+    "덕수궁",
+    "남산타워",
+    "함덕해수욕장",
+    "성산일출봉",
+    "황리단길",
+    "수원화성",
+    "설악산",
+  ];
+  const unverifiedNames = ["미확인명소숲", "없는장소공원"];
+
+  aiLabRuntime.execFile = async () => ({
+    stdout: JSON.stringify({
+      id: ID,
+      title: "한국 여행 10곳",
+      chapters: [...verifiedNames, ...unverifiedNames].map((title, idx) => ({
+        title: `${String(idx + 1).padStart(2, "0")}. ${title}`,
+      })),
+      subtitles: { ko: [{ ext: "json3", url: "https://subs.example/g8.json3" }] },
+    }),
+  });
+
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    if (urlStr === "https://subs.example/g8.json3") {
+      return {
+        ok: true,
+        json: async () => ({
+          events: [{ segs: [{ utf8: "오늘 10곳을 다녀왔어요." }] }],
+        }),
+      };
+    }
+    if (urlStr.includes("dapi.kakao.com/v2/local/search/keyword.json")) {
+      const parsed = new URL(urlStr);
+      const query = parsed.searchParams.get("query") ?? "";
+      const matchedIndex = verifiedNames.findIndex((name) => query.includes(name));
+      if (matchedIndex >= 0) {
+        return {
+          ok: true,
+          json: async () => ({
+            documents: [
+              {
+                id: `kakao-${matchedIndex + 1}`,
+                place_name: verifiedNames[matchedIndex],
+                road_address_name: `서울 중구 테스트로 ${matchedIndex + 1}`,
+                address_name: `서울 중구 테스트동 ${matchedIndex + 1}`,
+                category_group_name: "관광명소",
+                x: String(127.0 + matchedIndex * 0.01),
+                y: String(37.5 + matchedIndex * 0.01),
+                place_url: `https://place.map.kakao.com/${matchedIndex + 1}`,
+              },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ documents: [] }),
+      };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  let nextPlaceId = 100;
+  let nextExtractedId = 500;
+  installFakeDb((sql) => {
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM video_extractions/.test(sql)) {
+      return [[{ nextId: 88 }]];
+    }
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM places/.test(sql)) {
+      return [[{ nextId: ++nextPlaceId }]];
+    }
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM video_extracted_places/.test(sql)) {
+      return [[{ nextId: ++nextExtractedId }]];
+    }
+    return [[]];
+  });
+
+  try {
+    const result = await analyzeYoutubeVideo({
+      userId: 42,
+      youtubeUrl: CANONICAL,
+      travelRegion: "korea",
+    });
+
+    const verified = result.extraction.places.filter((p) => p.locationStatus !== "unverified");
+    const unverified = result.extraction.places.filter((p) => p.locationStatus === "unverified");
+
+    assert.equal(verified.length, 8, "should still save 8 verified places");
+    assert.deepEqual(
+      unverified.map((p) => p.name),
+      unverifiedNames,
+      "unverified candidates must still be returned even when 8 verified places exist",
+    );
+  } finally {
+    env.kakao.restApiKey = prevKakao;
+  }
+});

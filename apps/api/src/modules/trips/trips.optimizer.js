@@ -1516,7 +1516,7 @@ export function optimizeDayRoute(
 
   if (
     !resolvedFixedStartId &&
-    lodgingStops.length >= 2 &&
+    validNodes.length > 1 &&
     validNodes[0]?.category_key === "lodging"
   ) {
     resolvedFixedStartId = validNodes[0].id;
@@ -2384,7 +2384,7 @@ function extractOriginalDayLodgingLayout(dayRows, originalStopsMap) {
     const validStops = rawStops.filter(hasValidCoordinates);
     const lodgings = validStops.filter(isFixedDayStop);
     const startLodging =
-      lodgings.length >= 2 && isFixedDayStop(validStops[0]) ? validStops[0] : null;
+      validStops.length > 1 && isFixedDayStop(validStops[0]) ? validStops[0] : null;
     const endLodging =
       validStops.length > 1
         ? [...lodgings]
@@ -2837,32 +2837,6 @@ async function evaluatePlansWithSegments(plans, travelRegion, segmentCache) {
   };
 }
 
-function arePlansOrderEqual(plansA, plansB) {
-  if (plansA.length !== plansB.length) {
-    return false;
-  }
-
-  for (let i = 0; i < plansA.length; i += 1) {
-    const a = plansA[i];
-    const b = plansB[i];
-    if (Number(a.dayRow.day_number) !== Number(b.dayRow.day_number)) {
-      return false;
-    }
-    const nodesA = a.routeResult.orderedNodes;
-    const nodesB = b.routeResult.orderedNodes;
-    if (nodesA.length !== nodesB.length) {
-      return false;
-    }
-    for (let j = 0; j < nodesA.length; j += 1) {
-      if (String(nodesA[j].id) !== String(nodesB[j].id)) {
-        return false;
-      }
-    }
-  }
-
-  return true;
-}
-
 export async function optimizeTripRoute(userId, tripId, options = {}) {
   const db = getDbPool();
   const connection = await db.getConnection();
@@ -2958,16 +2932,14 @@ export async function optimizeTripRoute(userId, tripId, options = {}) {
         fixedPinsByDay: redistributed.fixedPinsByDay,
       });
 
-      if (!arePlansOrderEqual(candidatePlans, originalPlans)) {
-        const originalEvaluated = await evaluatePlansWithSegments(
-          originalPlans,
-          travelRegion,
-          segmentCache,
-        );
+      const originalEvaluated = await evaluatePlansWithSegments(
+        originalPlans,
+        travelRegion,
+        segmentCache,
+      );
 
-        if (candidateEvaluated.totalDistanceKm > originalEvaluated.totalDistanceKm + 1e-6) {
-          selectedEvaluated = originalEvaluated;
-        }
+      if (candidateEvaluated.totalDistanceKm > originalEvaluated.totalDistanceKm + 1e-6) {
+        selectedEvaluated = originalEvaluated;
       }
     }
 

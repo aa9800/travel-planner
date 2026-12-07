@@ -55,6 +55,7 @@ export function CommunityPage() {
 
   useEffect(() => {
     isMountedRef.current = true;
+    routesGuardRef.current.activate();
     return () => {
       isMountedRef.current = false;
       routesGuardRef.current.dispose();
