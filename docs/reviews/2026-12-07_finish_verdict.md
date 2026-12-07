@@ -17,3 +17,20 @@
 | F10 | 시험 누락: 날씨 자정 경계, 차단 사용자·무효 쿠키 세션 (agy) | [판단] | 동작은 Claude가 코드로 확인(결함 없음) | 시험만 추가 |
 | F11 | 댓글 작성자에 nickname_en 미반영 (agy, 추측) | [판단] | community.repository.js 댓글 조회 u.nickname만, 012 시드에 데모 사용자 참조 38곳 | 데모 행에 한해 반영 |
 | F12 | 계약 FINISH의 verdict·Unsplash 출처 기록 미완료 (agy) | [맞음] | 마감 검토 파일 9행 | 출처·verdict 기록 |
+
+## 수정 결과
+
+| # | 커밋 | 시험 이름 / 검증 |
+|---|---|---|
+| F1 | `2679000` | `localization F1: 014-only DB (without 015) keeps 014 English titles/descriptions/destinations while falling back author/tags` |
+| F2 | `647bfec` | `auth session web: AppShell, CommunityPage, PlannerPage, and AiLabPage check session before protected requests` |
+| F3 | `5403417` | `auth session: GET /api/auth/session returns 200 with user: null when logged out`, `auth session: GET /api/auth/session returns 200 with active user when session cookie is valid`, `auth session F10: GET /api/auth/session returns unauthenticated for blocked user and invalid cookie` |
+| F4 | `5403417` | `F4 travelRegion fallback: korea falls back to Google(KR) when Kakao throws, while overseas never calls Kakao` |
+| F5 | `0bbf35f` | 문서 수정 (`apps/web/.impeccable/surfaces/apps-web.md`: 16 px dot grid) |
+| F6 | `0bbf35f` | 문서 수정 (`apps/web/DESIGN.md`: `.button` 0.92rem/700, `body` line-height 1.5, `.day-chip` 0.78rem/800, `.lang-toggle__option` 6px/0.8rem/700, 선택자 참조 전환) |
+| F7 | `00d9444` | 기존 인증·세션 시험 전체 통과 (`auth.middleware.js` `resolveAuthState`, `auth.routes.js` `toAuthUserResponse`) |
+| F8 | `647bfec` | `aiLabPlaceStatus F8: computes banner tone from result.extraction first and falls back to overview[0]` |
+| F9 | `2679000` | `localization F9: feature-key cache avoids re-probing tag_name_en across varying IN (...) lengths` |
+| F10 | `5403417` | `weather forecast range F10: handles local midnight and year rollover boundaries accurately`, `auth session F10: GET /api/auth/session returns unauthenticated for blocked user and invalid cookie` |
+| F11 | `2679000` | `localization F11: community detail comments localize demo author nickname_en on en and keep regular users intact` |
+| F12 | `0bbf35f` | 문서 수정 (`apps/web/DESIGN.md` `## Raster Provenance (Unsplash)`, `docs/reviews/2026-12-07_impeccable-finish.md` `## verdict (수정 후 재캡처 기준)`) |
