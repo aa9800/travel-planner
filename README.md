@@ -8,7 +8,7 @@ TripFlow reads a travel video's subtitles, pulls out the places it mentions, and
 
 ## Screenshots
 
-Captured from the local dev environment in English without external map or Gemini API keys (maps fall back to the schematic route view and place extraction runs with unverified candidates).
+Captured from the local dev environment in English without external map or Gemini API keys (maps fall back to the schematic route view, and place extraction returns unverified candidates when matches are found in subtitles or chapters).
 
 | Home (1440 px) | Place extractor (1440 px) |
 | --- | --- |
@@ -82,7 +82,7 @@ Create an admin account (the seed contains no loginable accounts):
 ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='at-least-12-characters' node tools/create-admin.mjs
 ```
 
-API keys are optional. Without a Gemini key, place extraction falls back to a rule-based matcher on the subtitles (fewer and rougher candidates); without map keys, travel legs fall back to a Haversine estimate and maps do not render. See `apps/api/.env.example` and `apps/web/.env.example`.
+API keys are optional. Without a Gemini key, place extraction falls back to a rule-based matcher on the subtitles (fewer and rougher candidates); without map keys, travel legs fall back to a Haversine estimate and the web app falls back to the schematic route map. See `apps/api/.env.example` and `apps/web/.env.example`.
 
 ## Team and my role
 
