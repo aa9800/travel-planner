@@ -6,7 +6,21 @@ TripFlow reads a travel video's subtitles, pulls out the places it mentions, and
 
 > Team graduation project. [한국어 요약은 아래에 있습니다.](#한국어-요약)
 
-<!-- Screenshots: docs/screenshots/*.png are added after the redesign is captured. -->
+## Screenshots
+
+Captured from the local dev environment in English without external map or Gemini API keys (maps fall back to the schematic route view and place extraction runs with unverified candidates).
+
+| Home (1440 px) | Place extractor (1440 px) |
+| --- | --- |
+| ![TripFlow home screen](docs/screenshots/home.png) | ![TripFlow place extractor screen](docs/screenshots/extractor.png) |
+
+| Planner with schematic route map (1440 px) | Community (1440 px) |
+| --- | --- |
+| ![TripFlow planner screen with schematic route map](docs/screenshots/planner.png) | ![TripFlow community route feed](docs/screenshots/community.png) |
+
+| Community mobile (390 px) |
+| --- |
+| ![TripFlow community screen at 390 px width](docs/screenshots/community-mobile.png) |
 
 ## The flow
 

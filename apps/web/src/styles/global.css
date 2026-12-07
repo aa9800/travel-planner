@@ -6910,6 +6910,16 @@ html {
   font-size: var(--text-sm);
 }
 
+.community-rail__block {
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+}
+
+.community-rail__block + .community-rail__block {
+  border-top: 1px solid var(--rule);
+}
+
 .community-rail__compose {
   display: none;
 }
@@ -6953,16 +6963,6 @@ html {
   .community-rail__filters {
     display: block;
   }
-}
-
-.community-rail__block {
-  display: grid;
-  gap: 10px;
-  padding: 18px 20px;
-}
-
-.community-rail__block + .community-rail__block {
-  border-top: 1px solid var(--rule);
 }
 
 .community-rail__heading {
