@@ -29,6 +29,14 @@ export function getExtractionFeedbackTone(
   return "success";
 }
 
+export function resolveExtractionFeedbackTone(
+  extraction: Pick<AiLabExtraction, "places"> | null | undefined,
+  overviewExtractions: Array<Pick<AiLabExtraction, "places">>,
+): "success" | "warn" {
+  const targetPlaces = extraction?.places ?? overviewExtractions[0]?.places ?? [];
+  return getExtractionFeedbackTone(targetPlaces);
+}
+
 /**
  * Keeps unverified candidates from the current client view when refreshing overview
  * from the server (e.g. after saving a verified place from the same extraction).

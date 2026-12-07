@@ -120,13 +120,15 @@ test("auth session F10: GET /api/auth/session returns unauthenticated for blocke
   assert.equal(invalidBody.user, null);
 });
 
-test("auth session web: AppShell, CommunityPage, and PlannerPage check session before protected requests", () => {
+test("auth session web: AppShell, CommunityPage, PlannerPage, and AiLabPage check session before protected requests", () => {
   const appShell = readFileSync(join(webSrc, "app", "shell", "AppShell.tsx"), "utf8");
   const communityPage = readFileSync(join(webSrc, "pages", "CommunityPage.tsx"), "utf8");
   const plannerPage = readFileSync(join(webSrc, "pages", "PlannerPage.tsx"), "utf8");
+  const aiLabPage = readFileSync(join(webSrc, "pages", "AiLabPage.tsx"), "utf8");
 
   assert.match(appShell, /fetchSession/);
   assert.doesNotMatch(appShell, /fetchMe\(/);
   assert.match(communityPage, /fetchSession/);
   assert.match(plannerPage, /fetchSession/);
+  assert.match(aiLabPage, /fetchSession/);
 });

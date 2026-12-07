@@ -3,6 +3,7 @@ import { useT, useLocale } from "@/i18n/LanguageProvider";
 import { useEffect, useState, type FormEvent } from "react";
 import type { TravelRegion } from "@travel/shared";
 import { LoaderCircle, MapPin, Plus, Youtube } from "lucide-react";
+import { fetchSession } from "@/lib/authApi";
 import {
   fetchAiLabOverview,
   runAiExtraction,
@@ -11,9 +12,9 @@ import {
   type AiLabPlace,
 } from "@/lib/contentApi";
 import {
-  getExtractionFeedbackTone,
   isExtractedPlaceVerified,
   preserveUnverifiedPlaces,
+  resolveExtractionFeedbackTone,
 } from "@/lib/aiLabPlaceStatus";
 import { travelRegionOptions } from "@/lib/travelRegion";
 
@@ -34,6 +35,14 @@ export function AiLabPage() {
 
     async function loadAiLabOverview() {
       try {
+        const session = await fetchSession();
+        if (!isMounted || !session.authenticated) {
+          if (isMounted) {
+            setExtractions([]);
+          }
+          return;
+        }
+
         const data = await fetchAiLabOverview();
 
         if (isMounted) {
@@ -72,7 +81,7 @@ export function AiLabPage() {
       });
 
       const nextExtractions = result.overview.extractions;
-      setFeedbackTone(getExtractionFeedbackTone(nextExtractions[0]?.places ?? []));
+      setFeedbackTone(resolveExtractionFeedbackTone(result.extraction, nextExtractions));
       setFeedback(localizeServerMessage(result.message, "common.done"));
       setExtractions(nextExtractions);
       setYoutubeUrl("");

@@ -52,6 +52,35 @@ test("aiLabPlaceStatus: returns warn tone when all extracted places are unverifi
   assert.equal(getExtractionFeedbackTone([]), "success");
 });
 
+test("aiLabPlaceStatus F8: computes banner tone from result.extraction first and falls back to overview[0]", async () => {
+  const { resolveExtractionFeedbackTone } = await loadAiLabPlaceStatus();
+  assert.equal(typeof resolveExtractionFeedbackTone, "function");
+
+  const unverified = [{ placeId: null, lat: null, lng: null, locationStatus: "unverified", locationVerified: false }];
+  const verified = [{ placeId: "p1", lat: 37.57, lng: 126.97, locationStatus: "verified", locationVerified: true }];
+
+  // When result.extraction has all unverified places but overview[0] has verified places, tone must be warn
+  assert.equal(
+    resolveExtractionFeedbackTone({ places: unverified }, [{ places: verified }]),
+    "warn",
+  );
+
+  // When result.extraction has verified places but overview[0] has unverified places, tone must be success
+  assert.equal(
+    resolveExtractionFeedbackTone({ places: verified }, [{ places: unverified }]),
+    "success",
+  );
+
+  // When result.extraction is null, fall back to overview[0]
+  assert.equal(
+    resolveExtractionFeedbackTone(null, [{ places: unverified }]),
+    "warn",
+  );
+
+  const aiLabPage = readFileSync(join(webSrc, "pages", "AiLabPage.tsx"), "utf8");
+  assert.match(aiLabPage, /resolveExtractionFeedbackTone\(\s*result\.extraction/);
+});
+
 test("routeMarketCard: maps Hokkaido Biei & Furano route away from tropical coast photos", async () => {
   const { galleryFor } = await loadRouteMarketCardHelpers();
   const hokkaidoImages = galleryFor({
