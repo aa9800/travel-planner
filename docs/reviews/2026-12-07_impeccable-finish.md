@@ -6,7 +6,7 @@ disposition: fix
 
 - **pass (code-led 조건부):** `apps/web/PRODUCT.md`와 `apps/web/.impeccable/surfaces/apps-web.md`가 존재하며, `apps-web.md`가 code-led build(승인 comp·`.impeccable/build/state.json` 없음)임을 명시한다.
 - `FORM`에 `seed: none (unavailable)`(user-pinned, no roll)가 기록되어 있으며, `DESIGN.md`는 기존에 없었으나 이번 마감 단계에서 `apps/web/DESIGN.md`로 작성되었다.
-- 단, `apps-web.md`의 `FINISH`가 요구하는 `verdict`(수정 후 재캡처 채점)와 외부 Unsplash 래스터 출처(provenance) 기록은 아직 미완료다.
+- `apps-web.md`의 `FINISH`가 요구하는 외부 Unsplash 래스터 출처(provenance) 기록은 `apps/web/DESIGN.md`의 `## Raster Provenance (Unsplash)` 절에, 수정 후 재캡처 기준 판정은 아래 `## verdict` 절에 기록했다.
 
 ## fidelity
 
@@ -53,3 +53,12 @@ disposition: fix
 6. **반영** — 타임라인 정류장 시각에 `<time>`과 `tabular-nums`, `.timeline-stop__header > div`에 `min-width: 0`, `.timeline-stop__header-actions`에 `flex-shrink: 0`을 적용해 시각 잘림을 해소했고, `.planner-sidebar`·`.planner-vault` 내부 중첩 카드를 1px 헤어라인(`--rule`)으로 평탄화하며 `.timeline-stop__index`와 활성 일차 버튼의 glow 그림자를 제거했다. · 바꾼 파일: `apps/web/src/components/planner/TimelineStopCard.tsx`, `apps/web/src/pages/PlannerPage.tsx`, `apps/web/src/styles/global.css`
 7. **반영** — `aiLabPlaceStatus.ts`에 `getExtractionFeedbackTone`을 추가해 미검증 후보만 추출된 경우 `.form-feedback--warn`(`--warn`/`--warn-soft`)으로 분기하고, `.lab-stop-item .place-list__button:disabled`에 패딩·`var(--r-md)`·`var(--paper-sunk)` 배경·`var(--ink-soft)` 텍스트·`var(--rule-strong)` 테두리를 명시했다. · 바꾼 파일: `apps/api/test/webFinishLogic.test.js`, `apps/web/src/lib/aiLabPlaceStatus.ts`, `apps/web/src/pages/AiLabPage.tsx`, `apps/web/src/styles/global.css`
 8. **반영** — `.planner-vault`를 단일 요약 바로 축소하고 `.planner-canvas` 높이를 `clamp(480px, calc(100vh - 220px), 680px)`로 조정해 1~6번 정류장과 하단 안내 캡션이 첫 화면 안에 모두 들어오도록 했다. · 바꾼 파일: `apps/web/src/pages/PlannerPage.tsx`, `apps/web/src/styles/global.css`
+
+## verdict (수정 후 재캡처 기준)
+
+- **최종 판정:** `pass` (조건부: `home`/`planner`/`extractor` 모바일 캡처와 QUALITY BAR 카드는 이번 캡처 세트 범위 밖으로 미검토)
+- **근거 캡처:** `7447451`·`e5d7737`에서 재캡처한 `docs/screenshots/home.png`, `docs/screenshots/planner.png`, `docs/screenshots/community.png`, `docs/screenshots/community-mobile.png`, `docs/screenshots/extractor.png` (Japan 지역 기준)
+- **항목별 확인:**
+  - `material_fixes` 1번: 2026-12-06 사용자 결정("이미지 살리면서 더 여행스럽게")에 맞춰 `apps-web.md`·`DESIGN.md` 계약 문서를 실제 홈 히어로 구성과 동기화함.
+  - `material_fixes` 2~8번: 플래너 `--d1`~`--d6` 팔레트·`D1` 칩, eyebrow/중복 칩 제거, 커뮤니티 필터 `border-left` 제거, 커뮤니티 카드 `D1` 칩·홋카이도 사진 매핑, 타임라인 `<time>`·중첩 카드 평탄화·glow 제거, 추출기 미검증 경고 배너(`result.extraction` 기준)·비활성 버튼 대비, 플래너 도식 지도 첫 화면 수용까지 모두 코드 수정 및 재캡처 반영 완료.
+  - `FINISH` 계약 문서: `apps/web/.impeccable/surfaces/apps-web.md`(16px 도트 그리드), `apps/web/DESIGN.md`(실제 CSS 토큰·선택자 기준 수치 및 Unsplash photo ID 출처 표), 본 마감 검토 파일 `verdict` 절 동기화 완료.

@@ -49,8 +49,13 @@ typography:
     fontFamily: '"Pretendard Variable", Pretendard, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
     fontSize: "0.96875rem"
     fontWeight: 400
-    lineHeight: 1.6
+    lineHeight: 1.5
     fontFeature: '"ss06", "tnum" 0'
+  button:
+    fontFamily: '"Pretendard Variable", Pretendard, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
+    fontSize: "0.92rem"
+    fontWeight: 700
+    lineHeight: 1.5
   label:
     fontFamily: '"Pretendard Variable", Pretendard, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
     fontSize: "0.8125rem"
@@ -74,7 +79,7 @@ components:
   button-primary:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.ink-on}"
-    typography: "{typography.body}"
+    typography: "{typography.button}"
     rounded: "{rounded.md}"
     padding: "0 16px"
     height: "40px"
@@ -83,14 +88,15 @@ components:
   button-secondary:
     backgroundColor: "{colors.paper-raised}"
     textColor: "{colors.ink}"
-    typography: "{typography.body}"
+    typography: "{typography.button}"
     rounded: "{rounded.md}"
     padding: "0 16px"
     height: "40px"
   button-paper:
     backgroundColor: "{colors.paper-bright}"
     textColor: "{colors.ink}"
-    typography: "{typography.body}"
+    fontSize: "0.96875rem"
+    fontWeight: 700
     rounded: "{rounded.md}"
     padding: "0 22px"
     height: "46px"
@@ -99,7 +105,8 @@ components:
   day-chip:
     backgroundColor: "{colors.paper-raised}"
     textColor: "{colors.ink}"
-    typography: "{typography.label}"
+    fontSize: "0.78rem"
+    fontWeight: 800
     rounded: "{rounded.pill}"
     padding: "2px 8px 2px 4px"
   card-sheet:
@@ -124,8 +131,9 @@ components:
   lang-toggle-active:
     backgroundColor: "{colors.ink-on}"
     textColor: "{colors.ink}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
+    fontSize: "0.8rem"
+    fontWeight: 700
+    rounded: "6px"
     height: "28px"
     padding: "0 10px"
 ---
@@ -192,13 +200,13 @@ TripFlow 웹(`apps/web`)은 여행 유튜브 영상에서 장소를 뽑아 일�
 - **Display** (`800`, `clamp(2.1rem, 4.8vw, 4.1rem)`, `line-height: 1.02`, `letter-spacing: -0.035em`, `text-wrap: balance`): 홈 풀블리드 밴 사진 히어로 제목(`.home-hero__content h1`, user decision 2026-12-06).
 - **Headline** (`800`, `clamp(1.75rem, 2.6vw, 2.35rem)`, `line-height: 1.12`, `letter-spacing: -0.03em`): 서브 페이지 상단 제목(`.page-head h1`, `.page-header h1`).
 - **Title** (`700`, `1.125rem` / `--text-heading`, `line-height: 1.3`, `letter-spacing: -0.02em`): 시트 섹션 제목(`.lab-sheet__head h2`), 커뮤니티 카드 제목(`.community-post-card__author h3`), 셸 워드마크(`.brand__wordmark`).
-- **Body** (`400`, `0.96875rem` / `--text-body`, `line-height: 1.6`): 페이지 설명문(`max-width: 62ch`~`68ch`), 카드 본문, 입력값.
+- **Body** (`400`, `0.96875rem` / `--text-body`, `body` 기본 `line-height: 1.5`): 페이지 설명문(`max-width: 62ch`~`68ch`), 카드 본문, 입력값.
 - **Label** (`600`–`700`, `0.8125rem` / `--text-sm`, `line-height: 1.5`): `FlowLine` 정류장 라벨/힌트, 필터 항목, 메타 정보, 푸터 콜로폰.
 
 ### Named Rules
 **The Tabular Figures Rule.** 시간(`09:00`), 거리(`3.5 km`), 일차 수, 좋아요/포크 수치는 세로 열이 흔들리지 않도록 반드시 `tabular-nums`를 적용한다.
 
-**The No-Eyebrow Rule.** 제목 위에 장식용 대문자 키커(`.eyebrow`)를 두지 않는다(`global.css:5001`에서 `.eyebrow { display: none; }`으로 억제).
+**The No-Eyebrow Rule.** 제목 위에 장식용 대문자 키커(`.eyebrow`)를 두지 않는다(`apps/web/src/styles/global.css`의 `.eyebrow` 규칙에서 `display: none`으로 억제).
 
 ## Layout
 
@@ -238,7 +246,7 @@ TripFlow는 **종이 톤 층위 + 1px 헤어라인 구분선**을 기본으로 �
 ## Components
 
 ### Buttons
-실용적이고 단단한 `8px` 모서리(`--r-md`)와 `40px` 최소 높이(`min-height: 40px`, 히어로 CTA는 `46px`)를 기본으로 한다.
+실용적이고 단단한 `8px` 모서리(`--r-md`)와 `40px` 최소 높이(`min-height: 40px`, `.button` 기본 `font-size: 0.92rem`, `font-weight: 700`; 히어로 CTA `.button--paper`는 `46px`, `font-size: var(--text-body)`)를 기본으로 한다.
 - **Shape:** 완만한 모서리(`8px`, `--r-md`), 수평 패딩 `16px`(히어로 `.button--paper`는 `22px`).
 - **Primary (`.button--primary`):** `--ink` 배경, `--ink-on` 텍스트, `1px solid var(--ink)` 테두리, `font-weight: 700`.
 - **Hover / Active / Disabled:** 호버 시 `--shell-soft` 배경, 클릭 시 `translateY(1px)`, 비활성 시 `opacity: 0.5` + `cursor: not-allowed`.
@@ -278,7 +286,7 @@ TripFlow는 **종이 톤 층위 + 1px 헤어라인 구분선**을 기본으로 �
 - **Motion:** `SampleDayBoard`의 노선은 `draw-line`(`1400ms cubic-bezier(0.16, 1, 0.3, 1)`)으로 그려지며, `prefers-reduced-motion: reduce`에서 모든 전환·애니메이션을 `0.01ms`로 비활성화한다.
 
 ### Browser Surfaces
-기본 브라우저 스타일도 팔레트에 맞춰 통일한다(`global.css:4685-4710`).
+기본 브라우저 스타일도 팔레트에 맞춰 통일한다(`apps/web/src/styles/global.css`의 `::selection`, `:focus-visible`, `*` 스크롤바, `a` 규칙).
 - `::selection`: `--d5` 45% 혼합 배경 + `--ink` 텍스트.
 - `:focus-visible`: `2px solid var(--focus)`, `outline-offset: 2px`, `border-radius: var(--r-sm)`.
 - Scrollbars: `scrollbar-color: var(--rule-strong) transparent; scrollbar-width: thin;`.
@@ -299,3 +307,19 @@ TripFlow는 **종이 톤 층위 + 1px 헤어라인 구분선**을 기본으로 �
 - **Don't** 둥근 박스나 필터 항목 한쪽 면에만 세로 강조 막대(`border-left: 3px solid ...`)를 붙이지 않는다.
 - **Don't** `global.css`의 `--d1`~`--d6` 노선 색상을 무시하고 별도 Tailwind 기본 팔레트(`#2563eb`, `#f97316` 등)를 하드코딩하지 않는다.
 - **Don't** 유리 효과(`backdrop-filter`), 배경 블러 오브, 0-오프셋 네온/색상 후광 그림자를 표면에 추가하지 않는다.
+
+## Raster Provenance (Unsplash)
+
+앱이 직접 번들하는 로컬 래스터 파일은 없으며, 화면에 사용하는 외부 사진은 모두 코드에 명시된 Unsplash CDN(`https://images.unsplash.com/photo-<id>`, Unsplash License) URL이다. 개별 촬영자 표기는 코드에 포함되어 있지 않으므로 추측해 적지 않고, 실제 코드에 등재된 photo ID와 사용 위치를 기준으로 출처를 관리한다.
+
+| 사용 위치 | 코드 파일 | Unsplash Photo ID |
+|---|---|---|
+| 홈 히어로 (`.home-hero`) | `apps/web/src/pages/HomePage.tsx` | `photo-1469854523086-cc02fe5d8800` |
+| 홈 샘플 슬라이드 (`sampleSlideSpecs`) | `apps/web/src/components/home/DestinationSlides.tsx` | `photo-1507525428034-b723cf961d3e`, `photo-1501785888041-af3ef285b470`, `photo-1499856871958-5b9627545d1a`, `photo-1509042239860-f550ce710b93`, `photo-1500530855697-b586d89ba3ee`, `photo-1500534314209-a25ddb2bd429` |
+| 커뮤니티 카드 갤러리 (`imageSets.urban`) | `apps/web/src/components/cards/RouteMarketCard.tsx` | `photo-1499856871958-5b9627545d1a`, `photo-1500530855697-b586d89ba3ee`, `photo-1469854523086-cc02fe5d8800`, `photo-1480714378408-67cf0d13bc1b`, `photo-1486299267070-83823f5448dd` |
+| 커뮤니티 카드 갤러리 (`imageSets.cafe`) | `apps/web/src/components/cards/RouteMarketCard.tsx` | `photo-1509042239860-f550ce710b93`, `photo-1495474472287-4d71bcdd2085`, `photo-1445116572660-236099ec97a0`, `photo-1453614512568-c4024d13c247`, `photo-1511920170033-f8396924c348` |
+| 커뮤니티 카드 갤러리 (`imageSets.walking`) | `apps/web/src/components/cards/RouteMarketCard.tsx` | `photo-1500534314209-a25ddb2bd429`, `photo-1527631746610-bca00a040d60`, `photo-1476514525535-07fb3b4ae5f1`, `photo-1501785888041-af3ef285b470`, `photo-1500534623283-312aade485b7` |
+| 커뮤니티 카드 갤러리 (`imageSets.coast`) | `apps/web/src/components/cards/RouteMarketCard.tsx` | `photo-1507525428034-b723cf961d3e`, `photo-1500375592092-40eb2168fd21`, `photo-1519046904884-53103b34b206`, `photo-1505142468610-359e7d316be0`, `photo-1506929562872-bb421503ef21`, `photo-1510414842594-a61c69b5ae57`, `photo-1471922694854-ff1b63b20054`, `photo-1473116763249-2faaef81ccda`, `photo-1520942702018-0862200e6873` |
+| 커뮤니티 홋카이도 드라이브 (`scenicDriveImages`) | `apps/web/src/components/cards/RouteMarketCard.tsx` | `photo-1476514525535-07fb3b4ae5f1`, `photo-1501785888041-af3ef285b470`, `photo-1500534314209-a25ddb2bd429`, `photo-1500534623283-312aade485b7` |
+| 스타일시트 테마 폴백 배경 | `apps/web/src/styles/global.css` | `photo-1499856871958-5b9627545d1a`, `photo-1509042239860-f550ce710b93`, `photo-1469854523086-cc02fe5d8800`, `photo-1507525428034-b723cf961d3e`, `photo-1500530855697-b586d89ba3ee`, `photo-1495474472287-4d71bcdd2085`, `photo-1500534314209-a25ddb2bd429`, `photo-1501785888041-af3ef285b470` |
+| API 인기 코스 기본 썸네일 (`getCommunityThemeImage`) | `apps/api/src/modules/content/content.repository.js` | `photo-1509042239860-f550ce710b93`, `photo-1495474472287-4d71bcdd2085`, `photo-1500534314209-a25ddb2bd429`, `photo-1501785888041-af3ef285b470`, `photo-1507525428034-b723cf961d3e`, `photo-1500530855697-b586d89ba3ee`, `photo-1499856871958-5b9627545d1a` |

@@ -17,7 +17,7 @@ Constraints: keep every route, API call and behaviour; EN default with KO toggle
 
 THESIS: A trip is a set of transit lines, one per day, drawn in a traveller's field notebook. Opens on Home with a full-bleed travel van photo hero without floating glass cards (user decision 2026-12-06: "이미지 살리면서 더 여행스럽게"), then shifts immediately into the paper-and-ink notebook grammar across the flow rail, route shelves, and workspaces.
 
-OWN-WORLD: Pinned by the user: paper ground, ink text, day colours, map at the centre. Rendered as a field notebook crossed with a metro map: grey-warm paper (#F3F0E8) with a faint 8 px dot grid in work areas, blue-black ink (#1C2733) for text and the shell bar, hairline rules instead of floating cards, and six saturated day lines (vermilion, cobalt, pine, plum, saffron, teal) that always travel with a "D1" label. Pretendard for UI, tabular figures for times and distances.
+OWN-WORLD: Pinned by the user: paper ground, ink text, day colours, map at the centre. Rendered as a field notebook crossed with a metro map: grey-warm paper (#F3F0E8) with a faint 16 px dot grid in work areas, blue-black ink (#1C2733) for text and the shell bar, hairline rules instead of floating cards, and six saturated day lines (vermilion, cobalt, pine, plum, saffron, teal) that always travel with a "D1" label. Pretendard for UI, tabular figures for times and distances.
 
 STORY: The visitor sees the four-station flow line, learns that a video becomes places and places become day lines, opens a demo route, and can start their own.
 
