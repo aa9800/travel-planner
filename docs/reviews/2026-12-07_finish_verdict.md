@@ -34,3 +34,13 @@
 | F10 | `5403417` | `weather forecast range F10: handles local midnight and year rollover boundaries accurately`, `auth session F10: GET /api/auth/session returns unauthenticated for blocked user and invalid cookie` |
 | F11 | `2679000` | `localization F11: community detail comments localize demo author nickname_en on en and keep regular users intact` |
 | F12 | `0bbf35f` | 문서 수정 (`apps/web/DESIGN.md` `## Raster Provenance (Unsplash)`, `docs/reviews/2026-12-07_impeccable-finish.md` `## verdict (수정 후 재캡처 기준)`) |
+
+## 재검수(agy 단독, tripflow-finish-fix)
+
+- 출처: `/home/yyy/agy-reviews/20261207-104023_tripflow-finish-fix.md`
+
+| # | 지적(출처) | 판정 | 근거 | 처리 |
+|---|---|---|---|---|
+| R1 | `DESIGN.md`의 `components.nav-link`가 `typography.label`(`0.8125rem`)·`ink-on`으로 기재되어 `global.css:4807-4837`(`.nav__link`: `0.9rem`, `600`, 기본 `color-mix(in srgb, var(--ink-on) 72%, transparent)`, hover/active `var(--ink-on)`)와 불일치 (agy) | [맞음] | `apps/web/src/styles/global.css:4807-4837` 확인 | `apps/web/DESIGN.md`의 `components.nav-link`를 `fontSize: "0.9rem"`, `fontWeight: 600`, `textColor: "color-mix(in srgb, var(--ink-on) 72%, transparent)"`, `hoverTextColor`/`activeTextColor: "{colors.ink-on}"`로 수정 |
+| R2 | `docs/reviews/2026-12-07_impeccable-finish.md` 첫 줄 `disposition: fix`와 하단 `verdict`의 `pass`가 상충하고 리뷰어 어휘(`recapture`/`rebuild`/`fix`/`ship`)와 어긋남 (agy) | [맞음] | `docs/reviews/2026-12-07_impeccable-finish.md:1,57-59` 확인 | 첫 줄을 `initial disposition: fix`로 바꾸고 하단 `verdict` 최종 판정을 `ship`으로 변경하며 수정·재캡처·문서 동기화 근거와 미검토 범위를 함께 기재 |
+| R3 | `community.repository.js`의 `createCommunityRouteComment` 반환 조회가 `u.nickname AS author`만 조회하고 `lang`을 전달하지 않아 영어 화면 데모 계정 댓글 작성 응답과 재조회 응답의 작성자명이 불일치 (agy) | [맞음] | `community.repository.js:1135-1159`, `community.routes.js:134-138` 확인 | 공통 함수 `queryLocalizedComments`로 상세 조회와 댓글 생성 직후 반환 조회의 `executeLocalizedQuery` 경로·`lang` 매핑을 통합하고 `community.routes.js`에서 `resolveRequestLang(req)`를 전달. 시험 `localization F11: createCommunityRouteComment localizes demo author nickname_en on en and falls back without 015` 추가 |

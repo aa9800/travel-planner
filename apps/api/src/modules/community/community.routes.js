@@ -135,6 +135,7 @@ communityRouter.post("/routes/:routeId/comments", requireAuth, async (req, res, 
       req.auth.userId,
       req.params.routeId,
       req.body?.content,
+      resolveRequestLang(req),
     );
 
     if (!result) {

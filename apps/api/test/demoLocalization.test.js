@@ -12,9 +12,12 @@ const { resolveRequestLang, pickLocalizedText } = await import("../src/lib/reque
 const { getHomeContent, getCommunityRoutes: getHomeCommunityRoutes, getMySummary } = await import(
   "../src/modules/content/content.repository.js"
 );
-const { listCommunityRoutes, getCommunityRouteDetail, publishCommunityRoute } = await import(
-  "../src/modules/community/community.repository.js"
-);
+const {
+  createCommunityRouteComment,
+  listCommunityRoutes,
+  getCommunityRouteDetail,
+  publishCommunityRoute,
+} = await import("../src/modules/community/community.repository.js");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationPath = join(
@@ -788,4 +791,89 @@ test("localization F11: community detail comments localize demo author nickname_
   const koDetail = await getCommunityRouteDetail("16010", null, "ko");
   assert.equal(koDetail.commentItems[0].author, "주말드라이버");
   assert.equal(koDetail.commentItems[1].author, "일반유저");
+});
+
+test("localization F11: createCommunityRouteComment localizes demo author nickname_en on en and falls back without 015", async () => {
+  const calls = installFakeDb((sql, params) => {
+    if (/SELECT id\s+FROM community_routes/.test(sql)) {
+      return [[{ id: 16010 }]];
+    }
+    if (/SELECT comment_count FROM community_routes/.test(sql)) {
+      return [[{ comment_count: 4 }]];
+    }
+    if (/FROM community_route_comments crc/.test(sql) && /WHERE crc\.id = \?/.test(sql)) {
+      const hasNicknameEn = /\bnickname_en\b/.test(sql);
+      return [[{
+        id: params[0],
+        user_id: 12001,
+        content: "좋은 코스네요",
+        created_at: "2026-06-10 12:30:00",
+        author: "주말드라이버",
+        ...(hasNicknameEn ? { author_en: "Weekend Driver" } : {}),
+      }]];
+    }
+    return [[]];
+  });
+
+  const enCreated = await createCommunityRouteComment(12001, "16010", "좋은 코스네요", "en");
+  assert.equal(enCreated.comment.author, "Weekend Driver");
+  assert.equal(enCreated.comment.isMine, true);
+  assert.equal(enCreated.commentCount, 4);
+  assert.ok(calls.some((c) => /FROM community_route_comments crc/.test(c.sql) && /\bnickname_en\b/.test(c.sql)));
+
+  const koCreated = await createCommunityRouteComment(12001, "16010", "좋은 코스네요", "ko");
+  assert.equal(koCreated.comment.author, "주말드라이버");
+
+  // Regular user without nickname_en keeps original nickname on en
+  installFakeDb((sql, params) => {
+    if (/SELECT id\s+FROM community_routes/.test(sql)) {
+      return [[{ id: 16010 }]];
+    }
+    if (/SELECT comment_count FROM community_routes/.test(sql)) {
+      return [[{ comment_count: 5 }]];
+    }
+    if (/FROM community_route_comments crc/.test(sql) && /WHERE crc\.id = \?/.test(sql)) {
+      return [[{
+        id: params[0],
+        user_id: 5001,
+        content: "직접 쓴 댓글",
+        created_at: "2026-06-10 12:31:00",
+        author: "일반유저",
+        author_en: null,
+      }]];
+    }
+    return [[]];
+  });
+
+  const regularEnCreated = await createCommunityRouteComment(5001, "16010", "직접 쓴 댓글", "en");
+  assert.equal(regularEnCreated.comment.author, "일반유저");
+
+  // Pre-015 DB fallback when u.nickname_en column does not exist
+  installFakeDb((sql, params) => {
+    if (/\bnickname_en\b/.test(sql)) {
+      const error = new Error("Unknown column 'u.nickname_en' in 'field list'");
+      error.code = "ER_BAD_FIELD_ERROR";
+      error.errno = 1054;
+      throw error;
+    }
+    if (/SELECT id\s+FROM community_routes/.test(sql)) {
+      return [[{ id: 16010 }]];
+    }
+    if (/SELECT comment_count FROM community_routes/.test(sql)) {
+      return [[{ comment_count: 6 }]];
+    }
+    if (/FROM community_route_comments crc/.test(sql) && /WHERE crc\.id = \?/.test(sql)) {
+      return [[{
+        id: params[0],
+        user_id: 12001,
+        content: "좋은 코스네요",
+        created_at: "2026-06-10 12:32:00",
+        author: "주말드라이버",
+      }]];
+    }
+    return [[]];
+  });
+
+  const fallbackCreated = await createCommunityRouteComment(12001, "16010", "좋은 코스네요", "en");
+  assert.equal(fallbackCreated.comment.author, "주말드라이버");
 });

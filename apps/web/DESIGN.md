@@ -125,8 +125,11 @@ components:
     textColor: "{colors.ink-on}"
     height: "56px"
   nav-link:
-    textColor: "{colors.ink-on}"
-    typography: "{typography.label}"
+    textColor: "color-mix(in srgb, var(--ink-on) 72%, transparent)"
+    hoverTextColor: "{colors.ink-on}"
+    activeTextColor: "{colors.ink-on}"
+    fontSize: "0.9rem"
+    fontWeight: 600
     padding: "0 14px"
   lang-toggle-active:
     backgroundColor: "{colors.ink-on}"

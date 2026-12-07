@@ -1,4 +1,4 @@
-disposition: fix
+initial disposition: fix
 
 증거·누락 입력: `.impeccable/review/desktop.png`·`mobile.png` 대신 `docs/screenshots/`(`home.png`, `community.png`, `community-mobile.png`, `planner.png`, `extractor.png`)를 증거로 사용했으며, QUALITY BAR 카드·hook/detector 출력·`home`/`planner`/`extractor` 모바일 캡처·`impeccable concept-seed` 검증은 제공되지 않아 미검토함.
 
@@ -56,7 +56,7 @@ disposition: fix
 
 ## verdict (수정 후 재캡처 기준)
 
-- **최종 판정:** `pass` (조건부: `home`/`planner`/`extractor` 모바일 캡처와 QUALITY BAR 카드는 이번 캡처 세트 범위 밖으로 미검토)
+- **최종 판정:** `ship` (수정 후 재캡처 기준: `material_fixes` 1번은 2026-12-06 사용자 결정에 맞춰 계약 문서를 동기화했고 2~8번은 코드 수정 및 재캡처 5종에 모두 반영했으며 `FINISH` 계약 문서 요건도 충족함. 단, `home`/`planner`/`extractor` 모바일 캡처와 QUALITY BAR 카드는 이번 캡처 세트 범위 밖으로 미검토)
 - **근거 캡처:** `7447451`·`e5d7737`에서 재캡처한 `docs/screenshots/home.png`, `docs/screenshots/planner.png`, `docs/screenshots/community.png`, `docs/screenshots/community-mobile.png`, `docs/screenshots/extractor.png` (Japan 지역 기준)
 - **항목별 확인:**
   - `material_fixes` 1번: 2026-12-06 사용자 결정("이미지 살리면서 더 여행스럽게")에 맞춰 `apps-web.md`·`DESIGN.md` 계약 문서를 실제 홈 히어로 구성과 동기화함.

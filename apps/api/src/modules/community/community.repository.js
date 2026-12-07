@@ -94,6 +94,34 @@ function mapComment(row, userId = null, lang = "ko") {
   };
 }
 
+async function queryLocalizedComments(
+  executor,
+  { whereClause, orderByClause = "", limitClause = "" },
+  params,
+  userId = null,
+  lang = "ko",
+) {
+  const [commentRows] = await executeLocalizedQuery(
+    executor,
+    ({ userNicknameEn }) => `
+      SELECT
+        crc.id,
+        crc.user_id,
+        crc.content,
+        crc.created_at,
+        u.nickname AS author${userNicknameEn ? ",\n        u.nickname_en AS author_en" : ""}
+      FROM community_route_comments crc
+      INNER JOIN users u ON u.id = crc.user_id
+      WHERE ${whereClause}
+      ${orderByClause}
+      ${limitClause}
+    `,
+    params,
+  );
+
+  return commentRows.map((row) => mapComment(row, userId, lang));
+}
+
 async function getLatestTripAnalysis(connection, tripId) {
   const [analysisIdRows] = await connection.execute(
     `
@@ -321,21 +349,15 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
     [route.trip_id],
   );
 
-  const [commentRows] = await executeLocalizedQuery(
+  const commentItems = await queryLocalizedComments(
     db,
-    ({ userNicknameEn }) => `
-      SELECT
-        crc.id,
-        crc.user_id,
-        crc.content,
-        crc.created_at,
-        u.nickname AS author${userNicknameEn ? ",\n        u.nickname_en AS author_en" : ""}
-      FROM community_route_comments crc
-      INNER JOIN users u ON u.id = crc.user_id
-      WHERE crc.community_route_id = ? AND crc.status = 'active'
-      ORDER BY crc.created_at ASC, crc.id ASC
-    `,
+    {
+      whereClause: "crc.community_route_id = ? AND crc.status = 'active'",
+      orderByClause: "ORDER BY crc.created_at ASC, crc.id ASC",
+    },
     [Number(routeId)],
+    userId,
+    lang,
   );
 
   const likedRouteIds = new Set();
@@ -435,7 +457,7 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
     bookmarkedByMe: bookmarkedRouteIds.has(String(route.id)),
     days,
     travelRegion: theme.travelRegion ?? "korea",
-    commentItems: commentRows.map((row) => mapComment(row, userId, lang)),
+    commentItems,
   };
 }
 
@@ -1078,7 +1100,7 @@ export async function toggleCommunityRouteBookmark(userId, routeId) {
   }
 }
 
-export async function createCommunityRouteComment(userId, routeId, content) {
+export async function createCommunityRouteComment(userId, routeId, content, lang = "ko") {
   const db = getDbPool();
   const connection = await db.getConnection();
   const normalizedContent = normalizeCommentContent(content);
@@ -1132,20 +1154,15 @@ export async function createCommunityRouteComment(userId, routeId, content) {
       [Number(routeId)],
     );
 
-    const [commentRows] = await connection.execute(
-      `
-        SELECT
-          crc.id,
-          crc.user_id,
-          crc.content,
-          crc.created_at,
-          u.nickname AS author
-        FROM community_route_comments crc
-        INNER JOIN users u ON u.id = crc.user_id
-        WHERE crc.id = ?
-        LIMIT 1
-      `,
+    const [comment] = await queryLocalizedComments(
+      connection,
+      {
+        whereClause: "crc.id = ?",
+        limitClause: "LIMIT 1",
+      },
       [commentId],
+      userId,
+      lang,
     );
 
     const [routeCountRows] = await connection.execute(
@@ -1156,7 +1173,7 @@ export async function createCommunityRouteComment(userId, routeId, content) {
     await connection.commit();
 
     return {
-      comment: mapComment(commentRows[0], userId),
+      comment,
       commentCount: Number(routeCountRows[0]?.comment_count ?? 0),
     };
   } catch (error) {
