@@ -135,6 +135,30 @@ function pickRepresentativeWeatherCode(codes: Array<number | undefined>) {
   return [...counts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0];
 }
 
+const FORECAST_MAX_DAYS_AHEAD = 15;
+
+export function isWeatherDateInForecastRange(date: string, now: Date = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const [year, month, day] = date.split("-").map(Number);
+  const targetUtc = Date.UTC(year, month - 1, day);
+  const parsed = new Date(targetUtc);
+
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return false;
+  }
+
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((targetUtc - todayUtc) / 86_400_000);
+  return diffDays >= 0 && diffDays <= FORECAST_MAX_DAYS_AHEAD;
+}
+
 export async function fetchTripWeather({
   lat,
   lng,

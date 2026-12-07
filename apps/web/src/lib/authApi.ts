@@ -73,6 +73,29 @@ export async function register(payload: { email: string; nickname: string; passw
   }>(response);
 }
 
+export type SessionUser = {
+  userId: number;
+  email: string;
+  nickname: string;
+  provider: string;
+  status: string;
+  role: "user" | "admin";
+  createdAt: string;
+  lastLoginAt: string | null;
+};
+
+export async function fetchSession() {
+  const response = await apiFetch(`${API_BASE_URL}/auth/session`, {
+    method: "GET",
+    credentials: "include",
+  });
+
+  return parseJson<{
+    authenticated: boolean;
+    user: SessionUser | null;
+  }>(response);
+}
+
 export async function fetchMe() {
   const response = await apiFetch(`${API_BASE_URL}/auth/me`, {
     method: "GET",
@@ -80,16 +103,7 @@ export async function fetchMe() {
   });
 
   return parseJson<{
-    user: {
-      userId: number;
-      email: string;
-      nickname: string;
-      provider: string;
-      status: string;
-      role: "user" | "admin";
-      createdAt: string;
-      lastLoginAt: string | null;
-    };
+    user: SessionUser;
   }>(response);
 }
 

@@ -441,6 +441,8 @@ export const en: Record<MessageKey, string> = {
   "weather.near": "Near {name}",
   "weather.needCoords": "Coordinates near {name} are needed.",
   "weather.noPlace": "No place to check the weather for.",
+  "weather.outOfRangeTitle": "Forecast not available yet",
+  "weather.outOfRange": "Weather forecasts are available for trips within 16 days from today.",
   "weather.rainAmount": "Rain {mm} mm",
   "weather.rainChance": "Rain chance {percent}%",
   "weather.rainLow": "Low chance of rain",

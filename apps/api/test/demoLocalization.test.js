@@ -407,3 +407,132 @@ test("community publish: republishing an existing route clears stale title_en an
   assert.match(updateCall.sql, /title_en\s*=\s*NULL/i);
   assert.match(updateCall.sql, /description_en\s*=\s*NULL/i);
 });
+
+test("migration 015: adds nullable author/tag localization columns and populates demo IDs without deletes", () => {
+  const migration015Path = join(
+    here,
+    "..",
+    "src",
+    "database",
+    "sql",
+    "015_demo_author_tag_localization.sql",
+  );
+  const sql = readFileSync(migration015Path, "utf8");
+  assert.doesNotMatch(sql, /\b(DELETE|DROP|TRUNCATE)\b/i);
+  assert.match(sql, /nickname_en\s+VARCHAR\(60\)\s+NULL/i);
+  assert.match(sql, /tag_name_en\s+VARCHAR\(60\)\s+NULL/i);
+  for (let id = 12001; id <= 12010; id += 1) {
+    assert.match(sql, new RegExp(`WHEN ${id} THEN`));
+  }
+  for (let id = 18001; id <= 18040; id += 1) {
+    assert.match(sql, new RegExp(`WHEN ${id} THEN`));
+  }
+  assert.match(sql, /ELSE nickname_en/i);
+  assert.match(sql, /ELSE tag_name_en/i);
+  assert.match(sql, /UPDATE users[\s\S]*?WHERE id BETWEEN 12001 AND 12010;/i);
+  assert.match(sql, /UPDATE route_tags[\s\S]*?WHERE id BETWEEN 18001 AND 18040;/i);
+});
+
+test("localization 015: community list/detail localize demo author and tags on en while preserving user rows", async () => {
+  installFakeDb((sql) => {
+    if (/FROM community_routes cr/.test(sql) && /WHERE cr\.id = \?/.test(sql)) {
+      return [[{
+        id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        title_en: "LA Coastal Drive (2 Days)",
+        description: "LA 코스 요약",
+        description_en: "LA route summary",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 3,
+        fork_count: 17,
+        published_at: "2026-06-09 21:56:57",
+        author: "웨스트코스트러",
+        author_en: "West Coaster",
+        destination: "로스앤젤레스",
+        destination_en: "Los Angeles",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: JSON.stringify({ travelRegion: "america" }),
+      }]];
+    }
+    if (/FROM community_routes cr/.test(sql)) {
+      return [[
+        {
+          id: 16010,
+          trip_id: 13010,
+          title: "LA 해안 드라이브 2일 코스",
+          title_en: "LA Coastal Drive (2 Days)",
+          description: "LA 코스 요약",
+          description_en: "LA route summary",
+          theme: "coast",
+          like_count: 10,
+          comment_count: 3,
+          fork_count: 17,
+          published_at: "2026-06-09 21:56:57",
+          author: "웨스트코스트러",
+          author_en: "West Coaster",
+          destination: "로스앤젤레스",
+          destination_en: "Los Angeles",
+          start_date: "2026-10-01",
+          end_date: "2026-10-02",
+          days: 2,
+          theme_json: JSON.stringify({ travelRegion: "america" }),
+          thumbnail_url: null,
+        },
+        {
+          id: 99001,
+          trip_id: 99001,
+          title: "사용자 여행",
+          title_en: null,
+          description: "사용자 설명",
+          description_en: null,
+          theme: "urban",
+          like_count: 1,
+          comment_count: 0,
+          fork_count: 0,
+          published_at: "2026-06-10 12:00:00",
+          author: "김여행",
+          author_en: null,
+          destination: "부산",
+          destination_en: null,
+          start_date: "2026-06-11",
+          end_date: "2026-06-12",
+          days: 2,
+          theme_json: JSON.stringify({ travelRegion: "korea" }),
+          thumbnail_url: null,
+        },
+      ]];
+    }
+    if (/FROM route_tags/.test(sql) && /WHERE community_route_id = \?/.test(sql)) {
+      return [[
+        { tag_name: "미국", tag_name_en: "USA" },
+        { tag_name: "드라이브", tag_name_en: "Drive" },
+      ]];
+    }
+    if (/FROM route_tags/.test(sql)) {
+      return [[
+        { community_route_id: 16010, tag_name: "미국", tag_name_en: "USA" },
+        { community_route_id: 16010, tag_name: "드라이브", tag_name_en: "Drive" },
+        { community_route_id: 99001, tag_name: "내태그", tag_name_en: null },
+      ]];
+    }
+    return [[]];
+  });
+
+  const enRoutes = await listCommunityRoutes(null, "en");
+  assert.equal(enRoutes[0].author, "West Coaster");
+  assert.deepEqual(enRoutes[0].tags, ["USA", "Drive"]);
+  assert.equal(enRoutes[1].author, "김여행");
+  assert.deepEqual(enRoutes[1].tags, ["내태그"]);
+
+  const koRoutes = await listCommunityRoutes(null, "ko");
+  assert.equal(koRoutes[0].author, "웨스트코스트러");
+  assert.deepEqual(koRoutes[0].tags, ["미국", "드라이브"]);
+
+  const enDetail = await getCommunityRouteDetail("16010", null, "en");
+  assert.equal(enDetail.author, "West Coaster");
+  assert.deepEqual(enDetail.tags, ["USA", "Drive"]);
+});

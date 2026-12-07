@@ -440,6 +440,8 @@ export const ko = {
   "weather.near": "{name} 주변",
   "weather.needCoords": "{name} 주변 좌표가 필요합니다.",
   "weather.noPlace": "날씨를 볼 장소가 없습니다.",
+  "weather.outOfRangeTitle": "예보 제공 기간 밖입니다.",
+  "weather.outOfRange": "날씨 예보는 오늘부터 16일 이내 일정만 확인할 수 있습니다.",
   "weather.rainAmount": "강수량 {mm}mm",
   "weather.rainChance": "강수확률 {percent}%",
   "weather.rainLow": "강수 가능성 낮음",

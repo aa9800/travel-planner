@@ -450,3 +450,82 @@ test("G8: analyzeYoutubeVideo still includes unverified candidates even when 8 v
     env.kakao.restApiKey = prevKakao;
   }
 });
+
+test("travelRegion provider routing: korea uses Kakao first and overseas uses Google without falling back to Kakao", async () => {
+  env.kakao.restApiKey = "test-kakao-key";
+  env.googleMaps.serverApiKey = "test-google-key";
+
+  aiLabRuntime.execFile = async () => ({
+    stdout: JSON.stringify({
+      id: ID,
+      title: "Shibuya Tokyo Walk",
+      chapters: [{ title: "01. Shibuya Crossing" }],
+      subtitles: { en: [{ ext: "json3", url: "https://subs.example/en.json3" }] },
+    }),
+  });
+
+  const requestedHosts = [];
+  const googleBodies = [];
+  globalThis.fetch = async (url, init) => {
+    const urlStr = String(url);
+    if (urlStr === "https://subs.example/en.json3") {
+      return {
+        ok: true,
+        json: async () => ({
+          events: [{ segs: [{ utf8: "We walked around Shibuya Crossing." }] }],
+        }),
+      };
+    }
+    requestedHosts.push(new URL(urlStr).hostname);
+    if (urlStr.includes("places.googleapis.com")) {
+      googleBodies.push(JSON.parse(init?.body ?? "{}"));
+      return { ok: false, status: 500, json: async () => ({}) };
+    }
+    if (urlStr.includes("maps.googleapis.com")) {
+      return { ok: false, status: 500, json: async () => ({}) };
+    }
+    if (urlStr.includes("dapi.kakao.com")) {
+      return {
+        ok: true,
+        json: async () => ({
+          documents: [{
+            id: "kakao-1",
+            place_name: "시부야 크로싱 카페",
+            address_name: "서울 마포구",
+            x: "126.92",
+            y: "37.55",
+          }],
+        }),
+      };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  installFakeDb((sql) => {
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM video_extractions/.test(sql)) {
+      return [[{ nextId: 91 }]];
+    }
+    return [[]];
+  });
+
+  const japanResult = await analyzeYoutubeVideo({
+    userId: 42,
+    youtubeUrl: CANONICAL,
+    travelRegion: "japan",
+  });
+
+  assert.ok(googleBodies.some((b) => b.regionCode === "JP"), "japan must query Google Places with regionCode JP");
+  assert.ok(
+    !requestedHosts.includes("dapi.kakao.com"),
+    `overseas travelRegion='japan' must never fall back to Kakao, got hosts: ${JSON.stringify(requestedHosts)}`,
+  );
+  assert.equal(japanResult.extraction.places[0].locationStatus, "unverified");
+
+  requestedHosts.length = 0;
+  await analyzeYoutubeVideo({
+    userId: 42,
+    youtubeUrl: CANONICAL,
+    travelRegion: "korea",
+  });
+  assert.equal(requestedHosts[0], "dapi.kakao.com", "travelRegion='korea' must query Kakao first");
+});

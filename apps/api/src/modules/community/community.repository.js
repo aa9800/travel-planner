@@ -143,6 +143,7 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
         cr.fork_count,
         cr.published_at,
         u.nickname AS author,
+        u.nickname_en AS author_en,
         t.destination,
         t.destination_en,
         t.start_date,
@@ -180,7 +181,13 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
     `,
   );
 
-  const [tagRows] = await db.execute(
+  const [tagRows] = await executeLocalizedQuery(
+    db,
+    `
+      SELECT community_route_id, tag_name, tag_name_en
+      FROM route_tags
+      ORDER BY id ASC
+    `,
     `
       SELECT community_route_id, tag_name
       FROM route_tags
@@ -192,7 +199,7 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
 
   tagRows.forEach((row) => {
     const current = tagsByRouteId.get(row.community_route_id) ?? [];
-    current.push(row.tag_name);
+    current.push(pickLocalizedText(lang, row.tag_name, row.tag_name_en));
     tagsByRouteId.set(row.community_route_id, current);
   });
 
@@ -236,7 +243,7 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
       tripId: String(row.trip_id),
       title: pickLocalizedText(lang, row.title, row.title_en),
       description: pickLocalizedText(lang, row.description ?? "", row.description_en),
-      author: row.author,
+      author: pickLocalizedText(lang, row.author, row.author_en),
       likes: Number(row.like_count ?? 0),
       comments: Number(row.comment_count ?? 0),
       forkCount: Number(row.fork_count ?? 0),
@@ -271,6 +278,7 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
         cr.fork_count,
         cr.published_at,
         u.nickname AS author,
+        u.nickname_en AS author_en,
         t.destination,
         t.destination_en,
         t.start_date,
@@ -315,7 +323,14 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
     return null;
   }
 
-  const [tagRows] = await db.execute(
+  const [tagRows] = await executeLocalizedQuery(
+    db,
+    `
+      SELECT tag_name, tag_name_en
+      FROM route_tags
+      WHERE community_route_id = ?
+      ORDER BY id ASC
+    `,
     `
       SELECT tag_name
       FROM route_tags
@@ -462,7 +477,7 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
     tripId: String(route.trip_id),
     title: pickLocalizedText(lang, route.title, route.title_en),
     description: pickLocalizedText(lang, route.description ?? "", route.description_en),
-    author: route.author,
+    author: pickLocalizedText(lang, route.author, route.author_en),
     theme: mapCommunityTheme(route.theme),
     destination: localizedDestination,
     dateRange: formatDateRange(route.start_date, route.end_date),
@@ -470,7 +485,7 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
     likes: Number(route.like_count ?? 0),
     comments: Number(route.comment_count ?? 0),
     forkCount: Number(route.fork_count ?? 0),
-    tags: tagRows.map((row) => row.tag_name),
+    tags: tagRows.map((row) => pickLocalizedText(lang, row.tag_name, row.tag_name_en)),
     publishedAt: route.published_at,
     likedByMe: likedRouteIds.has(String(route.id)),
     bookmarkedByMe: bookmarkedRouteIds.has(String(route.id)),

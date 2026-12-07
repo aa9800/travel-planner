@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { UserCircle2 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { fetchMe } from "@/lib/authApi";
+import { fetchSession } from "@/lib/authApi";
 import { FlowLine, type FlowStep } from "@/components/FlowLine";
 import { useLanguage, useT, type Language } from "@/i18n/LanguageProvider";
 import type { MessageKey } from "@/i18n/ko";
@@ -39,10 +39,10 @@ export function AppShell() {
 
     async function loadAuth() {
       try {
-        const response = await fetchMe();
+        const response = await fetchSession();
 
         if (isMounted) {
-          setAuthUser(response.user);
+          setAuthUser(response.authenticated ? response.user : null);
         }
       } catch {
         if (isMounted) {

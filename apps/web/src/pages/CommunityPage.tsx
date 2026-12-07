@@ -11,6 +11,7 @@ import {
   publishCommunityRoute,
   type CommunityRouteSummary,
 } from "@/lib/contentApi";
+import { fetchSession } from "@/lib/authApi";
 import { fetchTrips, type TripListItem } from "@/lib/tripsApi";
 
 const themeOptions: Array<{
@@ -67,6 +68,13 @@ export function CommunityPage() {
 
     async function loadMyTrips() {
       try {
+        const session = await fetchSession();
+        if (!isMounted || !session.authenticated) {
+          if (isMounted) {
+            setMyTrips([]);
+          }
+          return;
+        }
         const tripsResult = await fetchTrips();
         if (isMounted) {
           setMyTrips(tripsResult.items);

@@ -20,6 +20,7 @@ import { getDayAccent } from "@/lib/dayAccent";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
 import type { PlaceDetail } from "@/lib/placesApi";
 import { buildPreviewTripDetail, reorderStops } from "@/lib/plannerPreview";
+import { fetchSession } from "@/lib/authApi";
 import {
   fetchTripDetail,
   fetchTrips,
@@ -29,7 +30,11 @@ import {
   type PlannerTripDetail,
   type TripListItem,
 } from "@/lib/tripsApi";
-import { fetchTripWeather, type TripWeather } from "@/lib/weatherApi";
+import {
+  fetchTripWeather,
+  isWeatherDateInForecastRange,
+  type TripWeather,
+} from "@/lib/weatherApi";
 
 const emptySummary = {
   totalDistanceKm: 0,
@@ -171,6 +176,7 @@ export function PlannerPage() {
   const [weather, setWeather] = useState<TripWeather | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [weatherError, setWeatherError] = useState("");
+  const [weatherOutOfRange, setWeatherOutOfRange] = useState(false);
 
   const tripId = searchParams.get("tripId");
   const dayNumber = Number(searchParams.get("day") ?? "1");
@@ -183,6 +189,19 @@ export function PlannerPage() {
       setError("");
 
       try {
+        const session = await fetchSession();
+
+        if (!isMounted) {
+          return;
+        }
+
+        if (!session.authenticated) {
+          setMyTrips([]);
+          setTripDetail(null);
+          setError(localizeServerMessage("로그인이 필요합니다.", "planner.loadError"));
+          return;
+        }
+
         const tripList = await fetchTrips();
 
         if (!isMounted) {
@@ -233,6 +252,7 @@ export function PlannerPage() {
     if (!weatherPoint) {
       setWeather(null);
       setWeatherError("");
+      setWeatherOutOfRange(false);
       setWeatherLoading(false);
       return;
     }
@@ -242,6 +262,15 @@ export function PlannerPage() {
       Math.max(0, (tripDetail?.selectedDayNumber ?? 1) - 1),
     );
 
+    if (!isWeatherDateInForecastRange(weatherDate)) {
+      setWeather(null);
+      setWeatherError("");
+      setWeatherOutOfRange(true);
+      setWeatherLoading(false);
+      return;
+    }
+
+    setWeatherOutOfRange(false);
     setWeatherLoading(true);
     setWeatherError("");
 
@@ -555,6 +584,7 @@ export function PlannerPage() {
             weather={weather}
             loading={weatherLoading}
             error={weatherError}
+            outOfRange={weatherOutOfRange}
             locationName={weatherLocationName}
           />
         </section>

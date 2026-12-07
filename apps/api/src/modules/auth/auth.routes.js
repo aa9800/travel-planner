@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
 import { clearSessionCookie, setSessionCookie } from "./auth.cookies.js";
-import { requireAuth } from "./auth.middleware.js";
+import { requireAuth, resolveOptionalAuth } from "./auth.middleware.js";
 import {
   changeCurrentUserPassword,
   deleteCurrentUserAccount,
@@ -74,6 +74,37 @@ authRouter.post("/login", async (req, res, next) => {
     res.status(200).json({
       message: "로그인에 성공했습니다.",
       user: result.user,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.get("/session", async (req, res, next) => {
+  try {
+    const resolved = await resolveOptionalAuth(req);
+
+    if (!resolved) {
+      res.status(200).json({
+        authenticated: false,
+        user: null,
+      });
+      return;
+    }
+
+    const { session, user } = resolved;
+    res.status(200).json({
+      authenticated: true,
+      user: {
+        userId: user.id,
+        email: user.email,
+        nickname: user.nickname,
+        provider: user.provider,
+        status: user.status,
+        role: user.role,
+        createdAt: session.createdAt,
+        lastLoginAt: user.lastLoginAt,
+      },
     });
   } catch (error) {
     next(error);

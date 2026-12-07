@@ -6320,6 +6320,11 @@ html {
   text-anchor: middle;
 }
 
+.schematic-map__label-bg {
+  fill: var(--paper);
+  fill-opacity: 0.92;
+}
+
 .schematic-map__label {
   fill: var(--ink);
   font-size: 12px;

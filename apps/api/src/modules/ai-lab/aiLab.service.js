@@ -1412,20 +1412,15 @@ export function inferTravelRegionsFromText(text) {
 }
 
 function getValidationRegions(primaryRegion, text) {
-  const inferredRegions = inferTravelRegionsFromText(text);
-  const orderedRegions = [
-    primaryRegion,
-    ...inferredRegions,
-    "korea",
-    "japan",
-    "southeast_asia",
-    "europe",
-    "america",
-    "greater_china",
-    "oceania",
-  ];
+  const normalizedPrimary = primaryRegion || "korea";
+  if (normalizedPrimary === "korea") {
+    return ["korea"];
+  }
 
-  return [...new Set(orderedRegions)];
+  const inferredOverseas = inferTravelRegionsFromText(text).filter(
+    (region) => region !== "korea",
+  );
+  return [...new Set([normalizedPrimary, ...inferredOverseas])];
 }
 
 async function resolveGooglePlace(query, travelRegion) {

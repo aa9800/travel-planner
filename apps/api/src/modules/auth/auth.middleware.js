@@ -2,6 +2,23 @@ import { env } from "../../config/env.js";
 import { findUserById } from "./auth.repository.js";
 import { getUserSession } from "./session.store.js";
 
+export async function resolveOptionalAuth(req) {
+  const sessionId = req.cookies?.[env.session.cookieName];
+  const session = await getUserSession(sessionId);
+
+  if (!session) {
+    return null;
+  }
+
+  const user = await findUserById(session.userId);
+
+  if (!user || user.status !== "active") {
+    return null;
+  }
+
+  return { session, user };
+}
+
 export async function requireAuth(req, _res, next) {
   try {
     const sessionId = req.cookies?.[env.session.cookieName];

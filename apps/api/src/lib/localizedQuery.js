@@ -25,7 +25,8 @@ export function isUnknownLocalizedColumnError(error) {
  */
 export async function executeLocalizedQuery(executor, localizedSql, fallbackSql, params = []) {
   const executeFn = typeof executor?.execute === "function" ? executor.execute : null;
-  const cached = executeFn ? executorSupportCache.get(executeFn) : null;
+  const perQueryMap = executeFn ? executorSupportCache.get(executeFn) : null;
+  const cached = perQueryMap?.get(localizedSql) ?? null;
 
   if (cached && cached.expiresAt > Date.now() && cached.supported === false) {
     return executor.execute(fallbackSql, params);
@@ -39,7 +40,12 @@ export async function executeLocalizedQuery(executor, localizedSql, fallbackSql,
     }
 
     if (executeFn) {
-      executorSupportCache.set(executeFn, {
+      let map = executorSupportCache.get(executeFn);
+      if (!map) {
+        map = new Map();
+        executorSupportCache.set(executeFn, map);
+      }
+      map.set(localizedSql, {
         supported: false,
         expiresAt: Date.now() + LOCALIZED_SUPPORT_TTL_MS,
       });

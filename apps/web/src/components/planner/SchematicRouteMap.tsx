@@ -11,10 +11,13 @@ type SchematicRouteMapProps = {
 };
 
 type Box = { x1: number; y1: number; x2: number; y2: number };
+type Point2D = { x: number; y: number };
 
 const PAD = 40;
 const RADIUS = 11;
 const LABEL_HEIGHT = 16;
+const LABEL_PAD_X = 4;
+const LABEL_PAD_Y = 2;
 const LABEL_CHAR = 7.4; // rough width of one character at the label size; Hangul is wider
 const FALLBACK = { width: 640, height: 360 };
 
@@ -26,6 +29,36 @@ function labelWidth(text: string) {
 
 function overlaps(a: Box, b: Box) {
   return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+}
+
+export function segmentIntersectsBox(a: Point2D, b: Point2D, box: Box): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const checks: Array<[number, number]> = [
+    [-dx, a.x - box.x1],
+    [dx, box.x2 - a.x],
+    [-dy, a.y - box.y1],
+    [dy, box.y2 - a.y],
+  ];
+
+  for (const [p, q] of checks) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+  }
+
+  return t0 <= t1;
 }
 
 // Drawn from the stops' own coordinates when no map provider can load (for example, no API key),
@@ -72,8 +105,20 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
       y: offsetY + (ys[index] - minY) * scale,
     }));
 
+    const daySegments: Array<{ a: Point2D; b: Point2D }> = [];
+    const pointsByDay = new Map<number, typeof points>();
+    points.forEach((point) => {
+      const day = point.stop.dayNumber ?? 1;
+      pointsByDay.set(day, [...(pointsByDay.get(day) ?? []), point]);
+    });
+    pointsByDay.forEach((dayPoints) => {
+      for (let i = 0; i < dayPoints.length - 1; i += 1) {
+        daySegments.push({ a: dayPoints[i], b: dayPoints[i + 1] });
+      }
+    });
+
     // Every marker is an obstacle; each label takes the first side (right, left, below, above)
-    // that stays inside the frame and clear of markers and earlier labels.
+    // that stays inside the frame and clear of markers, earlier labels, and route lines.
     const taken: Box[] = points.map((p) => ({
       x1: p.x - RADIUS,
       y1: p.y - RADIUS,
@@ -98,7 +143,12 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
       const boxFor = (c: (typeof candidates)[number]): Box => {
         const left = c.anchor === "start" ? point.x + c.x : c.anchor === "end" ? point.x + c.x - w : point.x - w / 2;
         const top = point.y + c.y - LABEL_HEIGHT / 2;
-        return { x1: left, y1: top, x2: left + w, y2: top + LABEL_HEIGHT };
+        return {
+          x1: left - LABEL_PAD_X,
+          y1: top - LABEL_PAD_Y,
+          x2: left + w + LABEL_PAD_X,
+          y2: top + LABEL_HEIGHT + LABEL_PAD_Y,
+        };
       };
       const inside = (b: Box) => b.x1 >= 2 && b.x2 <= width - 2 && b.y1 >= 2 && b.y2 <= height - 2;
       const ownMarker = taken[pointIndex];
@@ -110,6 +160,11 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
         for (const t of taken) {
           if (isOwnMarker(t) || !overlaps(b, t)) continue;
           total += (Math.min(b.x2, t.x2) - Math.max(b.x1, t.x1)) * (Math.min(b.y2, t.y2) - Math.max(b.y1, t.y1));
+        }
+        for (const seg of daySegments) {
+          if (segmentIntersectsBox(seg.a, seg.b, b)) {
+            total += 500;
+          }
         }
         return total;
       };
@@ -123,8 +178,18 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
         }
         if (value === 0) break;
       }
-      taken.push(boxFor(choice));
-      return { ...point, label: choice };
+      const chosenBox = boxFor(choice);
+      taken.push(chosenBox);
+      return {
+        ...point,
+        label: choice,
+        labelRect: {
+          x: chosenBox.x1 - point.x,
+          y: chosenBox.y1 - point.y,
+          width: chosenBox.x2 - chosenBox.x1,
+          height: chosenBox.y2 - chosenBox.y1,
+        },
+      };
     });
 
     const days = new Map<number, typeof placed>();
@@ -151,36 +216,55 @@ export function SchematicRouteMap({ stops, note }: SchematicRouteMapProps) {
           role="img"
           aria-label={summary}
         >
-          {layout.map(([day, points]) => {
-            const color = getDayAccent(day).solid;
-            return (
-              <g key={day}>
-                <polyline
-                  className="schematic-map__line"
-                  points={points.map((point) => `${point.x},${point.y}`).join(" ")}
-                  stroke={color}
-                />
-                {points.map((point, index) => (
-                  <g key={point.stop.id} transform={`translate(${point.x} ${point.y})`}>
-                    <title>{`Day ${day} · ${index + 1}. ${point.stop.name}`}</title>
-                    <circle className="schematic-map__stop" r={RADIUS} stroke={color} />
-                    <text className="schematic-map__num" fill={color} dy="4">
-                      {index + 1}
-                    </text>
-                    <text
-                      className="schematic-map__label"
-                      x={point.label.x}
-                      y={point.label.y}
-                      dy="4.5"
-                      textAnchor={point.label.anchor}
-                    >
-                      {point.stop.name}
-                    </text>
-                  </g>
-                ))}
-              </g>
-            );
-          })}
+          <g className="schematic-map__lines">
+            {layout.map(([day, points]) => (
+              <polyline
+                key={day}
+                className="schematic-map__line"
+                points={points.map((point) => `${point.x},${point.y}`).join(" ")}
+                stroke={getDayAccent(day).solid}
+              />
+            ))}
+          </g>
+          <g className="schematic-map__stops">
+            {layout.map(([day, points]) => {
+              const color = getDayAccent(day).solid;
+              return points.map((point, index) => (
+                <g key={point.stop.id} transform={`translate(${point.x} ${point.y})`}>
+                  <title>{`Day ${day} · ${index + 1}. ${point.stop.name}`}</title>
+                  <circle className="schematic-map__stop" r={RADIUS} stroke={color} />
+                  <text className="schematic-map__num" fill={color} dy="4">
+                    {index + 1}
+                  </text>
+                </g>
+              ));
+            })}
+          </g>
+          <g className="schematic-map__labels">
+            {layout.map(([day, points]) =>
+              points.map((point) => (
+                <g key={`${day}-${point.stop.id}-label`} transform={`translate(${point.x} ${point.y})`}>
+                  <rect
+                    className="schematic-map__label-bg"
+                    x={point.labelRect.x}
+                    y={point.labelRect.y}
+                    width={point.labelRect.width}
+                    height={point.labelRect.height}
+                    rx="3"
+                  />
+                  <text
+                    className="schematic-map__label"
+                    x={point.label.x}
+                    y={point.label.y}
+                    dy="4.5"
+                    textAnchor={point.label.anchor}
+                  >
+                    {point.stop.name}
+                  </text>
+                </g>
+              )),
+            )}
+          </g>
           <g
             className="schematic-map__compass"
             transform={`translate(${size.width - 24} 30)`}

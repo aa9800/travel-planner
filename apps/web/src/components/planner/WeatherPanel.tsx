@@ -6,6 +6,7 @@ type WeatherPanelProps = {
   weather: TripWeather | null;
   loading: boolean;
   error?: string;
+  outOfRange?: boolean;
   locationName?: string;
 };
 
@@ -23,7 +24,7 @@ function formatWeatherDate(dateValue: string | undefined, locale: string) {
   return date.toLocaleDateString(locale, { month: "long", day: "numeric" });
 }
 
-export function WeatherPanel({ weather, loading, error, locationName }: WeatherPanelProps) {
+export function WeatherPanel({ weather, loading, error, outOfRange, locationName }: WeatherPanelProps) {
   const t = useT();
   const locale = useLocale();
   return (
@@ -51,7 +52,14 @@ export function WeatherPanel({ weather, loading, error, locationName }: WeatherP
         </article>
       ) : null}
 
-      {!loading && !error && !weather ? (
+      {!loading && !error && outOfRange ? (
+        <article className="weather-card">
+          <strong>{t("weather.outOfRangeTitle")}</strong>
+          <p>{t("weather.outOfRange")}</p>
+        </article>
+      ) : null}
+
+      {!loading && !error && !outOfRange && !weather ? (
         <article className="weather-card">
           <strong>{t("weather.noPlace")}</strong>
           <p>{locationName ? t("weather.needCoords", { name: locationName }) : t("weather.addPlace")}</p>
