@@ -16,7 +16,7 @@ import { JourneyAnchorCard } from "@/components/planner/JourneyAnchorCard";
 import { PlannerCanvas } from "@/components/planner/PlannerCanvas";
 import { TimelineStopCard } from "@/components/planner/TimelineStopCard";
 import { WeatherPanel } from "@/components/planner/WeatherPanel";
-import { getDayAccent } from "@/lib/dayAccent";
+import { DAY_LINE_VARS, getDayAccent } from "@/lib/dayAccent";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
 import type { PlaceDetail } from "@/lib/placesApi";
 import { buildPreviewTripDetail, reorderStops } from "@/lib/plannerPreview";
@@ -440,7 +440,6 @@ export function PlannerPage() {
       <div className="planner-layout">
         <section className="planner-sidebar">
           <div className="planner-sidebar__top planner-sidebar__top--stack">
-            <span className="status-chip">{t("planner.viewMode")}</span>
             <div className="planner-trip-picker">
               <label>{t("planner.currentTrip")}</label>
               <strong>{tripDetail ? tripDetail.trip.title : loading ? t("common.loading") : "-"}</strong>
@@ -461,31 +460,23 @@ export function PlannerPage() {
               </span>
             </div>
 
-              <div className="day-switcher">
-                {(tripDetail?.days ?? []).map((day) => (
+            <div className="day-switcher">
+              {(tripDetail?.days ?? []).map((day) => {
+                const isActive = day.dayNumber === tripDetail?.selectedDayNumber;
+                const dayVar = DAY_LINE_VARS[Math.max(0, day.dayNumber - 1) % DAY_LINE_VARS.length];
+                return (
                   <button
                     key={day.id}
-                    className={day.dayNumber === tripDetail?.selectedDayNumber ? "is-active" : ""}
-                    style={{
-                      color:
-                        day.dayNumber === tripDetail?.selectedDayNumber
-                          ? "#ffffff"
-                          : getDayAccent(day.dayNumber).text,
-                      background:
-                        day.dayNumber === tripDetail?.selectedDayNumber
-                          ? getDayAccent(day.dayNumber).solid
-                          : getDayAccent(day.dayNumber).soft,
-                      border: `1px solid ${getDayAccent(day.dayNumber).border}`,
-                      boxShadow:
-                        day.dayNumber === tripDetail?.selectedDayNumber
-                          ? `0 10px 20px ${getDayAccent(day.dayNumber).glow}`
-                          : "none",
-                    }}
+                    type="button"
+                    className={`day-chip day-switcher__btn${isActive ? " is-active" : ""}`}
+                    style={{ ["--day" as string]: dayVar } as CSSProperties}
+                    aria-pressed={isActive}
                     onClick={() => handleDayChange(day.dayNumber)}
                   >
-                    {day.dayNumber}
-                </button>
-              ))}
+                    {`D${day.dayNumber}`}
+                  </button>
+                );
+              })}
             </div>
           </article>
 
@@ -591,16 +582,8 @@ export function PlannerPage() {
 
         <div className="planner-main">
           <article className="planner-editor-card planner-vault">
-            <div className="planner-section-title">
-              <h2>{t("planner.vault.title")}</h2>
-              <span className="planner-muted">
-                {savedTrips.length > 0 ? t("planner.vault.count", { count: savedTrips.length }) : t("planner.vault.none")}
-              </span>
-            </div>
-
             <div className="planner-vault__current">
-              <div>
-                <span className="planner-vault__caption">{t("planner.vault.viewing")}</span>
+              <div className="planner-vault__summary">
                 <strong>{currentTripItem?.title ?? tripDetail?.trip.title ?? t("planner.vault.noneSelected")}</strong>
                 <p>
                   {currentTripItem
@@ -612,9 +595,20 @@ export function PlannerPage() {
               </div>
 
               <div className="planner-vault__current-actions">
-                {currentTripItem ? (
-                  <span className="planner-vault__current-badge">{t("planner.vault.viewing")}</span>
-                ) : null}
+                <button
+                  type="button"
+                  className="planner-vault__toggle"
+                  onClick={() => setIsVaultOpen((current) => !current)}
+                  disabled={savedTrips.length === 0}
+                  aria-expanded={isVaultOpen}
+                >
+                  <span>
+                    {savedTrips.length > 0
+                      ? `${isVaultOpen ? t("planner.vault.closeList") : t("planner.vault.openList")} (${savedTrips.length})`
+                      : t("planner.vault.none")}
+                  </span>
+                  {isVaultOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                </button>
                 {tripId ? (
                   <button
                     type="button"
@@ -628,23 +622,6 @@ export function PlannerPage() {
                 ) : null}
               </div>
             </div>
-
-            <button
-              type="button"
-              className="planner-vault__toggle"
-              onClick={() => setIsVaultOpen((current) => !current)}
-              disabled={savedTrips.length === 0}
-            >
-              <span>{isVaultOpen ? t("planner.vault.closeList") : t("planner.vault.openList")}</span>
-              {isVaultOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-
-            {savedTrips.length === 0 ? (
-              <div className="planner-empty">
-                <strong>{t("planner.vault.emptyTitle")}</strong>
-                <p>{t("planner.vault.emptyHint")}</p>
-              </div>
-            ) : null}
 
             {savedTrips.length > 0 && isVaultOpen ? (
               <div className="planner-vault__panel">

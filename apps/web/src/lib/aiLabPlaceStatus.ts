@@ -20,6 +20,15 @@ export function isExtractedPlaceVerified(
   return !(Number(place.lat) === 0 && Number(place.lng) === 0);
 }
 
+export function getExtractionFeedbackTone(
+  places: Array<Pick<AiLabPlace, "placeId" | "lat" | "lng" | "locationStatus" | "locationVerified">>,
+): "success" | "warn" {
+  if (places.length > 0 && places.every((place) => !isExtractedPlaceVerified(place))) {
+    return "warn";
+  }
+  return "success";
+}
+
 /**
  * Keeps unverified candidates from the current client view when refreshing overview
  * from the server (e.g. after saving a verified place from the same extraction).

@@ -101,7 +101,7 @@ export function TimelineStopCard({
                 {t("planner.stop.details")}
               </button>
             ) : null}
-            <span>{stop.time}</span>
+            <time>{stop.time}</time>
           </div>
         </div>
 

@@ -11,6 +11,7 @@ import {
   type AiLabPlace,
 } from "@/lib/contentApi";
 import {
+  getExtractionFeedbackTone,
   isExtractedPlaceVerified,
   preserveUnverifiedPlaces,
 } from "@/lib/aiLabPlaceStatus";
@@ -25,6 +26,7 @@ export function AiLabPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [savingPlaceId, setSavingPlaceId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [feedbackTone, setFeedbackTone] = useState<"success" | "warn">("success");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -69,8 +71,10 @@ export function AiLabPage() {
         travelRegion,
       });
 
+      const nextExtractions = result.overview.extractions;
+      setFeedbackTone(getExtractionFeedbackTone(nextExtractions[0]?.places ?? []));
       setFeedback(localizeServerMessage(result.message, "common.done"));
-      setExtractions(result.overview.extractions);
+      setExtractions(nextExtractions);
       setYoutubeUrl("");
     } catch (submitError) {
       setError(
@@ -94,6 +98,7 @@ export function AiLabPage() {
 
     try {
       const result = await saveAiPlace(place.id);
+      setFeedbackTone("success");
       setFeedback(localizeServerMessage(result.message, "common.done"));
       setExtractions((prev) => preserveUnverifiedPlaces(prev, result.overview.extractions));
     } catch (saveError) {
@@ -123,7 +128,7 @@ export function AiLabPage() {
       </header>
 
       {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
-      {feedback ? <p className="form-feedback form-feedback--success">{feedback}</p> : null}
+      {feedback ? <p className={`form-feedback form-feedback--${feedbackTone}`}>{feedback}</p> : null}
 
       <section className="lab-workbench-bar" aria-labelledby="extract-title">
         <form className="lab-hero__input" onSubmit={handleSubmit}>

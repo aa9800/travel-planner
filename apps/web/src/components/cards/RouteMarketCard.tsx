@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useT } from "@/i18n/LanguageProvider";
 import { CalendarDays, GitFork, Heart, MapPin, MessageSquare } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -43,11 +44,27 @@ const imageSets: Record<CommunityRouteSummary["theme"], string[]> = {
   ],
 };
 
+const highlandScenicImages = [
+  "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=900&q=80",
+  "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=900&q=80",
+  "https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&w=1200&q=80",
+  "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=80",
+];
+
 const GALLERY_SIZE = 3;
 
+function isHighlandRoute(route: Pick<CommunityRouteSummary, "title" | "destination">) {
+  const haystack = `${route.destination ?? ""} ${route.title ?? ""}`;
+  return /hokkaido|biei|furano|홋카이도|비에이|후라노/i.test(haystack);
+}
+
 // Routes that share a theme start at different photos, so the feed does not repeat one gallery.
-function galleryFor(route: CommunityRouteSummary) {
-  const pool = imageSets[route.theme] ?? imageSets.urban;
+export function galleryFor(
+  route: Pick<CommunityRouteSummary, "id" | "theme" | "title" | "destination">,
+) {
+  const pool = isHighlandRoute(route)
+    ? highlandScenicImages
+    : (imageSets[route.theme] ?? imageSets.urban);
   const seed = [...route.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const count = Math.min(GALLERY_SIZE, pool.length);
   // Route ids are sequential; stepping by a whole gallery keeps neighbouring cards from sharing photos.
@@ -76,10 +93,11 @@ export function RouteMarketCard({ route }: RouteMarketCardProps) {
             {Array.from({ length: Math.min(route.days, 6) }, (_, index) => (
               <span
                 key={index}
-                className="day-dot"
-                style={{ backgroundColor: DAY_LINE_VARS[index % DAY_LINE_VARS.length] }}
-                aria-hidden="true"
-              />
+                className="day-chip community-post-card__day-chip"
+                style={{ ["--day" as string]: DAY_LINE_VARS[index % DAY_LINE_VARS.length] } as CSSProperties}
+              >
+                {`D${index + 1}`}
+              </span>
             ))}
           </span>
         ) : null}
