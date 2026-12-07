@@ -1509,27 +1509,39 @@ function hasValidCoordinates(lat, lng) {
 
 async function resolvePlaceCandidate(candidate, travelRegions) {
   for (const travelRegion of travelRegions) {
-    try {
-      const resolved =
-        travelRegion === "korea"
-          ? (await resolveKakaoPlace(candidate.rawPlaceName)) ??
-            (await resolveGooglePlace(candidate.rawPlaceName, travelRegion))
-          : await resolveGooglePlace(candidate.rawPlaceName, travelRegion);
+    let resolved = null;
 
-      if (!resolved || !hasValidCoordinates(resolved.lat, resolved.lng)) {
-        continue;
+    if (travelRegion === "korea") {
+      try {
+        resolved = await resolveKakaoPlace(candidate.rawPlaceName);
+      } catch {
+        resolved = null;
       }
 
-      return {
-        ...resolved,
-        lat: Number(resolved.lat),
-        lng: Number(resolved.lng),
-        rawPlaceName: candidate.rawPlaceName,
-        confidenceScore: candidate.confidenceScore,
-      };
-    } catch {
+      if (resolved && !hasValidCoordinates(resolved.lat, resolved.lng)) {
+        resolved = null;
+      }
+    }
+
+    if (!resolved) {
+      try {
+        resolved = await resolveGooglePlace(candidate.rawPlaceName, travelRegion);
+      } catch {
+        continue;
+      }
+    }
+
+    if (!resolved || !hasValidCoordinates(resolved.lat, resolved.lng)) {
       continue;
     }
+
+    return {
+      ...resolved,
+      lat: Number(resolved.lat),
+      lng: Number(resolved.lng),
+      rawPlaceName: candidate.rawPlaceName,
+      confidenceScore: candidate.confidenceScore,
+    };
   }
 
   return null;

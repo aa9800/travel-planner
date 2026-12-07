@@ -32,6 +32,27 @@ test("weather forecast range: accepts today through +15 days and rejects past/fa
   assert.equal(mod.isWeatherDateInForecastRange("", now), false);
 });
 
+test("weather forecast range F10: handles local midnight and year rollover boundaries accurately", async () => {
+  const mod = await loadWeatherRangeHelper();
+
+  const beforeMidnight = new Date(2026, 11, 7, 23, 59, 59, 999);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-06", beforeMidnight), false);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-07", beforeMidnight), true);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-22", beforeMidnight), true);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-23", beforeMidnight), false);
+
+  const atMidnight = new Date(2026, 11, 8, 0, 0, 0, 0);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-07", atMidnight), false);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-08", atMidnight), true);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-23", atMidnight), true);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-24", atMidnight), false);
+
+  const yearEnd = new Date(2026, 11, 31, 23, 59, 59, 999);
+  assert.equal(mod.isWeatherDateInForecastRange("2026-12-31", yearEnd), true);
+  assert.equal(mod.isWeatherDateInForecastRange("2027-01-15", yearEnd), true);
+  assert.equal(mod.isWeatherDateInForecastRange("2027-01-16", yearEnd), false);
+});
+
 test("weather forecast range web: PlannerPage skips fetch outside range and i18n defines quiet out-of-range keys", () => {
   const plannerPage = readFileSync(join(webSrc, "pages", "PlannerPage.tsx"), "utf8");
   const koSource = readFileSync(join(webSrc, "i18n", "ko.ts"), "utf8");

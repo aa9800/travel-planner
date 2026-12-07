@@ -529,3 +529,96 @@ test("travelRegion provider routing: korea uses Kakao first and overseas uses Go
   });
   assert.equal(requestedHosts[0], "dapi.kakao.com", "travelRegion='korea' must query Kakao first");
 });
+
+test("F4 travelRegion fallback: korea falls back to Google(KR) when Kakao throws, while overseas never calls Kakao", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalKakaoKey = env.kakao.restApiKey;
+  const originalGoogleKey = env.googleMaps.serverApiKey;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    env.kakao.restApiKey = originalKakaoKey;
+    env.googleMaps.serverApiKey = originalGoogleKey;
+  });
+
+  env.kakao.restApiKey = "fake-kakao-key";
+  env.googleMaps.serverApiKey = "fake-google-key";
+
+  aiLabRuntime.execFile = async () => ({
+    stdout: JSON.stringify({
+      id: ID,
+      title: "Seoul Cafe Guide",
+      description: "Visiting Seongsu Cafe Street.",
+      chapters: [{ title: "01. 성수동 카페거리" }],
+    }),
+  });
+
+  const requestedHosts = [];
+  const googleBodies = [];
+  let nextPlaceId = 500;
+  globalThis.fetch = async (url, init) => {
+    const urlStr = String(url);
+    requestedHosts.push(new URL(urlStr).hostname);
+    if (urlStr.includes("dapi.kakao.com")) {
+      throw new Error("Kakao API network timeout");
+    }
+    if (urlStr.includes("places.googleapis.com")) {
+      const body = JSON.parse(init?.body ?? "{}");
+      googleBodies.push(body);
+      if (body.regionCode === "KR") {
+        return {
+          ok: true,
+          json: async () => ({
+            places: [{
+              id: "google-kr-1",
+              displayName: { text: "성수동 카페거리" },
+              formattedAddress: "서울 성동구 성수동2가",
+              location: { latitude: 37.5446, longitude: 127.056 },
+            }],
+          }),
+        };
+      }
+      return { ok: false, status: 500, json: async () => ({}) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  installFakeDb((sql) => {
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM video_extractions/.test(sql)) {
+      return [[{ nextId: 92 }]];
+    }
+    if (/SELECT COALESCE\(MAX\(id\), 0\) \+ 1 AS nextId FROM places/.test(sql)) {
+      nextPlaceId += 1;
+      return [[{ nextId: nextPlaceId }]];
+    }
+    return [[]];
+  });
+
+  const koreaResult = await analyzeYoutubeVideo({
+    userId: 42,
+    youtubeUrl: CANONICAL,
+    travelRegion: "korea",
+  });
+
+  assert.ok(requestedHosts.includes("dapi.kakao.com"), "korea must attempt Kakao first");
+  assert.ok(
+    googleBodies.some((b) => b.regionCode === "KR"),
+    "korea must fall back to Google Places with regionCode KR when Kakao throws",
+  );
+  assert.equal(koreaResult.extraction.places[0].locationStatus, "verified");
+  assert.equal(koreaResult.extraction.places[0].lat, 37.5446);
+
+  requestedHosts.length = 0;
+  googleBodies.length = 0;
+  const japanResult = await analyzeYoutubeVideo({
+    userId: 42,
+    youtubeUrl: CANONICAL,
+    travelRegion: "japan",
+  });
+
+  assert.ok(
+    !requestedHosts.includes("dapi.kakao.com"),
+    "overseas travelRegion='japan' must never call Kakao",
+  );
+  assert.ok(googleBodies.some((b) => b.regionCode === "JP"), "japan must query Google Places with regionCode JP");
+  assert.equal(japanResult.extraction.places[0].locationStatus, "unverified");
+});

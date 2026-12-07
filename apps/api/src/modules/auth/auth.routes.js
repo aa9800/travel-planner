@@ -95,6 +95,8 @@ authRouter.post("/login", async (req, res, next) => {
 
 authRouter.get("/session", async (req, res, next) => {
   try {
+    res.set("Cache-Control", "no-store");
+    res.vary("Cookie");
     const resolved = await resolveOptionalAuth(req);
 
     if (!resolved) {
