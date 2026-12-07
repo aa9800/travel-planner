@@ -48,6 +48,19 @@ function validateLoginBody(body) {
   return { email, password, rememberMe };
 }
 
+function toAuthUserResponse(user, sessionCreatedAt) {
+  return {
+    userId: user.id,
+    email: user.email,
+    nickname: user.nickname,
+    provider: user.provider,
+    status: user.status,
+    role: user.role,
+    createdAt: sessionCreatedAt,
+    lastLoginAt: user.lastLoginAt,
+  };
+}
+
 authRouter.post("/register", async (req, res, next) => {
   try {
     const payload = validateRegisterBody(req.body);
@@ -95,16 +108,7 @@ authRouter.get("/session", async (req, res, next) => {
     const { session, user } = resolved;
     res.status(200).json({
       authenticated: true,
-      user: {
-        userId: user.id,
-        email: user.email,
-        nickname: user.nickname,
-        provider: user.provider,
-        status: user.status,
-        role: user.role,
-        createdAt: session.createdAt,
-        lastLoginAt: user.lastLoginAt,
-      },
+      user: toAuthUserResponse(user, session.createdAt),
     });
   } catch (error) {
     next(error);
@@ -116,16 +120,7 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
     const user = await getCurrentUser(req.auth.userId);
 
     res.status(200).json({
-      user: {
-        userId: user.id,
-        email: user.email,
-        nickname: user.nickname,
-        provider: user.provider,
-        status: user.status,
-        role: user.role,
-        createdAt: req.auth.createdAt,
-        lastLoginAt: user.lastLoginAt,
-      },
+      user: toAuthUserResponse(user, req.auth.createdAt),
     });
   } catch (error) {
     next(error);
@@ -142,16 +137,7 @@ authRouter.patch("/profile", requireAuth, async (req, res, next) => {
 
     res.status(200).json({
       message: "프로필 정보를 업데이트했습니다.",
-      user: {
-        userId: user.id,
-        email: user.email,
-        nickname: user.nickname,
-        provider: user.provider,
-        status: user.status,
-        role: user.role,
-        createdAt: req.auth.createdAt,
-        lastLoginAt: user.lastLoginAt,
-      },
+      user: toAuthUserResponse(user, req.auth.createdAt),
     });
   } catch (error) {
     next(error);
