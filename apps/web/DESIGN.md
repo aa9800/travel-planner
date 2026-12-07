@@ -138,7 +138,7 @@ components:
 
 TripFlow 웹(`apps/web`)은 여행 유튜브 영상에서 장소를 뽑아 일차별 지도 일정으로 엮는 작업형(Operate) 화면이다. 시각 언어는 여행자의 수첩(종이 지면과 잉크 활자, 1px 헤어라인 구분선)과 지하철 노선도(4단계 흐름 레일과 6개 일차 노선 색상)의 교차점에 놓여 있다.
 
-전체 화면은 회색기가 감도는 따뜻한 종이 지면(`--paper`) 위에 놓이고, 최상단 앱 셸만 깊은 청흑색 잉크(`--shell` / `--ink`)로 고정해 탐색 기준점을 만든다. 카드와 작업 시트는 유리 효과나 무거운 그림자 대신 한 톤 밝은 종이(`--paper-raised`)와 얇은 경계선(`--rule`), 작업 영역의 도트 그리드(`--dot-grid`)로 층위를 나눈다.
+전체 화면은 회색기가 감도는 따뜻한 종이 지면(`--paper`) 위에 놓이고, 최상단 앱 셸만 깊은 청흑색 잉크(`--shell` / `--ink`)로 고정해 탐색 기준점을 만든다. 홈 첫 화면은 사용자 결정(user decision 2026-12-06, "이미지 살리면서 더 여행스럽게")에 따라 떠 있는 유리 카드 없이 풀블리드 밴 여행 사진 히어로(`.home-hero`)로 시작하며, 바로 아래 4단계 `FlowLine` 밴드·인기 코스 슬라이드·`SampleDayBoard`부터 수첩 지면과 노선도 문법으로 이어진다. 카드와 작업 시트는 유리 효과나 무거운 그림자 대신 한 톤 밝은 종이(`--paper-raised`)와 얇은 경계선(`--rule`), 작업 영역의 도트 그리드(`--dot-grid`)로 층위를 나눈다.
 
 **Key Characteristics:**
 - 따뜻한 종이 4단계(`--paper-sunk` → `--paper` → `--paper-raised` → `--paper-bright`)와 청흑색 잉크 3단계(`--ink` / `--ink-soft` / `--ink-faint`)의 명도 대비.
@@ -173,7 +173,7 @@ TripFlow 웹(`apps/web`)은 여행 유튜브 영상에서 장소를 뽑아 일�
 ### Semantic
 - **Danger** (`--danger` / `--danger-soft`): 오류 피드백 배너(`.form-feedback--error`, `.status-banner--error`)와 삭제 액션.
 - **OK** (`--ok` / `--ok-soft`): 성공 배너(`.form-feedback--success`)와 저장 완료 상태 배지.
-- **Warn** (`--warn` / `--warn-soft`): 주의·경고 상태 토큰.
+- **Warn** (`--warn` / `--warn-soft`): 주의·경고 상태 토큰(`.form-feedback--warn`, 미검증 추출 결과 등).
 
 ### Named Rules
 **The Paper-First Rule.** 종이(`--paper`, `--paper-raised`)와 잉크(`--ink`)가 화면의 기본 질감을 만들고, 일차 노선 색상(`--d1`~`--d6`)은 경로·일차·활성 표시·포커스에만 제한적으로 사용한다.
@@ -189,7 +189,7 @@ TripFlow 웹(`apps/web`)은 여행 유튜브 영상에서 장소를 뽑아 일�
 **Character:** 기하학적으로 정돈된 산세리프 가변 폰트 하나로 영문과 한글을 동시에 처리하며, 큰 제목의 타이트한 자간(`-0.03em`~`-0.035em`)과 굵은 웨이트(`700`–`800`)로 계층을 만든다.
 
 ### Hierarchy
-- **Display** (`800`, `clamp(2.1rem, 4.8vw, 4.1rem)`, `line-height: 1.02`, `letter-spacing: -0.035em`, `text-wrap: balance`): 홈 히어로 제목(`.home-hero__content h1`).
+- **Display** (`800`, `clamp(2.1rem, 4.8vw, 4.1rem)`, `line-height: 1.02`, `letter-spacing: -0.035em`, `text-wrap: balance`): 홈 풀블리드 밴 사진 히어로 제목(`.home-hero__content h1`, user decision 2026-12-06).
 - **Headline** (`800`, `clamp(1.75rem, 2.6vw, 2.35rem)`, `line-height: 1.12`, `letter-spacing: -0.03em`): 서브 페이지 상단 제목(`.page-head h1`, `.page-header h1`).
 - **Title** (`700`, `1.125rem` / `--text-heading`, `line-height: 1.3`, `letter-spacing: -0.02em`): 시트 섹션 제목(`.lab-sheet__head h2`), 커뮤니티 카드 제목(`.community-post-card__author h3`), 셸 워드마크(`.brand__wordmark`).
 - **Body** (`400`, `0.96875rem` / `--text-body`, `line-height: 1.6`): 페이지 설명문(`max-width: 62ch`~`68ch`), 카드 본문, 입력값.

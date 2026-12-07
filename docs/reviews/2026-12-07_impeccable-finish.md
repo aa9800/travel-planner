@@ -42,3 +42,14 @@ disposition: fix
 ## keep
 
 청흑색 잉크 상단 셸 바(`.topbar`), 따뜻한 종이 지면(`#f3f0e8`), 4단계 지하철 노선 흐름 레일(`FlowLine`), 도트 그리드 위 도식 지도(`SchematicRouteMap`), 그리고 `community-mobile.png`의 깔끔한 2행 모바일 헤더·반응형 카드 구조는 수정 과정에서 희석하지 말고 유지한다.
+
+## 처리
+
+1. **미반영 (계약·문서 동기화)** — 사용자 결정(user decision 2026-12-06, "이미지 살리면서 더 여행스럽게")에 따라 홈 첫 화면의 풀블리드 밴 사진 히어로(`.home-hero`) 코드는 그대로 유지하고, `apps/web/.impeccable/surfaces/apps-web.md`(`THESIS`, `FIRST VIEWPORT`)와 `apps/web/DESIGN.md`를 해당 결정에 맞게 갱신했다. · 바꾼 파일: `apps/web/.impeccable/surfaces/apps-web.md`, `apps/web/DESIGN.md`
+2. **반영** — `dayAccentPalette`를 `global.css`의 `--d1`~`--d6`(`#e0531f`, `#2f5fd0`, `#2e8b57`, `#9c3fb5`, `#e8a317`, `#0e8c8c`) 기준으로 교체해 플래너·도식 지도·타임라인이 동일한 일차 팔레트를 쓰도록 통일하고, 플래너 일차 전환 버튼이 기존 `.day-chip`과 `DAY_LINE_VARS`를 재사용해 `D1`, `D2` 라벨을 표시하도록 수정했다. · 바꾼 파일: `apps/api/test/dayAccent.test.js`, `apps/web/src/lib/dayAccent.ts`, `apps/web/src/pages/PlannerPage.tsx`, `apps/web/src/styles/global.css`
+3. **반영** — 플래너의 대문자 eyebrow(`.planner-vault__caption`, `CURRENTLY VIEWING`)와 좌측 상단 중복 상태 칩(`Results view`)을 제거했다. · 바꾼 파일: `apps/web/src/pages/PlannerPage.tsx`, `apps/web/src/styles/global.css`
+4. **반영** — 커뮤니티 우측 테마 필터(`.community-filter-item`)의 `border-left` 한쪽 세로 막대를 제거하고 `--paper-sunk` 배경과 전체 1px 내부 테두리(`--rule-strong`)로 활성 상태를 표시했다. · 바꾼 파일: `apps/web/src/styles/global.css`
+5. **반영** — 커뮤니티 카드 우상단 일차 표시(`.community-post-card__days`)를 기존 `.day-chip`으로 교체해 `D1`~`Dn` 텍스트 라벨을 병기하고, `Hokkaido Biei & Furano Drive` 경로가 열대 해변 `coast` 풀 대신 호수·산악 드라이브 이미지 풀을 쓰도록 `galleryFor`를 교정했으며 우측 갤러리 타일 `min-height: 0; overflow: hidden;`을 보강했다. · 바꾼 파일: `apps/api/test/webFinishLogic.test.js`, `apps/web/src/components/cards/RouteMarketCard.tsx`, `apps/web/src/styles/global.css`
+6. **반영** — 타임라인 정류장 시각에 `<time>`과 `tabular-nums`, `.timeline-stop__header > div`에 `min-width: 0`, `.timeline-stop__header-actions`에 `flex-shrink: 0`을 적용해 시각 잘림을 해소했고, `.planner-sidebar`·`.planner-vault` 내부 중첩 카드를 1px 헤어라인(`--rule`)으로 평탄화하며 `.timeline-stop__index`와 활성 일차 버튼의 glow 그림자를 제거했다. · 바꾼 파일: `apps/web/src/components/planner/TimelineStopCard.tsx`, `apps/web/src/pages/PlannerPage.tsx`, `apps/web/src/styles/global.css`
+7. **반영** — `aiLabPlaceStatus.ts`에 `getExtractionFeedbackTone`을 추가해 미검증 후보만 추출된 경우 `.form-feedback--warn`(`--warn`/`--warn-soft`)으로 분기하고, `.lab-stop-item .place-list__button:disabled`에 패딩·`var(--r-md)`·`var(--paper-sunk)` 배경·`var(--ink-soft)` 텍스트·`var(--rule-strong)` 테두리를 명시했다. · 바꾼 파일: `apps/api/test/webFinishLogic.test.js`, `apps/web/src/lib/aiLabPlaceStatus.ts`, `apps/web/src/pages/AiLabPage.tsx`, `apps/web/src/styles/global.css`
+8. **반영** — `.planner-vault`를 단일 요약 바로 축소하고 `.planner-canvas` 높이를 `clamp(480px, calc(100vh - 220px), 680px)`로 조정해 1~6번 정류장과 하단 안내 캡션이 첫 화면 안에 모두 들어오도록 했다. · 바꾼 파일: `apps/web/src/pages/PlannerPage.tsx`, `apps/web/src/styles/global.css`

@@ -15,13 +15,13 @@ Constraints: keep every route, API call and behaviour; EN default with KO toggle
 
 ## Direction contract
 
-THESIS: A trip is a set of transit lines, one per day, drawn in a traveller's field notebook. Refuses the category default of a full-bleed stock photo with glass cards floating over it.
+THESIS: A trip is a set of transit lines, one per day, drawn in a traveller's field notebook. Opens on Home with a full-bleed travel van photo hero without floating glass cards (user decision 2026-12-06: "이미지 살리면서 더 여행스럽게"), then shifts immediately into the paper-and-ink notebook grammar across the flow rail, route shelves, and workspaces.
 
 OWN-WORLD: Pinned by the user: paper ground, ink text, day colours, map at the centre. Rendered as a field notebook crossed with a metro map: grey-warm paper (#F3F0E8) with a faint 8 px dot grid in work areas, blue-black ink (#1C2733) for text and the shell bar, hairline rules instead of floating cards, and six saturated day lines (vermilion, cobalt, pine, plum, saffron, teal) that always travel with a "D1" label. Pretendard for UI, tabular figures for times and distances.
 
 STORY: The visitor sees the four-station flow line, learns that a video becomes places and places become day lines, opens a demo route, and can start their own.
 
-FIRST VIEWPORT: Ink shell bar on top with wordmark, nav, language toggle. Home: left 5/12, a plain headline about video → day plan, the primary "Start with a video" button and a secondary "See a sample trip"; right 7/12, a live sample day board — a map panel with two coloured day lines and stops, the day list beside it — no stock photo.
+FIRST VIEWPORT: Ink shell bar on top with wordmark, nav, language toggle. Home (user decision 2026-12-06): full-bleed travel van photo hero (`.home-hero`) with bottom scrim, plain headline about video → day plan, lede, primary "Start with a video" paper button (`.button--paper`), and secondary "Plan without a video" link (`/setup`) — no floating glass cards. Below the hero: the 4-station `FlowLine` band, the destination slide shelf, and the live `SampleDayBoard` section (two coloured day lines and stops beside the day list).
 
 FORM: Field-notebook metro map, user-pinned (no roll). seed: none (unavailable)
 Signature move: the flow and each day are drawn as transit lines — stations as stops, the line colour as the day — in the step rail, timelines, and map routes.
