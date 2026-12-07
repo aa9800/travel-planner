@@ -536,3 +536,256 @@ test("localization 015: community list/detail localize demo author and tags on e
   assert.equal(enDetail.author, "West Coaster");
   assert.deepEqual(enDetail.tags, ["USA", "Drive"]);
 });
+
+test("localization F1: 014-only DB (without 015) keeps 014 English titles/descriptions/destinations while falling back author/tags", async () => {
+  const calls = installFakeDb((sql) => {
+    if (/\bnickname_en\b/.test(sql)) {
+      const error = new Error("Unknown column 'u.nickname_en' in 'field list'");
+      error.code = "ER_BAD_FIELD_ERROR";
+      error.errno = 1054;
+      throw error;
+    }
+    if (/\btag_name_en\b/.test(sql)) {
+      const error = new Error("Unknown column 'tag_name_en' in 'field list'");
+      error.code = "ER_BAD_FIELD_ERROR";
+      error.errno = 1054;
+      throw error;
+    }
+    const with014 = (row) => ({
+      ...row,
+      ...(/\btitle_en\b/.test(sql) ? { title_en: row._title_en } : {}),
+      ...(/\bdescription_en\b/.test(sql) ? { description_en: row._description_en } : {}),
+      ...(/\bdestination_en\b/.test(sql) ? { destination_en: row._destination_en } : {}),
+    });
+    if (/FROM trips t/.test(sql) && /WHERE t\.featured_home = TRUE/.test(sql)) {
+      return [[with014({
+        id: 13001,
+        title: "제주 동쪽 해안 드라이브 3일 플랜",
+        _title_en: "East Jeju Coastal Drive (3 Days)",
+        destination: "제주",
+        _destination_en: "Jeju",
+        start_date: "2026-07-17",
+        days: 3,
+        theme_json: JSON.stringify({}),
+        optimization_score: 82,
+        stop_count: 8,
+      })]];
+    }
+    if (/FROM community_routes cr/.test(sql) && /WHERE cr\.id = \?/.test(sql)) {
+      return [[with014({
+        id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        _title_en: "LA Coastal Drive (2 Days)",
+        description: "LA 코스 요약",
+        _description_en: "LA route summary",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 1,
+        fork_count: 17,
+        published_at: "2026-06-09 21:56:57",
+        author: "웨스트코스트러",
+        destination: "로스앤젤레스",
+        _destination_en: "Los Angeles",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: JSON.stringify({ travelRegion: "america" }),
+      })]];
+    }
+    if (/FROM community_routes cr/.test(sql)) {
+      return [[with014({
+        id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        _title_en: "LA Coastal Drive (2 Days)",
+        description: "LA 코스 요약",
+        _description_en: "LA route summary",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 1,
+        fork_count: 17,
+        published_at: "2026-06-09 21:56:57",
+        author: "웨스트코스트러",
+        destination: "로스앤젤레스",
+        _destination_en: "Los Angeles",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: JSON.stringify({ travelRegion: "america" }),
+        thumbnail_url: null,
+      })]];
+    }
+    if (/FROM community_route_bookmarks crb/.test(sql)) {
+      return [[with014({
+        id: 1,
+        route_id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        _title_en: "LA Coastal Drive (2 Days)",
+        description: "LA 코스 요약",
+        _description_en: "LA route summary",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 1,
+        fork_count: 17,
+        published_at: "2026-06-09",
+        saved_at: "2026-06-10",
+        author: "웨스트코스트러",
+        destination: "로스앤젤레스",
+        _destination_en: "Los Angeles",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: "{}",
+      })]];
+    }
+    if (/FROM route_tags/.test(sql)) {
+      return [[{ community_route_id: 16010, tag_name: "미국" }]];
+    }
+    if (/FROM community_route_comments crc/.test(sql)) {
+      return [[{
+        id: 32025,
+        user_id: 12001,
+        content: "좋은 코스네요",
+        created_at: "2026-06-09 21:56:57",
+        author: "주말드라이버",
+      }]];
+    }
+    return [[]];
+  });
+
+  const enRoutes = await listCommunityRoutes(null, "en");
+  assert.equal(enRoutes[0].title, "LA Coastal Drive (2 Days)");
+  assert.equal(enRoutes[0].description, "LA route summary");
+  assert.equal(enRoutes[0].destination, "Los Angeles");
+  assert.equal(enRoutes[0].author, "웨스트코스트러");
+  assert.deepEqual(enRoutes[0].tags, ["미국"]);
+
+  const enDetail = await getCommunityRouteDetail("16010", null, "en");
+  assert.equal(enDetail.title, "LA Coastal Drive (2 Days)");
+  assert.equal(enDetail.destination, "Los Angeles");
+  assert.equal(enDetail.author, "웨스트코스트러");
+  assert.equal(enDetail.commentItems[0].author, "주말드라이버");
+
+  const enHome = await getHomeContent("en");
+  assert.equal(enHome.popularDestinations[0].title, "LA Coastal Drive (2 Days)");
+  assert.equal(enHome.popularDestinations[0].author, "웨스트코스트러");
+
+  const enSummary = await getMySummary(42, "en");
+  assert.equal(enSummary.savedCommunityRoutes[0].title, "LA Coastal Drive (2 Days)");
+  assert.equal(enSummary.savedCommunityRoutes[0].author, "웨스트코스트러");
+
+  // Feature-key cache (F9): nickname_en and tag_name_en should only be attempted once across distinct queries
+  const nicknameAttempts = calls.filter((c) => /\bnickname_en\b/.test(c.sql)).length;
+  const tagNameAttempts = calls.filter((c) => /\btag_name_en\b/.test(c.sql)).length;
+  assert.equal(nicknameAttempts, 1);
+  assert.equal(tagNameAttempts, 1);
+});
+
+test("localization F9: feature-key cache avoids re-probing tag_name_en across varying IN (...) lengths", async () => {
+  let bookmarkedSet = [16010];
+  const calls = installFakeDb((sql) => {
+    if (/\btag_name_en\b/.test(sql)) {
+      const error = new Error("Unknown column 'tag_name_en' in 'field list'");
+      error.code = "ER_BAD_FIELD_ERROR";
+      error.errno = 1054;
+      throw error;
+    }
+    if (/FROM community_route_bookmarks crb/.test(sql)) {
+      return [bookmarkedSet.map((routeId, idx) => ({
+        id: idx + 1,
+        route_id: routeId,
+        trip_id: 13000 + idx,
+        title: `코스 ${routeId}`,
+        title_en: `Route ${routeId}`,
+        description: "설명",
+        description_en: "Desc",
+        theme: "coast",
+        like_count: 1,
+        comment_count: 0,
+        fork_count: 0,
+        published_at: "2026-06-09",
+        saved_at: "2026-06-10",
+        author: "작성자",
+        author_en: "Author",
+        destination: "제주",
+        destination_en: "Jeju",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: "{}",
+      }))];
+    }
+    if (/FROM route_tags/.test(sql)) {
+      return [bookmarkedSet.map((routeId) => ({ community_route_id: routeId, tag_name: "드라이브" }))];
+    }
+    return [[]];
+  });
+
+  await getMySummary(42, "en");
+  bookmarkedSet = [16010, 16011];
+  await getMySummary(42, "en");
+  bookmarkedSet = [16010, 16011, 16012];
+  await getMySummary(42, "en");
+
+  const tagNameAttempts = calls.filter((c) => /\btag_name_en\b/.test(c.sql)).length;
+  assert.equal(tagNameAttempts, 1);
+});
+
+test("localization F11: community detail comments localize demo author nickname_en on en and keep regular users intact", async () => {
+  installFakeDb((sql) => {
+    if (/FROM community_routes cr/.test(sql) && /WHERE cr\.id = \?/.test(sql)) {
+      return [[{
+        id: 16010,
+        trip_id: 13010,
+        title: "LA 해안 드라이브 2일 코스",
+        title_en: "LA Coastal Drive (2 Days)",
+        description: "LA 코스 요약",
+        description_en: "LA route summary",
+        theme: "coast",
+        like_count: 10,
+        comment_count: 2,
+        fork_count: 17,
+        published_at: "2026-06-09 21:56:57",
+        author: "웨스트코스트러",
+        author_en: "West Coaster",
+        destination: "로스앤젤레스",
+        destination_en: "Los Angeles",
+        start_date: "2026-10-01",
+        end_date: "2026-10-02",
+        days: 2,
+        theme_json: JSON.stringify({ travelRegion: "america" }),
+      }]];
+    }
+    if (/FROM community_route_comments crc/.test(sql)) {
+      return [[
+        {
+          id: 32026,
+          user_id: 12001,
+          content: "그리피스에서 말리부로 빠지는 흐름이 좋아요.",
+          created_at: "2026-06-09 21:56:57",
+          author: "주말드라이버",
+          author_en: "Weekend Driver",
+        },
+        {
+          id: 99010,
+          user_id: 5001,
+          content: "직접 쓴 댓글",
+          created_at: "2026-06-10 12:00:00",
+          author: "일반유저",
+          author_en: null,
+        },
+      ]];
+    }
+    return [[]];
+  });
+
+  const enDetail = await getCommunityRouteDetail("16010", null, "en");
+  assert.equal(enDetail.commentItems[0].author, "Weekend Driver");
+  assert.equal(enDetail.commentItems[1].author, "일반유저");
+
+  const koDetail = await getCommunityRouteDetail("16010", null, "ko");
+  assert.equal(koDetail.commentItems[0].author, "주말드라이버");
+  assert.equal(koDetail.commentItems[1].author, "일반유저");
+});

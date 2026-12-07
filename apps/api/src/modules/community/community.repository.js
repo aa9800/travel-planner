@@ -84,10 +84,10 @@ function normalizeCommentContent(value) {
   return String(value ?? "").trim().slice(0, 500);
 }
 
-function mapComment(row, userId = null) {
+function mapComment(row, userId = null, lang = "ko") {
   return {
     id: String(row.id),
-    author: row.author,
+    author: pickLocalizedText(lang, row.author, row.author_en),
     content: row.content,
     createdAt: row.created_at,
     isMine: userId ? Number(row.user_id) === Number(userId) : false,
@@ -129,46 +129,23 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
   const db = getDbPool();
   const [routeRows] = await executeLocalizedQuery(
     db,
-    `
+    ({ content014, userNicknameEn }) => `
       SELECT
         cr.id,
         cr.trip_id,
         cr.title,
-        cr.title_en,
+        ${content014 ? "cr.title_en," : ""}
         cr.description,
-        cr.description_en,
+        ${content014 ? "cr.description_en," : ""}
         cr.theme,
         cr.like_count,
         cr.comment_count,
         cr.fork_count,
         cr.published_at,
         u.nickname AS author,
-        u.nickname_en AS author_en,
+        ${userNicknameEn ? "u.nickname_en AS author_en," : ""}
         t.destination,
-        t.destination_en,
-        t.start_date,
-        t.end_date,
-        t.days,
-        t.theme_json
-      FROM community_routes cr
-      INNER JOIN users u ON u.id = cr.author_user_id
-      INNER JOIN trips t ON t.id = cr.trip_id
-      WHERE cr.status = 'published'
-      ORDER BY cr.published_at DESC, cr.id DESC
-    `,
-    `
-      SELECT
-        cr.id,
-        cr.trip_id,
-        cr.title,
-        cr.description,
-        cr.theme,
-        cr.like_count,
-        cr.comment_count,
-        cr.fork_count,
-        cr.published_at,
-        u.nickname AS author,
-        t.destination,
+        ${content014 ? "t.destination_en," : ""}
         t.start_date,
         t.end_date,
         t.days,
@@ -183,13 +160,8 @@ export async function listCommunityRoutes(userId = null, lang = "ko") {
 
   const [tagRows] = await executeLocalizedQuery(
     db,
-    `
-      SELECT community_route_id, tag_name, tag_name_en
-      FROM route_tags
-      ORDER BY id ASC
-    `,
-    `
-      SELECT community_route_id, tag_name
+    ({ routeTagNameEn }) => `
+      SELECT community_route_id, tag_name${routeTagNameEn ? ", tag_name_en" : ""}
       FROM route_tags
       ORDER BY id ASC
     `,
@@ -264,46 +236,23 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
   const db = getDbPool();
   const [routeRows] = await executeLocalizedQuery(
     db,
-    `
+    ({ content014, userNicknameEn }) => `
       SELECT
         cr.id,
         cr.trip_id,
         cr.title,
-        cr.title_en,
+        ${content014 ? "cr.title_en," : ""}
         cr.description,
-        cr.description_en,
+        ${content014 ? "cr.description_en," : ""}
         cr.theme,
         cr.like_count,
         cr.comment_count,
         cr.fork_count,
         cr.published_at,
         u.nickname AS author,
-        u.nickname_en AS author_en,
+        ${userNicknameEn ? "u.nickname_en AS author_en," : ""}
         t.destination,
-        t.destination_en,
-        t.start_date,
-        t.end_date,
-        t.days,
-        t.theme_json
-      FROM community_routes cr
-      INNER JOIN users u ON u.id = cr.author_user_id
-      INNER JOIN trips t ON t.id = cr.trip_id
-      WHERE cr.id = ? AND cr.status = 'published'
-      LIMIT 1
-    `,
-    `
-      SELECT
-        cr.id,
-        cr.trip_id,
-        cr.title,
-        cr.description,
-        cr.theme,
-        cr.like_count,
-        cr.comment_count,
-        cr.fork_count,
-        cr.published_at,
-        u.nickname AS author,
-        t.destination,
+        ${content014 ? "t.destination_en," : ""}
         t.start_date,
         t.end_date,
         t.days,
@@ -325,14 +274,8 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
 
   const [tagRows] = await executeLocalizedQuery(
     db,
-    `
-      SELECT tag_name, tag_name_en
-      FROM route_tags
-      WHERE community_route_id = ?
-      ORDER BY id ASC
-    `,
-    `
-      SELECT tag_name
+    ({ routeTagNameEn }) => `
+      SELECT tag_name${routeTagNameEn ? ", tag_name_en" : ""}
       FROM route_tags
       WHERE community_route_id = ?
       ORDER BY id ASC
@@ -378,14 +321,15 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
     [route.trip_id],
   );
 
-  const [commentRows] = await db.execute(
-    `
+  const [commentRows] = await executeLocalizedQuery(
+    db,
+    ({ userNicknameEn }) => `
       SELECT
         crc.id,
         crc.user_id,
         crc.content,
         crc.created_at,
-        u.nickname AS author
+        u.nickname AS author${userNicknameEn ? ",\n        u.nickname_en AS author_en" : ""}
       FROM community_route_comments crc
       INNER JOIN users u ON u.id = crc.user_id
       WHERE crc.community_route_id = ? AND crc.status = 'active'
@@ -491,7 +435,7 @@ export async function getCommunityRouteDetail(routeId, userId = null, lang = "ko
     bookmarkedByMe: bookmarkedRouteIds.has(String(route.id)),
     days,
     travelRegion: theme.travelRegion ?? "korea",
-    commentItems: commentRows.map((row) => mapComment(row, userId)),
+    commentItems: commentRows.map((row) => mapComment(row, userId, lang)),
   };
 }
 
@@ -625,23 +569,13 @@ export async function publishCommunityRoute(userId, payload) {
     if (existingRoute) {
       await executeLocalizedQuery(
         connection,
-        `
+        ({ content014 }) => `
           UPDATE community_routes
           SET
             title = ?,
-            title_en = NULL,
+            ${content014 ? "title_en = NULL," : ""}
             description = ?,
-            description_en = NULL,
-            theme = ?,
-            status = 'published',
-            published_at = NOW()
-          WHERE id = ?
-        `,
-        `
-          UPDATE community_routes
-          SET
-            title = ?,
-            description = ?,
+            ${content014 ? "description_en = NULL," : ""}
             theme = ?,
             status = 'published',
             published_at = NOW()
