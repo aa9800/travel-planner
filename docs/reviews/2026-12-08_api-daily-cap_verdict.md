@@ -1,0 +1,25 @@
+# 2026-12-08 앱 일일 API 상한 검수 판정표
+
+- 대상: `f9e9fb2..5f3f75c` (agy/g-fixes) — `apps/api/src/lib/apiUsageCap.js`, `apps/api/test/apiUsageCap.test.js`, `env.js`, `aiLab.service.js`, `trips.optimizer.js`, `.env.example`, `README.md`
+- 검수 도구: Codex `gpt-6.2-sol` high (depth standard), agy `gemini-4-neon-medium`. 이중 검수 1회 = 이 변경의 2회째까지 사용. 남은 1회는 쓰지 않음.
+- 래퍼 종료 코드 3은 같은 작업 폴더에서 돌던 스크린샷 작업이 `docs/screenshots/extractor.png`를 바꾼 탓이다(검수 도구가 쓴 것 아님, `git status`로 확인).
+- 작성자 검증: `npm test` 146/146, web `tsc` 통과, 기존 assert 삭제·skip 없음, 옛 호출 코드(f9e9fb2)에 새 모듈만 넣으면 통합 테스트 2건 실패.
+
+| # | 지적(출처) | 판정 | 근거 | 처리 |
+|---|---|---|---|---|
+| 1 | 브라우저 `PlacesService.textSearch()`가 서버 상한 밖에서 호출됨 (Codex, `apps/web/src/lib/googleMaps.ts:557`) | [맞음] | 브라우저 키로 Maps JS Places를 직접 부름. 이번 계약은 서버 호출 4곳이 대상이었으나 "유료로 넘어가지 않기" 목표에는 빈틈 | 정책 질문으로 사용자에게 올림(서버 프록시로 옮기거나 콘솔 쪽 보호에 의존). 1차 보호는 무료 체험 계정(업그레이드 전 자동 청구 없음) |
+| 2 | 상한 초과 뒤에도 Redis INCR 계속 증가, 테스트가 3을 기대 (Codex, agy, `apiUsageCap.js:139`, test:140) | [맞음] | 코드 확인. 다만 외부 호출은 막히므로 과금·동작 영향 없음 | 수정 안 함(동작 영향 없음). 다음 정리 때 Lua 원자 연산 후보 |
+| 3 | 첫 INCR 뒤 EXPIRE 실패 시 TTL 없는 키 잔류 (Codex, agy) | [맞음] | 키에 태평양 날짜가 들어 있어 다음 날은 새 키를 씀. 남는 것은 Redis 키 하나뿐 | 수정 안 함(동작 영향 없음) |
+| 4 | Redis 장애 시 메모리로 0부터 다시 세어 하루 최대 2배 허용 (Codex, agy) | [맞음] | 코드 확인. 기본 상한이 월 무료 한도/31이므로 장애 하루 2배여도 월 한도 안 | 수정 안 함, 한계로 기록 |
+| 5 | Redis 클라이언트에 `error` 리스너·시간 제한 없음 (Codex, agy) | [맞음] | `src/database/redis.js`는 변경 전부터 같고 세션 저장소도 같은 클라이언트를 씀 | 기존 구조라 이번 지적 대상 아님. 다음 작업 메모 |
+| 6 | Gemini 월 무료 한도 6200의 근거 없음 (Codex) | [판단] | 저장소에 근거 없음, 확인 못 함. 현재 `GEMINI_API_KEY`가 비어 있어 호출 자체가 없음 | 키를 넣기 전에 실제 무료 한도 확인 필요로 기록 |
+| 7 | Places 상한 소진 시 Geocoding을 호출해 키 없음 경로와 결과가 다름 (Codex, `aiLab.service.js:1436`) | [판단] | Geocoding은 변경 전에도 Places 실패 시의 대체 경로였고 자체 상한(300)을 거침. 과금 한도는 지켜짐 | 유지 |
+| 8 | 날짜 키를 Redis 대기 전에 정해 자정 직후 요청이 전날로 집계 (Codex) | [맞음] | 자정 전후 수 ms 경계 사례. 하루 한 건 수준 오차 | 수정 안 함 |
+| 9 | `SESSION_STORE=redis`이고 `REDIS_URL`이 없으면 상한은 메모리 계수 (Codex, `env.js:74`) | [맞음] | 현재 로컬 `.env`에는 `REDIS_URL`이 있어 해당 없음(키 이름만 확인) | 수정 안 함, README 운영 메모 후보 |
+| 10 | 테스트가 셸의 `REDIS_URL`·`API_DAILY_CAP_*`, 가짜 DB 풀을 고정·복원하지 않음 (Codex, agy) | [맞음] | `test/helpers/testEnv.js`는 dotenv만 끄고 두 변수는 비우지 않음. 현재 셸에는 없어 146/146 통과 | 수정 안 함(현재 동작 영향 없음), 다음 정리 후보 |
+| 11 | 상한 소진 뒤 반환값·저장 경로를 단언하지 않음, `places.length >= 1` (Codex, agy) | [맞음] | 더 엄격한 검증 요구. 기존 기준을 낮춘 것은 아님(신규 테스트) | 수정 안 함 |
+| 12 | Redis 대체 경로·소수 입력·fetch 예외 테스트 없음 (agy, Codex) | [맞음] | 테스트 누락. 동작 결함 아님 | 수정 안 함 |
+| 13 | `API_DAILY_CAP_*` 이름이 `env.js`와 미사용 `spec.envVar` 두 곳에 있음, Routes 대체 결과 복제 (Codex, agy) | [맞음] | `envVar`는 어디서도 읽지 않음(grep 확인) | 구조 규칙 7에 따라 미사용 `envVar` 제거는 다음 정리 때 |
+| 14 | 상한 우회 서버 호출 경로 (agy) | [맞음: 결함 없음] | `src` 전체 grep에서 googleapis·generativelanguage 호출 4곳 모두 상한 경유 | — |
+
+기준 완화: 기존 테스트·임계값·검사기 설정을 느슨하게 한 곳은 두 검수 모두 발견하지 못함(Codex 명시). 신규 테스트의 약한 단언(#2, #11)은 기존 기준 완화가 아니라 신규 테스트의 엄격도 문제로 분류.

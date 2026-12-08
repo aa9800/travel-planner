@@ -8,7 +8,7 @@ TripFlow reads a travel video's subtitles, pulls out the places it mentions, and
 
 ## Screenshots
 
-Captured from the local dev environment in English without external map or Gemini API keys (maps fall back to the schematic route view, and place extraction returns unverified candidates when matches are found in subtitles or chapters).
+Captured from the local dev environment in English. Home, planner and community shots use no external map keys (maps fall back to the schematic route view). The two place-extractor shots were taken with free-tier map keys and the region set per video: South Korea resolves places through Kakao first, Japan through Google. No Gemini key was used.
 
 | Home (1440 px) | Place extractor (1440 px) |
 | --- | --- |
