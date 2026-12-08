@@ -11,7 +11,7 @@
 ![Google Maps](https://img.shields.io/badge/Google_Maps-API-4285F4?style=flat-square&logo=googlemaps&logoColor=fff)
 ![Kakao Maps](https://img.shields.io/badge/Kakao_Maps-API-FFCD00?style=flat-square&logo=kakao&logoColor=000)
 
-![TripFlow home screen](docs/screenshots/home.png)
+![TripFlow home screen (1440 px)](docs/screenshots/home.png)
 
 TripFlow reads a travel video's subtitles, pulls out the places it mentions, and lets you drop them onto the days of your trip. Each day becomes its own route line on the map, with travel time and distance between stops, so you can see whether a day actually works before you go. Finished routes can be shared, and other travellers can import ("fork") them into their own trip.
 
@@ -21,17 +21,19 @@ TripFlow reads a travel video's subtitles, pulls out the places it mentions, and
 
 Captured from the local dev environment in English. Home, planner and community shots use no external map keys (maps fall back to the schematic route view). The two place-extractor shots were taken with free-tier map keys and the region set per video: South Korea resolves places through Kakao first, Japan through Google. No Gemini key was used.
 
-| Home (1440 px) | Planner with schematic route map (1440 px) |
-| --- | --- |
-| ![TripFlow home screen](docs/screenshots/home.png) | ![TripFlow planner screen with schematic route map](docs/screenshots/planner.png) |
+The home screen is shown at the top of this README.
 
 | Place extractor — Japan (1440 px) | Place extractor — Korea (1440 px) |
 | --- | --- |
 | ![TripFlow place extractor screen for Japan](docs/screenshots/extractor.png) | ![TripFlow place extractor screen for South Korea](docs/screenshots/extractor-korea.png) |
 
-| Community (1440 px) | Community mobile (390 px) |
+| Planner with schematic route map (1440 px) | Community (1440 px) |
 | --- | --- |
-| ![TripFlow community route feed](docs/screenshots/community.png) | ![TripFlow community screen at 390 px width](docs/screenshots/community-mobile.png) |
+| ![TripFlow planner screen with schematic route map](docs/screenshots/planner.png) | ![TripFlow community route feed](docs/screenshots/community.png) |
+
+| Community mobile (390 px) |
+| --- |
+| ![TripFlow community screen at 390 px width](docs/screenshots/community-mobile.png) |
 
 ## The flow
 
