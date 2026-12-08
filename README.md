@@ -18,9 +18,9 @@ Captured from the local dev environment in English without external map or Gemin
 | --- | --- |
 | ![TripFlow planner screen with schematic route map](docs/screenshots/planner.png) | ![TripFlow community route feed](docs/screenshots/community.png) |
 
-| Community mobile (390 px) |
-| --- |
-| ![TripFlow community screen at 390 px width](docs/screenshots/community-mobile.png) |
+| Community mobile (390 px) | Place extractor — Korea (1440 px) |
+| --- | --- |
+| ![TripFlow community screen at 390 px width](docs/screenshots/community-mobile.png) | ![TripFlow place extractor screen for South Korea](docs/screenshots/extractor-korea.png) |
 
 ## The flow
 
