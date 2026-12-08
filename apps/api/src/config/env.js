@@ -71,6 +71,13 @@ export const env = {
   },
   redis: {
     url: readEnv("REDIS_URL") ?? "redis://127.0.0.1:6379",
+    configured: Boolean(readEnv("REDIS_URL")),
+  },
+  apiDailyCap: {
+    places: readEnv("API_DAILY_CAP_PLACES"),
+    geocoding: readEnv("API_DAILY_CAP_GEOCODING"),
+    routes: readEnv("API_DAILY_CAP_ROUTES"),
+    gemini: readEnv("API_DAILY_CAP_GEMINI"),
   },
   googleMaps: {
     serverApiKey: readEnv("GOOGLE_MAPS_SERVER_API_KEY") ?? "",

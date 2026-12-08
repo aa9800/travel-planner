@@ -1,5 +1,6 @@
 import { getDbPool } from "../../database/mysql.js";
 import { env } from "../../config/env.js";
+import { consumeApiDailyQuota } from "../../lib/apiUsageCap.js";
 
 const MAP_POSITIONS = [
   { x: 18, y: 52 },
@@ -476,6 +477,15 @@ async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
 
   try {
     if (routeProvider === "google") {
+      if (!(await consumeApiDailyQuota("routes")).allowed) {
+        return {
+          ...fallbackLeg,
+          path: getFallbackPath(from, to),
+          mode: kind,
+          source: "heuristic",
+        };
+      }
+
       const response = await fetch(GOOGLE_ROUTES_API_URL, {
         method: "POST",
         headers: {

@@ -3,6 +3,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { env } from "../../config/env.js";
+import { consumeApiDailyQuota } from "../../lib/apiUsageCap.js";
 import {
   completeVideoExtraction,
   createVideoExtraction,
@@ -1255,6 +1256,10 @@ async function extractPlaceCandidatesWithLlm({ transcript, title, chapters, trav
     return [];
   }
 
+  if (!(await consumeApiDailyQuota("gemini")).allowed) {
+    return [];
+  }
+
   const promptText = normalizeWhitespace(
     [
       `travel region: ${travelRegion}`,
@@ -1428,37 +1433,43 @@ async function resolveGooglePlace(query, travelRegion) {
     return null;
   }
 
-  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Goog-Api-Key": env.googleMaps.serverApiKey,
-      "X-Goog-FieldMask":
-        "places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName",
-    },
-    body: JSON.stringify({
-      textQuery: `${query} ${getTravelRegionKeyword(travelRegion)}`.trim(),
-      languageCode: "ko",
-      regionCode: getGoogleRegionCode(travelRegion),
-      rankPreference: "RELEVANCE",
-    }),
-  });
+  if ((await consumeApiDailyQuota("places")).allowed) {
+    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": env.googleMaps.serverApiKey,
+        "X-Goog-FieldMask":
+          "places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName",
+      },
+      body: JSON.stringify({
+        textQuery: `${query} ${getTravelRegionKeyword(travelRegion)}`.trim(),
+        languageCode: "ko",
+        regionCode: getGoogleRegionCode(travelRegion),
+        rankPreference: "RELEVANCE",
+      }),
+    });
 
-  if (response.ok) {
-    const data = await response.json();
-    const result = data.places?.[0];
+    if (response.ok) {
+      const data = await response.json();
+      const result = data.places?.[0];
 
-    if (result?.location) {
-      return {
-        name: result.displayName?.text || query,
-        address: result.formattedAddress || query,
-        lat: Number(result.location.latitude),
-        lng: Number(result.location.longitude),
-        region: result.formattedAddress?.split(", ").slice(-1)[0] || "해외",
-        category: result.primaryTypeDisplayName?.text || "추천 장소",
-        categoryKey: "activity",
-      };
+      if (result?.location) {
+        return {
+          name: result.displayName?.text || query,
+          address: result.formattedAddress || query,
+          lat: Number(result.location.latitude),
+          lng: Number(result.location.longitude),
+          region: result.formattedAddress?.split(", ").slice(-1)[0] || "해외",
+          category: result.primaryTypeDisplayName?.text || "추천 장소",
+          categoryKey: "activity",
+        };
+      }
     }
+  }
+
+  if (!(await consumeApiDailyQuota("geocoding")).allowed) {
+    return null;
   }
 
   const geocodeResponse = await fetch(

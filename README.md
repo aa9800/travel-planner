@@ -84,6 +84,8 @@ ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='at-least-12-characters' node tools/c
 
 API keys are optional. Without a Gemini key, place extraction falls back to a rule-based matcher on the subtitles (fewer and rougher candidates); without map keys, travel legs fall back to a Haversine estimate and the web app falls back to the schematic route map. See `apps/api/.env.example` and `apps/web/.env.example`.
 
+To stay within Google's monthly free tiers, the API enforces daily call caps that reset at US Pacific midnight (`America/Los_Angeles`). Defaults are Places `150`, Geocoding `300`, Routes `150`, and Gemini `200`. You can lower them with `API_DAILY_CAP_PLACES`, `API_DAILY_CAP_GEOCODING`, `API_DAILY_CAP_ROUTES`, and `API_DAILY_CAP_GEMINI`; setting a value above `floor(monthly free limit / 31)` is clamped down. Once a cap is reached, external requests are skipped and the app uses the same fallback paths as missing keys. Counts are stored in Redis when `REDIS_URL` is configured, and fall back to process memory otherwise (memory counts reset to `0` when the server restarts).
+
 ## Team and my role
 
 TripFlow started as a university graduation project built together by a small team, without a strict split of who wrote which part. I led the team and drove the overall planning and the content and UX design of the service.
