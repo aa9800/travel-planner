@@ -10,9 +10,9 @@ TripFlow reads a travel video's subtitles, pulls out the places it mentions, and
 
 Captured from the local dev environment in English. Home, planner and community shots use no external map keys (maps fall back to the schematic route view). The two place-extractor shots were taken with free-tier map keys and the region set per video: South Korea resolves places through Kakao first, Japan through Google. No Gemini key was used.
 
-| Home (1440 px) | Place extractor (1440 px) |
+| Home (1440 px) | Place extractor — Japan (1440 px) |
 | --- | --- |
-| ![TripFlow home screen](docs/screenshots/home.png) | ![TripFlow place extractor screen](docs/screenshots/extractor.png) |
+| ![TripFlow home screen](docs/screenshots/home.png) | ![TripFlow place extractor screen for Japan](docs/screenshots/extractor.png) |
 
 | Planner with schematic route map (1440 px) | Community (1440 px) |
 | --- | --- |
@@ -84,7 +84,7 @@ ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='at-least-12-characters' node tools/c
 
 API keys are optional. Without a Gemini key, place extraction falls back to a rule-based matcher on the subtitles (fewer and rougher candidates); without map keys, travel legs fall back to a Haversine estimate and the web app falls back to the schematic route map. See `apps/api/.env.example` and `apps/web/.env.example`.
 
-To stay within Google's monthly free tiers, the API enforces daily call caps that reset at US Pacific midnight (`America/Los_Angeles`). Defaults are Places `150`, Geocoding `300`, Routes `150`, and Gemini `200`. You can lower them with `API_DAILY_CAP_PLACES`, `API_DAILY_CAP_GEOCODING`, `API_DAILY_CAP_ROUTES`, and `API_DAILY_CAP_GEMINI`; setting a value above `floor(monthly free limit / 31)` is clamped down. Once a cap is reached, external requests are skipped and the app uses the same fallback paths as missing keys. Counts are stored in Redis when `REDIS_URL` is configured, and fall back to process memory otherwise (memory counts reset to `0` when the server restarts).
+To stay within Google's monthly free tiers, the API enforces daily call caps that reset at US Pacific midnight (`America/Los_Angeles`). Defaults are Places `150`, Geocoding `300`, Routes `150`, and Gemini `200`. You can lower them with `API_DAILY_CAP_PLACES`, `API_DAILY_CAP_GEOCODING`, `API_DAILY_CAP_ROUTES`, and `API_DAILY_CAP_GEMINI`; setting a value above `floor(monthly free limit / 31)` is clamped down. Once a cap is reached, that service's external request is skipped: Routes and Gemini use the same fallback as a missing key, while a reached Places cap still tries Geocoding (which has its own cap) before leaving the candidate unverified. To stop all Google place lookups, lower both the Places and Geocoding caps. Counts are stored in Redis when `REDIS_URL` is configured, and fall back to process memory otherwise (memory counts reset to `0` when the server restarts). If Redis fails mid-day, counting restarts from `0` in memory, so that day can exceed its cap; the caps are a safeguard, not a billing guarantee.
 
 ## Team and my role
 
