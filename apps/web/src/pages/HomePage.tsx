@@ -1,140 +1,130 @@
-import { useEffect, useState } from "react";
-import { ChevronRight, MapPin, Star } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { FlowLine } from "@/components/FlowLine";
+import { DestinationSlides, routesToSlides } from "@/components/home/DestinationSlides";
+import { SampleDayBoard } from "@/components/home/SampleDayBoard";
+import { useLanguage, useT } from "@/i18n/LanguageProvider";
+import { fetchCommunityRoutes, fetchHomeContent, type PopularDestination } from "@/lib/contentApi";
 
-const popularDestinations = [
-  {
-    id: 1,
-    city: "파리",
-    country: "프랑스",
-    title: "에펠탑이 보이는 로맨틱한 거리",
-    rating: "4.9",
-    imageUrl:
-      "https://images.unsplash.com/photo-1499856871958-5b9627545d1a?auto=format&fit=crop&q=80&w=900",
-  },
-  {
-    id: 2,
-    city: "도쿄",
-    country: "일본",
-    title: "전통과 현대가 공존하는 도심",
-    rating: "4.8",
-    imageUrl:
-      "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&q=80&w=900",
-  },
-  {
-    id: 3,
-    city: "발리",
-    country: "인도네시아",
-    title: "여유로운 휴양지에서의 하루",
-    rating: "4.9",
-    imageUrl:
-      "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&q=80&w=900",
-  },
-  {
-    id: 4,
-    city: "뉴욕",
-    country: "미국",
-    title: "잠들지 않는 화려한 도시",
-    rating: "4.7",
-    imageUrl:
-      "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&q=80&w=900",
-  },
-];
+type ShelfState =
+  | { status: "loading" }
+  | { status: "ready"; routes: PopularDestination[] }
+  | { status: "error" };
 
-const heroBackgroundImage =
-  "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&q=80&w=2000";
+const heroPhoto =
+  "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=2000&q=80";
 
 export function HomePage() {
-  const [currentSlide, setCurrentSlide] = useState(0);
+  const t = useT();
+  const [lang] = useLanguage();
+  const [shelf, setShelf] = useState<ShelfState>({ status: "loading" });
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setCurrentSlide((previous) => (previous + 1) % popularDestinations.length);
-    }, 4000);
+    let isMounted = true;
+
+    Promise.allSettled([fetchHomeContent(), fetchCommunityRoutes()])
+      .then(([homeResult, communityResult]) => {
+        if (!isMounted) return;
+
+        if (homeResult.status !== "fulfilled") {
+          setShelf({ status: "error" });
+          return;
+        }
+
+        const daysById = new Map<string, number>();
+        if (communityResult.status === "fulfilled") {
+          for (const item of communityResult.value.routes) {
+            if (typeof item.days === "number" && item.days > 0) {
+              daysById.set(item.id, item.days);
+            }
+          }
+        }
+
+        setShelf({
+          status: "ready",
+          routes: homeResult.value.popularDestinations.slice(0, 6).map((route) => ({
+            ...route,
+            days: route.days ?? daysById.get(route.id),
+          })),
+        });
+      });
 
     return () => {
-      window.clearInterval(timer);
+      isMounted = false;
     };
-  }, []);
+  }, [lang]);
+
+  const slides = useMemo(
+    () => (shelf.status === "ready" ? routesToSlides(shelf.routes) : null),
+    [shelf],
+  );
 
   return (
-    <div className="home-minimal">
-      <section
-        className="home-minimal__hero"
-        style={{ backgroundImage: `url(${heroBackgroundImage})` }}
-      >
-        <div className="home-minimal__overlay" />
-
-        <div className="home-minimal__content">
-          <div className="home-minimal__copy">
-            <p className="home-minimal__eyebrow">계획부터 예약까지, 물 흐르듯 쉬운</p>
-            <h1>
-              나만의 완벽한 여행 앱
-              <br />
-              트립플로우
-            </h1>
-
-            <Link to="/setup" className="home-minimal__cta">
-              일정 만들러 가기
-              <ChevronRight size={18} />
-            </Link>
-          </div>
-
-          <div className="home-minimal__showcase">
-            <div className="home-minimal__glow" />
-
-            <div className="home-minimal__card">
-              <div className="home-minimal__badge">
-                <span className="home-minimal__pulse" />
-                실시간 인기 여행지
-              </div>
-
-              {popularDestinations.map((destination, index) => (
-                <div
-                  key={destination.id}
-                  className={
-                    index === currentSlide
-                      ? "home-minimal__slide is-active"
-                      : "home-minimal__slide"
-                  }
-                >
-                  <img src={destination.imageUrl} alt={destination.city} />
-
-                  <div className="home-minimal__info">
-                    <div className="home-minimal__meta">
-                      <span>
-                        <MapPin size={14} />
-                        {destination.country}
-                      </span>
-                      <strong>
-                        <Star size={14} />
-                        {destination.rating}
-                      </strong>
-                    </div>
-
-                    <h2>{destination.city}</h2>
-                    <p>{destination.title}</p>
-                  </div>
-                </div>
-              ))}
-
-              <div className="home-minimal__pagination">
-                {popularDestinations.map((destination, index) => (
-                  <button
-                    key={destination.id}
-                    type="button"
-                    className={
-                      index === currentSlide
-                        ? "home-minimal__dot is-active"
-                        : "home-minimal__dot"
-                    }
-                    onClick={() => setCurrentSlide(index)}
-                    aria-label={`${destination.city} 보기`}
-                  />
-                ))}
-              </div>
+    <div className="home">
+      <section className="home-hero">
+        <img className="home-hero__photo" src={heroPhoto} alt={t("home.heroAlt")} fetchPriority="high" />
+        <div className="home-hero__scrim" aria-hidden="true" />
+        <div className="page-container home-hero__content">
+          <h1>{t("home.title")}</h1>
+          <div className="home-hero__row">
+            <p className="home-hero__lede">{t("home.lede")}</p>
+            <div className="home-hero__actions">
+              <Link to="/place-extraction" className="button button--paper">
+                {t("home.ctaVideo")}
+                <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+              <Link to="/setup" className="home-hero__link">
+                {t("home.ctaPlan")}
+              </Link>
             </div>
           </div>
+        </div>
+      </section>
+
+      <div className="home-flow-band">
+        <div className="page-container">
+          <FlowLine className="home-flow" />
+        </div>
+      </div>
+
+      <div className="page-container">
+        <section className="home-shelf" aria-labelledby="home-shelf-title">
+          <div className="home-shelf__head">
+            <h2 id="home-shelf-title">{t("home.shelfTitle")}</h2>
+            <Link to="/community">{t("home.shelfAll")}</Link>
+          </div>
+
+          {shelf.status === "error" ? (
+            <p className="home-shelf__note" role="status">
+              {t("home.shelfError")}
+            </p>
+          ) : null}
+
+          {shelf.status === "ready" && shelf.routes.length === 0 ? (
+            <p className="home-shelf__note">{t("home.shelfEmpty")}</p>
+          ) : null}
+
+          {shelf.status === "loading" ? (
+            <>
+              <p className="home-shelf__note" role="status">
+                {t("common.loading")}
+              </p>
+              <div className="slides slides--loading" aria-hidden="true" />
+            </>
+          ) : (
+            <DestinationSlides lang={lang} slides={slides} />
+          )}
+        </section>
+      </div>
+
+      <section className="home-sample" aria-labelledby="home-sample-title">
+        <div className="page-container home-sample__inner">
+          <div className="home-sample__copy">
+            <h2 id="home-sample-title">{t("home.sampleTitle")}</h2>
+            <p>{t("home.sampleLede")}</p>
+          </div>
+          <SampleDayBoard lang={lang} />
         </div>
       </section>
     </div>

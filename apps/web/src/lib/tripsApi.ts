@@ -1,4 +1,7 @@
-import type { PlaceProvider, PlannerStop, TravelRegion } from "@travel/shared";
+import { localizeServerMessage } from "@/i18n/serverMessages";
+import { apiFetch } from "@/lib/http";
+import { translate } from "@/i18n/LanguageProvider";
+import type { PlaceCategoryKey, PlaceProvider, PlannerStop, TravelRegion } from "@travel/shared";
 import { API_BASE_URL } from "./authApi";
 
 type PlannerInsight = {
@@ -56,6 +59,7 @@ export type PlannerRouteSegment = {
   mode: string;
   distanceKm: number;
   travelMinutes: number;
+  dayNumber?: number;
   path: Array<{
     lat: number;
     lng: number;
@@ -90,7 +94,7 @@ export type TripPayload = {
 export type TripStopPayload = {
   dayNumber: number;
   name: string;
-  categoryKey: "transport" | "cafe" | "activity" | "view";
+  categoryKey: PlaceCategoryKey;
   address?: string;
   lat?: number | null;
   lng?: number | null;
@@ -115,7 +119,9 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : "일정 처리 중 오류가 발생했습니다.";
+      typeof data.message === "string"
+        ? localizeServerMessage(data.message, "common.tripError")
+        : translate("common.tripError");
 
     throw new Error(message);
   }
@@ -124,7 +130,7 @@ async function parseJson<T>(response: Response): Promise<T> {
 }
 
 export async function fetchTrips() {
-  const response = await fetch(`${API_BASE_URL}/trips`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips`, {
     method: "GET",
     credentials: "include",
   });
@@ -133,7 +139,7 @@ export async function fetchTrips() {
 }
 
 export async function fetchTripDetail(tripId: string, dayNumber: number) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}?day=${dayNumber}`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}?day=${dayNumber}`, {
     method: "GET",
     credentials: "include",
   });
@@ -142,7 +148,7 @@ export async function fetchTripDetail(tripId: string, dayNumber: number) {
 }
 
 export async function createTrip(payload: TripPayload) {
-  const response = await fetch(`${API_BASE_URL}/trips`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -158,7 +164,7 @@ export async function createTrip(payload: TripPayload) {
 }
 
 export async function updateTrip(tripId: string, payload: TripPayload) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -174,7 +180,7 @@ export async function updateTrip(tripId: string, payload: TripPayload) {
 }
 
 export async function saveTrip(tripId: string, selectedDayNumber?: number) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}/save`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/save`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -192,7 +198,7 @@ export async function saveTrip(tripId: string, selectedDayNumber?: number) {
 }
 
 export async function optimizeTrip(tripId: string, selectedDayNumber?: number) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}/optimize`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/optimize`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -214,7 +220,7 @@ export async function reorderTripStops(
   dayNumber: number,
   stopIds: string[],
 ) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}/reorder`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/reorder`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -233,7 +239,7 @@ export async function reorderTripStops(
 }
 
 export async function deleteTrip(tripId: string) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}`, {
     method: "DELETE",
     credentials: "include",
   });
@@ -242,7 +248,7 @@ export async function deleteTrip(tripId: string) {
 }
 
 export async function createTripStop(tripId: string, payload: TripStopPayload) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}/stops`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/stops`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -263,7 +269,7 @@ export async function updateTripStop(
   stopId: string,
   payload: TripStopPayload,
 ) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}/stops/${stopId}`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/stops/${stopId}`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -279,7 +285,7 @@ export async function updateTripStop(
 }
 
 export async function deleteTripStop(tripId: string, stopId: string, dayNumber: number) {
-  const response = await fetch(`${API_BASE_URL}/trips/${tripId}/stops/${stopId}?day=${dayNumber}`, {
+  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/stops/${stopId}?day=${dayNumber}`, {
     method: "DELETE",
     credentials: "include",
   });

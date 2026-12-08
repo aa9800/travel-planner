@@ -1,3 +1,4 @@
+import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 import {
   Clock3,
@@ -19,11 +20,11 @@ type PlaceDetailSheetProps = {
 function getProviderLabel(provider: PlaceDetail["provider"]) {
   switch (provider) {
     case "kakao":
-      return "Kakao 장소";
+      return translate("place.provider.kakao");
     case "google":
-      return "Google 장소";
+      return translate("place.provider.google");
     default:
-      return "저장된 장소";
+      return translate("place.provider.saved");
   }
 }
 
@@ -37,15 +38,41 @@ function isInvalidPlaceId(placeId: string | null) {
   );
 }
 
+function buildFallbackProviderUrl(place: PlaceDetail) {
+  if (place.providerUrl) {
+    return place.providerUrl;
+  }
+
+  const query = place.name || place.address;
+
+  if (place.provider === "kakao" && place.providerPlaceId) {
+    return `https://place.map.kakao.com/${encodeURIComponent(place.providerPlaceId)}`;
+  }
+
+  if (place.provider === "google" && place.providerPlaceId) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      query,
+    )}&query_place_id=${encodeURIComponent(place.providerPlaceId)}`;
+  }
+
+  if (query) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+
+  return "";
+}
+
 export function PlaceDetailSheet({
   placeId,
   open,
   providedPlace = null,
   onClose,
 }: PlaceDetailSheetProps) {
+  const t = useT();
   const [place, setPlace] = useState<PlaceDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const providerUrl = place ? buildFallbackProviderUrl(place) : "";
 
   useEffect(() => {
     let isMounted = true;
@@ -68,7 +95,7 @@ export function PlaceDetailSheet({
 
       if (isInvalidPlaceId(placeId)) {
         setPlace(null);
-        setError("장소 ID가 없어 상세 정보를 불러올 수 없습니다.");
+        setError(translate("common.placeIdMissing"));
         return;
       }
 
@@ -92,7 +119,7 @@ export function PlaceDetailSheet({
         setError(
           loadError instanceof Error
             ? loadError.message
-            : "장소 상세 정보를 불러오지 못했습니다.",
+            : translate("place.detailError"),
         );
       } finally {
         if (isMounted) {
@@ -119,51 +146,50 @@ export function PlaceDetailSheet({
       <aside className={`place-detail-sheet${open ? " is-open" : ""}`} aria-hidden={!open}>
         <div className="place-detail-sheet__header">
           <div>
-            <span className="place-detail-sheet__eyebrow">장소 상세</span>
-            <h2>{place?.name ?? "장소 정보"}</h2>
+            <span className="place-detail-sheet__eyebrow">{t("place.eyebrow")}</span>
+            <h2>{place?.name ?? t("place.fallbackName")}</h2>
           </div>
           <button
             type="button"
             className="place-detail-sheet__close"
             onClick={onClose}
-            aria-label="장소 상세 닫기"
+            aria-label={t("place.close")}
           >
             <X size={18} />
           </button>
         </div>
 
         {loading ? (
-          <div className="place-detail-sheet__state">장소 정보를 불러오는 중입니다.</div>
+          <div className="place-detail-sheet__state">{t("place.loading")}</div>
         ) : error ? (
           <div className="place-detail-sheet__state place-detail-sheet__state--error">{error}</div>
         ) : place ? (
           <div className="place-detail-sheet__body">
             <div className="place-detail-sheet__hero">
               <span className="status-chip">{getProviderLabel(place.provider)}</span>
-              <strong>{place.category}</strong>
             </div>
 
             <div className="place-detail-sheet__section">
               <div className="place-detail-sheet__row">
                 <MapPin size={16} />
                 <div>
-                  <strong>주소</strong>
-                  <p>{place.address || "등록된 주소 정보가 없습니다."}</p>
+                  <strong>{t("place.address")}</strong>
+                  <p>{place.address || t("place.noAddress")}</p>
                 </div>
               </div>
 
               <div className="place-detail-sheet__row">
                 <Phone size={16} />
                 <div>
-                  <strong>전화번호</strong>
-                  <p>{place.phone || "등록된 전화번호가 없습니다."}</p>
+                  <strong>{t("place.phone")}</strong>
+                  <p>{place.phone || t("place.noPhone")}</p>
                 </div>
               </div>
 
               <div className="place-detail-sheet__row">
                 <Clock3 size={16} />
                 <div>
-                  <strong>운영시간</strong>
+                  <strong>{t("place.hours")}</strong>
                   {place.openingHours.length > 0 ? (
                     <ul className="place-detail-sheet__hours">
                       {place.openingHours.map((item) => (
@@ -171,28 +197,28 @@ export function PlaceDetailSheet({
                       ))}
                     </ul>
                   ) : (
-                    <p>아직 운영시간 정보가 저장되지 않았습니다.</p>
+                    <p>{t("place.noHours")}</p>
                   )}
                 </div>
               </div>
             </div>
 
             <div className="place-detail-sheet__section">
-              <strong>원본 장소 페이지</strong>
+              <strong>{t("place.sourcePage")}</strong>
               <p className="place-detail-sheet__hint">
-                실제 리뷰와 최신 정보는 원본 지도 장소 페이지에서 확인하는 흐름으로 이어집니다.
+                {t("place.sourceHint")}
               </p>
 
               <div className="place-detail-sheet__actions">
-                {place.providerUrl ? (
+                {providerUrl ? (
                   <a
                     className="button button--primary"
-                    href={place.providerUrl}
+                    href={providerUrl}
                     target="_blank"
                     rel="noreferrer"
                   >
                     <ExternalLink size={16} />
-                    장소 페이지 열기
+                    {t("place.openPage")}
                   </a>
                 ) : null}
 
@@ -204,14 +230,14 @@ export function PlaceDetailSheet({
                     rel="noreferrer"
                   >
                     <Globe size={16} />
-                    공식 웹사이트
+                    {t("place.website")}
                   </a>
                 ) : null}
               </div>
             </div>
           </div>
         ) : (
-          <div className="place-detail-sheet__state">장소를 선택하면 상세 정보가 표시됩니다.</div>
+          <div className="place-detail-sheet__state">{t("place.empty")}</div>
         )}
       </aside>
     </>

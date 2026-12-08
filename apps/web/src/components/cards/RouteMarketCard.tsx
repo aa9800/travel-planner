@@ -1,6 +1,9 @@
+import type { CSSProperties } from "react";
+import { useT } from "@/i18n/LanguageProvider";
 import { CalendarDays, GitFork, Heart, MapPin, MessageSquare } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { CommunityRouteSummary } from "@/lib/contentApi";
+import { DAY_LINE_VARS } from "@/lib/dayAccent";
 
 type RouteMarketCardProps = {
   route: CommunityRouteSummary;
@@ -29,27 +32,75 @@ const imageSets: Record<CommunityRouteSummary["theme"], string[]> = {
     "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=80",
   ],
   coast: [
-    "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+    "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80",
     "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=900&q=80",
     "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1505142468610-359e7d316be0?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1506929562872-bb421503ef21?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1510414842594-a61c69b5ae57?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1471922694854-ff1b63b20054?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1473116763249-2faaef81ccda?auto=format&fit=crop&w=900&q=80",
+    "https://images.unsplash.com/photo-1520942702018-0862200e6873?auto=format&fit=crop&w=900&q=80",
   ],
 };
 
+const highlandScenicImages = [
+  "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=900&q=80",
+  "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=900&q=80",
+  "https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&w=1200&q=80",
+  "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=80",
+];
+
+const GALLERY_SIZE = 3;
+
+function isHighlandRoute(route: Pick<CommunityRouteSummary, "title" | "destination">) {
+  const haystack = `${route.destination ?? ""} ${route.title ?? ""}`;
+  return /hokkaido|biei|furano|홋카이도|비에이|후라노/i.test(haystack);
+}
+
+// Routes that share a theme start at different photos, so the feed does not repeat one gallery.
+export function galleryFor(
+  route: Pick<CommunityRouteSummary, "id" | "theme" | "title" | "destination">,
+) {
+  const pool = isHighlandRoute(route)
+    ? highlandScenicImages
+    : (imageSets[route.theme] ?? imageSets.urban);
+  const seed = [...route.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const count = Math.min(GALLERY_SIZE, pool.length);
+  // Route ids are sequential; stepping by a whole gallery keeps neighbouring cards from sharing photos.
+  const start = (seed * (pool.length > GALLERY_SIZE ? GALLERY_SIZE : 1)) % pool.length;
+  return Array.from({ length: count }, (_, index) => pool[(start + index) % pool.length]);
+}
+
 export function RouteMarketCard({ route }: RouteMarketCardProps) {
-  const images = imageSets[route.theme];
+  const t = useT();
+  const images = galleryFor(route);
 
   return (
     <article className="community-post-card">
       <div className="community-post-card__header">
         <div className="community-post-card__avatar">{route.author.slice(0, 1)}</div>
         <div className="community-post-card__author">
-          <h3>{route.title}</h3>
+          <h3>
+            <Link to={`/community/${route.id}`}>{route.title}</Link>
+          </h3>
           <p>
-            {route.author}의 일정 · {route.days}박 {route.days + 1}일
+            {t("community.cardSubtitle", { author: route.author, nights: Math.max(route.days - 1, 0), days: route.days })}
           </p>
         </div>
+        {route.days > 0 ? (
+          <span className="community-post-card__days" aria-label={t("community.dayDots", { count: route.days })}>
+            {Array.from({ length: Math.min(route.days, 6) }, (_, index) => (
+              <span
+                key={index}
+                className="day-chip community-post-card__day-chip"
+                style={{ ["--day" as string]: DAY_LINE_VARS[index % DAY_LINE_VARS.length] } as CSSProperties}
+              >
+                {`D${index + 1}`}
+              </span>
+            ))}
+          </span>
+        ) : null}
       </div>
 
       <Link to={`/community/${route.id}`} className="community-post-card__gallery">

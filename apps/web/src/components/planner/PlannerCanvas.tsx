@@ -1,54 +1,62 @@
+import { translate, useLanguage, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlannerStop, TravelRegion } from "@travel/shared";
 import type { PlannerRouteSegment, TripLocationPoint } from "@/lib/tripsApi";
+import { getDayAccent } from "@/lib/dayAccent";
 import { loadGoogleMaps } from "@/lib/googleMaps";
 import { loadKakaoMaps } from "@/lib/kakaoMaps";
 import { getMapProvider } from "@/lib/travelRegion";
+import { SchematicRouteMap } from "./SchematicRouteMap";
 
 type PlannerCanvasProps = {
   stops: PlannerStop[];
   startPoint?: TripLocationPoint | null;
-  endPoint?: TripLocationPoint | null;
   routeSegments?: PlannerRouteSegment[];
   summary: {
     totalDistanceKm: number;
     totalTravelMinutes: number;
-    optimizationScore: number;
   };
   travelRegion?: TravelRegion;
   showSummary?: boolean;
 };
 
-const categoryColors = {
-  transport: "#2563eb",
-  cafe: "#c2410c",
-  activity: "#0f766e",
-  view: "#7c3aed",
-} satisfies Record<PlannerStop["categoryKey"], string>;
+const fallbackCenter = { lat: 37.5665, lng: 126.978 };
+const overlapClusterDistanceKm = 0.2;
+const overlapOffsetBaseMeters = 28;
+const overlapOffsetStepMeters = 10;
 
-const segmentColors: Record<string, string> = {
-  walk: "#0f766e",
-  subway: "#7c3aed",
-  bus: "#ea580c",
-  car: "#2563eb",
-  taxi: "#0f172a",
+type MarkerDisplayItem = {
+  key: string;
+  lat: number;
+  lng: number;
+  displayLat: number;
+  displayLng: number;
 };
 
-const fallbackCenter = { lat: 37.5665, lng: 126.978 };
-
-function createTooltipHtml(label: string) {
-  return `<div style="padding:6px 8px;border-radius:12px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 10px 24px rgba(15,23,42,.12);font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${label}</div>`;
+function escapeHtml(value: string) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
-function hasPoint(
-  point: TripLocationPoint | null | undefined,
-): point is TripLocationPoint & { lat: number; lng: number } {
+function createTooltipHtml(label: string) {
+  return `<div style="padding:6px 8px;border-radius:12px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 10px 24px rgba(15,23,42,.12);font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${escapeHtml(label)}</div>`;
+}
+
+function hasPoint<T extends { lat?: number | null; lng?: number | null }>(
+  point: T | null | undefined,
+): point is T & { lat: number; lng: number } {
   return Boolean(
     point &&
       typeof point.lat === "number" &&
       typeof point.lng === "number" &&
       !Number.isNaN(point.lat) &&
-      !Number.isNaN(point.lng),
+      !Number.isNaN(point.lng) &&
+      // Places saved by name only come back as (0, 0); treat that as "no coordinates".
+      !(point.lat === 0 && point.lng === 0),
   );
 }
 
@@ -63,43 +71,159 @@ function createMarkerSvg(color: string, order: number | string) {
   `)}`;
 }
 
+function toRadians(value: number) {
+  return (value * Math.PI) / 180;
+}
+
+function haversineDistanceKm(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+) {
+  const earthRadiusKm = 6371;
+  const dLat = toRadians(to.lat - from.lat);
+  const dLng = toRadians(to.lng - from.lng);
+  const lat1 = toRadians(from.lat);
+  const lat2 = toRadians(to.lat);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
+
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function offsetLatLng(lat: number, lng: number, distanceMeters: number, angleRadians: number) {
+  const metersPerDegreeLat = 111320;
+  const metersPerDegreeLng = Math.max(111320 * Math.cos(toRadians(lat)), 1);
+  const latOffset = (Math.sin(angleRadians) * distanceMeters) / metersPerDegreeLat;
+  const lngOffset = (Math.cos(angleRadians) * distanceMeters) / metersPerDegreeLng;
+
+  return {
+    lat: lat + latOffset,
+    lng: lng + lngOffset,
+  };
+}
+
+function spreadOverlappingMarkers(items: MarkerDisplayItem[]) {
+  const groups: MarkerDisplayItem[][] = [];
+
+  items.forEach((item) => {
+    const existingGroup = groups.find((group) =>
+      group.some((candidate) => haversineDistanceKm(candidate, item) <= overlapClusterDistanceKm),
+    );
+
+    if (existingGroup) {
+      existingGroup.push(item);
+      return;
+    }
+
+    groups.push([item]);
+  });
+
+  return groups.flatMap((group) => {
+    if (group.length === 1) {
+      return group;
+    }
+
+    const center = {
+      lat: group.reduce((sum, item) => sum + item.lat, 0) / group.length,
+      lng: group.reduce((sum, item) => sum + item.lng, 0) / group.length,
+    };
+
+    return group.map((item, index) => {
+      const angle = (-Math.PI / 2) + (Math.PI * 2 * index) / group.length;
+      const radiusMeters =
+        overlapOffsetBaseMeters + Math.max(0, group.length - 2) * overlapOffsetStepMeters;
+      const nextPosition = offsetLatLng(center.lat, center.lng, radiusMeters, angle);
+
+      return {
+        ...item,
+        displayLat: nextPosition.lat,
+        displayLng: nextPosition.lng,
+      };
+    });
+  });
+}
+
+function getStopAccentColor(stop: PlannerStop) {
+  return getDayAccent(stop.dayNumber ?? 1).solid;
+}
+
+function getAnchorAccentColor(stops: PlannerStop[]) {
+  if (stops.length === 0) {
+    return "#1d4ed8";
+  }
+
+  return getDayAccent(stops[0].dayNumber ?? 1).solid;
+}
+
+function getSegmentStrokeColor(mode: string, dayNumber: number | undefined) {
+  const accent = getDayAccent(dayNumber ?? 1);
+  return mode === "walk" ? accent.deep : accent.solid;
+}
+
 export function PlannerCanvas({
   stops,
   startPoint = null,
-  endPoint = null,
   routeSegments = [],
   summary,
   travelRegion = "korea",
   showSummary = true,
 }: PlannerCanvasProps) {
+  const t = useT();
+  const [lang] = useLanguage();
   const mapRef = useRef<HTMLDivElement | null>(null);
   const overlaysRef = useRef<any[]>([]);
+  const activeHoverOverlayRef = useRef<any | null>(null);
+  const renderSeqRef = useRef(0);
   const [mapError, setMapError] = useState("");
   const provider = getMapProvider(travelRegion);
 
   const geoStops = useMemo(
     () =>
-      stops.filter(
-        (stop) =>
-          typeof stop.lat === "number" &&
-          typeof stop.lng === "number" &&
-          !Number.isNaN(stop.lat) &&
-          !Number.isNaN(stop.lng),
-      ),
+      stops.filter((stop) => hasPoint(stop)),
     [stops],
   );
 
-  const anchorPoints = useMemo(
-    () => [startPoint, endPoint].filter(hasPoint),
-    [startPoint, endPoint],
-  );
+  const anchorPoints = useMemo(() => [startPoint].filter(hasPoint), [startPoint]);
+
+  const displayMarkerPositions = useMemo(() => {
+    const stopItems = geoStops.map((stop, index) => ({
+      key: `stop-${stop.id}-${index}`,
+      lat: stop.lat!,
+      lng: stop.lng!,
+      displayLat: stop.lat!,
+      displayLng: stop.lng!,
+    }));
+    const anchorItems = anchorPoints.map((point, index) => ({
+      key: `anchor-${index}-${point.name}`,
+      lat: point.lat,
+      lng: point.lng,
+      displayLat: point.lat,
+      displayLng: point.lng,
+    }));
+
+    return new Map(
+      spreadOverlappingMarkers([...stopItems, ...anchorItems]).map((item) => [item.key, item]),
+    );
+  }, [anchorPoints, geoStops]);
 
   useEffect(() => {
     let isMounted = true;
+    const seq = ++renderSeqRef.current;
+    const isStale = () => !isMounted || renderSeqRef.current !== seq;
+
+    const clearRenderedOverlays = () => {
+      activeHoverOverlayRef.current?.setMap?.(null);
+      activeHoverOverlayRef.current = null;
+      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
+      overlaysRef.current = [];
+    };
 
     async function renderKakaoMap() {
       const kakao = await loadKakaoMaps();
-      if (!isMounted || !mapRef.current) return;
+      if (isStale() || !mapRef.current) return;
+
+      clearRenderedOverlays();
 
       const map = new kakao.maps.Map(mapRef.current, {
         center: new kakao.maps.LatLng(
@@ -111,25 +235,38 @@ export function PlannerCanvas({
 
       const bounds = new kakao.maps.LatLngBounds();
 
-      const openHover = (position: any, label: string) => {
+      const openHover = (position: any, label: string, yAnchor = 1.9, zIndex = 3000) => {
+        activeHoverOverlayRef.current?.setMap?.(null);
         const overlay = new kakao.maps.CustomOverlay({
           position,
           content: createTooltipHtml(label),
-          yAnchor: 1.9,
-          zIndex: 3000,
+          yAnchor,
+          zIndex,
         });
         overlay.setMap(map);
+        activeHoverOverlayRef.current = overlay;
         return overlay;
       };
 
+      const closeHover = (overlay: any) => {
+        overlay?.setMap?.(null);
+        if (activeHoverOverlayRef.current === overlay) {
+          activeHoverOverlayRef.current = null;
+        }
+      };
+
       geoStops.forEach((stop, index) => {
-        const position = new kakao.maps.LatLng(stop.lat!, stop.lng!);
+        const markerPosition = displayMarkerPositions.get(`stop-${stop.id}-${index}`) ?? null;
+        const position = new kakao.maps.LatLng(
+          markerPosition?.displayLat ?? stop.lat!,
+          markerPosition?.displayLng ?? stop.lng!,
+        );
         const marker = new kakao.maps.Marker({
           map,
           position,
           title: stop.name,
           image: new kakao.maps.MarkerImage(
-            createMarkerSvg(categoryColors[stop.categoryKey], index + 1),
+            createMarkerSvg(getStopAccentColor(stop), index + 1),
             new kakao.maps.Size(44, 56),
             { offset: new kakao.maps.Point(22, 54) },
           ),
@@ -138,31 +275,39 @@ export function PlannerCanvas({
         const detailOverlay = new kakao.maps.CustomOverlay({
           position,
           yAnchor: 1.2,
-          content: `<div style="min-width:190px;padding:12px 14px;border-radius:18px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 16px 30px rgba(15,23,42,.12);"><strong style="display:block;font-size:14px;margin-bottom:6px;">${stop.name}</strong><div style="font-size:12px;color:#475569;">${stop.time} · ${stop.category}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${stop.address}</div>` : ""}</div>`,
+          content: `<div style="min-width:190px;padding:12px 14px;border-radius:18px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 16px 30px rgba(15,23,42,.12);"><strong style="display:block;font-size:14px;margin-bottom:6px;">${escapeHtml(stop.name)}</strong><div style="font-size:12px;color:#475569;">${escapeHtml(stop.time)}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${escapeHtml(stop.address)}</div>` : ""}</div>`,
         });
 
         let hoverOverlay: any = null;
         kakao.maps.event.addListener(marker, "mouseover", () => {
+          if (isStale()) return;
           hoverOverlay = openHover(position, stop.name);
         });
         kakao.maps.event.addListener(marker, "mouseout", () => {
-          hoverOverlay?.setMap(null);
+          closeHover(hoverOverlay);
           hoverOverlay = null;
         });
-        kakao.maps.event.addListener(marker, "click", () => detailOverlay.setMap(map));
+        kakao.maps.event.addListener(marker, "click", () => {
+          if (isStale()) return;
+          detailOverlay.setMap(map);
+        });
 
         overlaysRef.current.push(marker, detailOverlay);
         bounds.extend(position);
       });
 
       anchorPoints.forEach((point, index) => {
-        const position = new kakao.maps.LatLng(point.lat, point.lng);
+        const markerPosition = displayMarkerPositions.get(`anchor-${index}-${point.name}`) ?? null;
+        const position = new kakao.maps.LatLng(
+          markerPosition?.displayLat ?? point.lat,
+          markerPosition?.displayLng ?? point.lng,
+        );
         const marker = new kakao.maps.Marker({
           map,
           position,
           title: point.name,
           image: new kakao.maps.MarkerImage(
-            createMarkerSvg(index === 0 ? "#0f766e" : "#7c3aed", index === 0 ? "S" : "E"),
+            createMarkerSvg(getAnchorAccentColor(geoStops), "S"),
             new kakao.maps.Size(44, 56),
             { offset: new kakao.maps.Point(22, 54) },
           ),
@@ -170,10 +315,11 @@ export function PlannerCanvas({
 
         let hoverOverlay: any = null;
         kakao.maps.event.addListener(marker, "mouseover", () => {
-          hoverOverlay = openHover(position, `${index === 0 ? "출발지" : "종료지"} · ${point.name}`);
+          if (isStale()) return;
+          hoverOverlay = openHover(position, translate("planner.canvas.startTooltip", { name: point.name }));
         });
         kakao.maps.event.addListener(marker, "mouseout", () => {
-          hoverOverlay?.setMap(null);
+          closeHover(hoverOverlay);
           hoverOverlay = null;
         });
 
@@ -189,25 +335,27 @@ export function PlannerCanvas({
           map,
           path,
           strokeWeight: segment.mode === "walk" ? 4 : 5,
-          strokeColor: segmentColors[segment.mode] ?? "#2563eb",
+          strokeColor: getSegmentStrokeColor(segment.mode, segment.dayNumber),
           strokeOpacity: 0.9,
           strokeStyle: segment.mode === "walk" ? "shortdash" : "solid",
         });
 
         let hoverOverlay: any = null;
         kakao.maps.event.addListener(polyline, "mouseover", (mouseEvent: any) => {
-          hoverOverlay = new kakao.maps.CustomOverlay({
-            position: mouseEvent.latLng,
-            content: createTooltipHtml(
-              `${segment.label} · ${segment.travelMinutes}분 · ${segment.distanceKm.toFixed(1)}km`,
-            ),
-            yAnchor: 1.5,
-            zIndex: 2500,
-          });
-          hoverOverlay.setMap(map);
+          if (isStale()) return;
+          hoverOverlay = openHover(
+            mouseEvent.latLng,
+            translate("planner.canvas.segmentTooltip", {
+              label: segment.label,
+              minutes: segment.travelMinutes,
+              km: segment.distanceKm.toFixed(1),
+            }),
+            1.5,
+            2500,
+          );
         });
         kakao.maps.event.addListener(polyline, "mouseout", () => {
-          hoverOverlay?.setMap(null);
+          closeHover(hoverOverlay);
           hoverOverlay = null;
         });
 
@@ -222,7 +370,9 @@ export function PlannerCanvas({
 
     async function renderGoogleMap() {
       const google = await loadGoogleMaps();
-      if (!isMounted || !mapRef.current) return;
+      if (isStale() || !mapRef.current) return;
+
+      clearRenderedOverlays();
 
       const map = new google.maps.Map(mapRef.current, {
         center: {
@@ -236,26 +386,33 @@ export function PlannerCanvas({
 
       const bounds = new google.maps.LatLngBounds();
       const infoWindow = new google.maps.InfoWindow();
+      overlaysRef.current.push({ setMap: () => infoWindow.close() });
 
       geoStops.forEach((stop, index) => {
+        const markerPosition = displayMarkerPositions.get(`stop-${stop.id}-${index}`) ?? null;
         const marker = new google.maps.Marker({
           map,
-          position: { lat: stop.lat!, lng: stop.lng! },
+          position: {
+            lat: markerPosition?.displayLat ?? stop.lat!,
+            lng: markerPosition?.displayLng ?? stop.lng!,
+          },
           title: stop.name,
           icon: {
-            url: createMarkerSvg(categoryColors[stop.categoryKey], index + 1),
+            url: createMarkerSvg(getStopAccentColor(stop), index + 1),
             scaledSize: new google.maps.Size(44, 56),
           },
         });
 
         marker.addListener("mouseover", () => {
+          if (isStale()) return;
           infoWindow.setContent(createTooltipHtml(stop.name));
           infoWindow.open({ map, anchor: marker });
         });
         marker.addListener("mouseout", () => infoWindow.close());
         marker.addListener("click", () => {
+          if (isStale()) return;
           infoWindow.setContent(
-            `<div style="min-width:190px;padding:4px 2px;"><strong style="display:block;font-size:14px;margin-bottom:6px;">${stop.name}</strong><div style="font-size:12px;color:#475569;">${stop.time} · ${stop.category}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${stop.address}</div>` : ""}</div>`,
+            `<div style="min-width:190px;padding:4px 2px;"><strong style="display:block;font-size:14px;margin-bottom:6px;">${escapeHtml(stop.name)}</strong><div style="font-size:12px;color:#475569;">${escapeHtml(stop.time)}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${escapeHtml(stop.address)}</div>` : ""}</div>`,
           );
           infoWindow.open({ map, anchor: marker });
         });
@@ -265,15 +422,26 @@ export function PlannerCanvas({
       });
 
       anchorPoints.forEach((point, index) => {
+        const markerPosition = displayMarkerPositions.get(`anchor-${index}-${point.name}`) ?? null;
         const marker = new google.maps.Marker({
           map,
-          position: { lat: point.lat, lng: point.lng },
+          position: {
+            lat: markerPosition?.displayLat ?? point.lat,
+            lng: markerPosition?.displayLng ?? point.lng,
+          },
           title: point.name,
           icon: {
-            url: createMarkerSvg(index === 0 ? "#0f766e" : "#7c3aed", index === 0 ? "S" : "E"),
+            url: createMarkerSvg(getAnchorAccentColor(geoStops), "S"),
             scaledSize: new google.maps.Size(44, 56),
           },
         });
+
+        marker.addListener("mouseover", () => {
+          if (isStale()) return;
+          infoWindow.setContent(createTooltipHtml(translate("planner.canvas.startTooltip", { name: point.name })));
+          infoWindow.open({ map, anchor: marker });
+        });
+        marker.addListener("mouseout", () => infoWindow.close());
 
         overlaysRef.current.push(marker);
         bounds.extend(marker.getPosition()!);
@@ -285,15 +453,20 @@ export function PlannerCanvas({
         const polyline = new google.maps.Polyline({
           map,
           path: segment.path,
-          strokeColor: segmentColors[segment.mode] ?? "#2563eb",
+          strokeColor: getSegmentStrokeColor(segment.mode, segment.dayNumber),
           strokeOpacity: 0.9,
           strokeWeight: segment.mode === "walk" ? 4 : 5,
         });
 
         polyline.addListener("mouseover", (event: any) => {
+          if (isStale()) return;
           infoWindow.setContent(
             createTooltipHtml(
-              `${segment.label} · ${segment.travelMinutes}분 · ${segment.distanceKm.toFixed(1)}km`,
+              translate("planner.canvas.segmentTooltip", {
+                label: segment.label,
+                minutes: segment.travelMinutes,
+                km: segment.distanceKm.toFixed(1),
+              }),
             ),
           );
           infoWindow.setPosition(event.latLng);
@@ -314,21 +487,18 @@ export function PlannerCanvas({
       if (!mapRef.current) return;
 
       try {
-        overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
-        overlaysRef.current = [];
-
         if (provider === "kakao") {
           await renderKakaoMap();
         } else {
           await renderGoogleMap();
         }
 
-        setMapError("");
+        if (!isStale()) {
+          setMapError("");
+        }
       } catch (error) {
-        if (isMounted) {
-          setMapError(
-            error instanceof Error ? error.message : "지도를 불러오는 중 오류가 발생했습니다.",
-          );
+        if (!isStale()) {
+          setMapError(error instanceof Error ? error.message : translate("planner.canvas.mapError"));
         }
       }
     }
@@ -337,26 +507,21 @@ export function PlannerCanvas({
 
     return () => {
       isMounted = false;
-      overlaysRef.current.forEach((overlay) => overlay?.setMap?.(null));
-      overlaysRef.current = [];
+      clearRenderedOverlays();
     };
-  }, [anchorPoints, geoStops, provider, routeSegments]);
+  }, [anchorPoints, displayMarkerPositions, geoStops, lang, provider, routeSegments]);
 
   return (
     <section className="planner-canvas">
       {showSummary ? (
         <div className="planner-summary">
           <div>
-            <span>총 이동 거리</span>
+            <span>{t("planner.canvas.totalDistance")}</span>
             <strong>{summary.totalDistanceKm.toFixed(1)}km</strong>
           </div>
           <div>
-            <span>예상 이동 시간</span>
-            <strong>{summary.totalTravelMinutes}분</strong>
-          </div>
-          <div>
-            <span>동선 점수</span>
-            <strong>{summary.optimizationScore}/100</strong>
+            <span>{t("planner.canvas.travelTime")}</span>
+            <strong>{t("planner.canvas.minutes", { minutes: summary.totalTravelMinutes })}</strong>
           </div>
         </div>
       ) : null}
@@ -365,19 +530,26 @@ export function PlannerCanvas({
 
       {stops.length === 0 && !startPoint ? (
         <div className="planner-canvas__empty">
-          <strong>아직 배치된 장소가 없습니다.</strong>
-          <p>Setup에서 장소를 추가하면 실제 지도 위에 경로가 함께 표시됩니다.</p>
+          <strong>{t("planner.canvas.noStops")}</strong>
+          <p>{t("planner.canvas.noStopsHint")}</p>
         </div>
       ) : null}
 
       {stops.length > 0 && geoStops.length === 0 ? (
         <div className="planner-canvas__empty">
-          <strong>좌표가 있는 장소가 아직 없습니다.</strong>
-          <p>검색 추천 카드에서 장소를 선택하면 지도에 바로 반영됩니다.</p>
+          <strong>{t("planner.canvas.noCoords")}</strong>
+          <p>{t("planner.canvas.noCoordsHint")}</p>
         </div>
       ) : null}
 
-      {mapError ? <p className="planner-map__error">{mapError}</p> : null}
+      {mapError && geoStops.length > 0 ? (
+        <SchematicRouteMap
+          stops={geoStops as Array<PlannerStop & { lat: number; lng: number }>}
+          note={t("planner.canvas.schematicNote", { reason: mapError })}
+        />
+      ) : null}
+
+      {mapError && geoStops.length === 0 ? <p className="planner-map__error">{mapError}</p> : null}
     </section>
   );
 }

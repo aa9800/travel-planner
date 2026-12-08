@@ -1,3 +1,6 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
+import { apiFetch } from "@/lib/http";
+import { translate } from "@/i18n/LanguageProvider";
 import type { MarketRoute, PlannerStop, SavedPlan, TrendSpot, TripConfig } from "@travel/shared";
 import { API_BASE_URL } from "./authApi";
 
@@ -6,6 +9,18 @@ type UpcomingTrip = {
   day: string;
   title: string;
   description: string;
+};
+
+export type PopularDestination = {
+  id: string;
+  title: string;
+  description: string;
+  destination: string;
+  author: string;
+  likes: number;
+  theme: MarketRoute["theme"];
+  imageUrl: string;
+  days?: number;
 };
 
 type PlannerInsight = {
@@ -22,15 +37,17 @@ type PlannerSummary = {
 
 export type AiLabPlace = {
   id: string;
-  placeId: string;
+  placeId: string | null;
   name: string;
   rawPlaceName?: string;
   address: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   confidenceScore: number;
   isSaved?: boolean;
   region?: string;
+  locationStatus?: "verified" | "unverified";
+  locationVerified?: boolean;
 };
 
 export type AiLabExtraction = {
@@ -66,7 +83,18 @@ export type CommunityRouteSummary = MarketRoute & {
   dateRange: string;
   publishedAt: string;
   likedByMe?: boolean;
+  bookmarkedByMe?: boolean;
   travelRegion?: string;
+  savedAt?: string;
+};
+
+export type PublishCommunityRoutePayload = {
+  tripId?: string;
+  title: string;
+  description: string;
+  theme: MarketRoute["theme"];
+  tags: string[];
+  destination?: string;
 };
 
 export type CommunityRouteDetail = {
@@ -85,7 +113,9 @@ export type CommunityRouteDetail = {
   tags: string[];
   publishedAt: string;
   likedByMe?: boolean;
+  bookmarkedByMe?: boolean;
   travelRegion?: string;
+  commentItems: CommunityRouteComment[];
   days: Array<{
     id: string;
     dayNumber: number;
@@ -112,12 +142,22 @@ export type CommunityRouteDetail = {
   }>;
 };
 
+export type CommunityRouteComment = {
+  id: string;
+  author: string;
+  content: string;
+  createdAt: string;
+  isMine: boolean;
+};
+
 async function parseJson<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : "데이터를 불러오는 중 오류가 발생했습니다.";
+      typeof data.message === "string"
+        ? localizeServerMessage(data.message, "common.loadError")
+        : translate("common.loadError");
 
     throw new Error(message);
   }
@@ -126,7 +166,7 @@ async function parseJson<T>(response: Response): Promise<T> {
 }
 
 export async function fetchHomeContent() {
-  const response = await fetch(`${API_BASE_URL}/home`, {
+  const response = await apiFetch(`${API_BASE_URL}/home`, {
     method: "GET",
     credentials: "include",
   });
@@ -135,11 +175,12 @@ export async function fetchHomeContent() {
     upcomingTrip: UpcomingTrip;
     tripConfig: TripConfig;
     trendSpots: TrendSpot[];
+    popularDestinations: PopularDestination[];
   }>(response);
 }
 
 export async function fetchPlannerOverview() {
-  const response = await fetch(`${API_BASE_URL}/planner/overview`, {
+  const response = await apiFetch(`${API_BASE_URL}/planner/overview`, {
     method: "GET",
     credentials: "include",
   });
@@ -153,7 +194,7 @@ export async function fetchPlannerOverview() {
 }
 
 export async function fetchCommunityRoutes() {
-  const response = await fetch(`${API_BASE_URL}/community/routes`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes`, {
     method: "GET",
     credentials: "include",
   });
@@ -163,8 +204,29 @@ export async function fetchCommunityRoutes() {
   }>(response);
 }
 
+export async function publishCommunityRoute(payload: PublishCommunityRoutePayload) {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  return parseJson<{
+    message: string;
+    route: {
+      routeId: string;
+      tripId: string;
+      title: string;
+      updated: boolean;
+    };
+  }>(response);
+}
+
 export async function fetchCommunityRouteDetail(routeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}`, {
     method: "GET",
     credentials: "include",
   });
@@ -175,7 +237,7 @@ export async function fetchCommunityRouteDetail(routeId: string) {
 }
 
 export async function importCommunityRoute(routeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}/import`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/import`, {
     method: "POST",
     credentials: "include",
   });
@@ -191,7 +253,7 @@ export async function importCommunityRoute(routeId: string) {
 }
 
 export async function toggleCommunityRouteLike(routeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/routes/${routeId}/like`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/like`, {
     method: "POST",
     credentials: "include",
   });
@@ -203,8 +265,53 @@ export async function toggleCommunityRouteLike(routeId: string) {
   }>(response);
 }
 
+export async function toggleCommunityRouteBookmark(routeId: string) {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/bookmark`, {
+    method: "POST",
+    credentials: "include",
+  });
+
+  return parseJson<{
+    message: string;
+    bookmarked: boolean;
+  }>(response);
+}
+
+export async function createCommunityComment(routeId: string, content: string) {
+  const response = await apiFetch(`${API_BASE_URL}/community/routes/${routeId}/comments`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify({ content }),
+  });
+
+  return parseJson<{
+    message: string;
+    comment: CommunityRouteComment;
+    commentCount: number;
+  }>(response);
+}
+
+export async function deleteCommunityComment(routeId: string, commentId: string) {
+  const response = await apiFetch(
+    `${API_BASE_URL}/community/routes/${routeId}/comments/${commentId}`,
+    {
+      method: "DELETE",
+      credentials: "include",
+    },
+  );
+
+  return parseJson<{
+    message: string;
+    commentId: string;
+    commentCount: number;
+  }>(response);
+}
+
 export async function saveCommunityPlace(placeId: string) {
-  const response = await fetch(`${API_BASE_URL}/community/places/${placeId}/save`, {
+  const response = await apiFetch(`${API_BASE_URL}/community/places/${placeId}/save`, {
     method: "POST",
     credentials: "include",
   });
@@ -213,7 +320,7 @@ export async function saveCommunityPlace(placeId: string) {
 }
 
 export async function fetchAiLabOverview() {
-  const response = await fetch(`${API_BASE_URL}/ai-lab/overview`, {
+  const response = await apiFetch(`${API_BASE_URL}/place-extraction/overview`, {
     method: "GET",
     credentials: "include",
   });
@@ -228,7 +335,7 @@ export async function runAiExtraction(payload: {
   youtubeUrl: string;
   travelRegion: string;
 }) {
-  const response = await fetch(`${API_BASE_URL}/ai-lab/extract`, {
+  const response = await apiFetch(`${API_BASE_URL}/place-extraction/extract`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -248,7 +355,7 @@ export async function runAiExtraction(payload: {
 }
 
 export async function saveAiPlace(placeId: string) {
-  const response = await fetch(`${API_BASE_URL}/ai-lab/places/${placeId}/save`, {
+  const response = await apiFetch(`${API_BASE_URL}/place-extraction/places/${placeId}/save`, {
     method: "POST",
     credentials: "include",
   });
@@ -263,7 +370,7 @@ export async function saveAiPlace(placeId: string) {
 }
 
 export async function fetchMySummary() {
-  const response = await fetch(`${API_BASE_URL}/my/summary`, {
+  const response = await apiFetch(`${API_BASE_URL}/my/summary`, {
     method: "GET",
     credentials: "include",
   });
@@ -271,5 +378,6 @@ export async function fetchMySummary() {
   return parseJson<{
     savedPlans: SavedPlan[];
     savedAiPlaces: SavedAiPlace[];
+    savedCommunityRoutes: CommunityRouteSummary[];
   }>(response);
 }

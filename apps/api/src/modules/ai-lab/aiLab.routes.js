@@ -27,10 +27,39 @@ aiLabRouter.post("/extract", async (req, res, next) => {
     });
 
     const overview = await getAiLabOverview(req.auth.userId);
+    let mergedOverview = overview;
+
+    if (result.extraction) {
+      const existingIndex = overview.extractions.findIndex(
+        (item) => item.id === result.extraction.id,
+      );
+      const nextExtractions = [...overview.extractions];
+
+      if (existingIndex >= 0) {
+        const current = nextExtractions[existingIndex];
+        const existingKeys = new Set(
+          current.places.map((place) => String(place.id)),
+        );
+        const extraPlaces = result.extraction.places.filter(
+          (place) => !existingKeys.has(String(place.id)),
+        );
+        nextExtractions[existingIndex] = {
+          ...current,
+          places: [...current.places, ...extraPlaces],
+        };
+      } else {
+        nextExtractions.unshift(result.extraction);
+      }
+
+      mergedOverview = {
+        extractedPlaces: nextExtractions[0]?.places.map((place) => place.name) ?? [],
+        extractions: nextExtractions,
+      };
+    }
 
     res.status(201).json({
       ...result,
-      overview,
+      overview: mergedOverview,
     });
   } catch (error) {
     next(error);
@@ -39,7 +68,15 @@ aiLabRouter.post("/extract", async (req, res, next) => {
 
 aiLabRouter.post("/places/:placeId/save", async (req, res, next) => {
   try {
-    const saved = await saveAiExtractedPlace(req.auth.userId, Number(req.params.placeId));
+    const extractedPlaceId = Number(req.params.placeId);
+    if (!Number.isSafeInteger(extractedPlaceId) || extractedPlaceId <= 0) {
+      res.status(404).json({
+        message: "저장할 AI 장소를 찾지 못했습니다.",
+      });
+      return;
+    }
+
+    const saved = await saveAiExtractedPlace(req.auth.userId, extractedPlaceId);
 
     if (!saved) {
       res.status(404).json({

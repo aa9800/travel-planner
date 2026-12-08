@@ -1,3 +1,6 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
+import { apiFetch } from "@/lib/http";
+import { translate } from "@/i18n/LanguageProvider";
 const defaultApiBaseUrl =
   typeof window === "undefined"
     ? "http://localhost:4000/api"
@@ -10,7 +13,9 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : "요청 처리 중 오류가 발생했습니다.";
+      typeof data.message === "string"
+        ? localizeServerMessage(data.message, "auth.requestError")
+        : translate("auth.requestError");
 
     throw new Error(message);
   }
@@ -23,7 +28,7 @@ export async function login(payload: {
   password: string;
   rememberMe?: boolean;
 }) {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -40,12 +45,13 @@ export async function login(payload: {
       nickname: string;
       provider: string;
       status: string;
+      role: "user" | "admin";
     };
   }>(response);
 }
 
 export async function register(payload: { email: string; nickname: string; password: string }) {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -62,31 +68,47 @@ export async function register(payload: { email: string; nickname: string; passw
       nickname: string;
       provider: string;
       status: string;
+      role: "user" | "admin";
     };
   }>(response);
 }
 
-export async function fetchMe() {
-  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+export type SessionUser = {
+  userId: number;
+  email: string;
+  nickname: string;
+  provider: string;
+  status: string;
+  role: "user" | "admin";
+  createdAt: string;
+  lastLoginAt: string | null;
+};
+
+export async function fetchSession() {
+  const response = await apiFetch(`${API_BASE_URL}/auth/session`, {
     method: "GET",
     credentials: "include",
   });
 
   return parseJson<{
-    user: {
-      userId: number;
-      email: string;
-      nickname: string;
-      provider: string;
-      status: string;
-      createdAt: string;
-      lastLoginAt: string | null;
-    };
+    authenticated: boolean;
+    user: SessionUser | null;
+  }>(response);
+}
+
+export async function fetchMe() {
+  const response = await apiFetch(`${API_BASE_URL}/auth/me`, {
+    method: "GET",
+    credentials: "include",
+  });
+
+  return parseJson<{
+    user: SessionUser;
   }>(response);
 }
 
 export async function updateProfile(payload: { nickname: string }) {
-  const response = await fetch(`${API_BASE_URL}/auth/profile`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/profile`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -103,14 +125,44 @@ export async function updateProfile(payload: { nickname: string }) {
       nickname: string;
       provider: string;
       status: string;
+      role: "user" | "admin";
       createdAt: string;
       lastLoginAt: string | null;
     };
   }>(response);
 }
 
+export async function changePassword(payload: {
+  currentPassword: string;
+  nextPassword: string;
+}) {
+  const response = await apiFetch(`${API_BASE_URL}/auth/password`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  return parseJson<{ message: string }>(response);
+}
+
+export async function deleteAccount(payload: { password: string }) {
+  const response = await apiFetch(`${API_BASE_URL}/auth/me`, {
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  return parseJson<{ message: string }>(response);
+}
+
 export async function logout() {
-  const response = await fetch(`${API_BASE_URL}/auth/logout`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/logout`, {
     method: "POST",
     credentials: "include",
   });

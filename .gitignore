@@ -4,6 +4,8 @@ coverage
 .DS_Store
 .env
 .env.local
-.turbo
+.turbo~
 *.log
 
+tools/yt-dlp
+tools/yt-dlp.exe

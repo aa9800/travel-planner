@@ -1,3 +1,6 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
+import { getLocale, translate, useT } from "@/i18n/LanguageProvider";
+import type { CSSProperties } from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -9,12 +12,15 @@ import {
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { PlannerStop } from "@travel/shared";
-import { InsightPanel } from "@/components/planner/InsightPanel";
 import { JourneyAnchorCard } from "@/components/planner/JourneyAnchorCard";
 import { PlannerCanvas } from "@/components/planner/PlannerCanvas";
 import { TimelineStopCard } from "@/components/planner/TimelineStopCard";
+import { WeatherPanel } from "@/components/planner/WeatherPanel";
+import { DAY_LINE_VARS, getDayAccent } from "@/lib/dayAccent";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
+import type { PlaceDetail } from "@/lib/placesApi";
 import { buildPreviewTripDetail, reorderStops } from "@/lib/plannerPreview";
+import { fetchSession } from "@/lib/authApi";
 import {
   fetchTripDetail,
   fetchTrips,
@@ -24,6 +30,11 @@ import {
   type PlannerTripDetail,
   type TripListItem,
 } from "@/lib/tripsApi";
+import {
+  fetchTripWeather,
+  isWeatherDateInForecastRange,
+  type TripWeather,
+} from "@/lib/weatherApi";
 
 const emptySummary = {
   totalDistanceKm: 0,
@@ -34,18 +45,41 @@ const emptySummary = {
 function getSegmentModeLabel(mode?: string) {
   switch (mode) {
     case "walk":
-      return "도보";
+      return translate("planner.mode.walk");
     case "car":
-      return "차량";
+      return translate("planner.mode.car");
     case "taxi":
-      return "택시";
+      return translate("planner.mode.taxi");
     case "subway":
-      return "지하철";
+      return translate("planner.mode.subway");
     case "bus":
-      return "버스";
+      return translate("planner.mode.bus");
     default:
       return null;
   }
+}
+
+function getParkingHintForStop(
+  stopIndex: number,
+  routeSegments: PlannerRouteSegment[],
+  hasStartPoint: boolean,
+) {
+  const nextSegmentIndex = hasStartPoint ? stopIndex + 1 : stopIndex;
+  const nextSegment = routeSegments[nextSegmentIndex];
+
+  if (nextSegment?.mode !== "walk") {
+    return null;
+  }
+
+  const previousSegmentIndex = hasStartPoint ? stopIndex : stopIndex - 1;
+  const previousSegment =
+    previousSegmentIndex >= 0 ? routeSegments[previousSegmentIndex] : null;
+
+  if (previousSegment?.mode === "walk") {
+    return null;
+  }
+
+  return translate("planner.parkAndWalk");
 }
 
 function formatStartDate(dateValue: string) {
@@ -53,16 +87,79 @@ function formatStartDate(dateValue: string) {
     return "-";
   }
 
-  const date = new Date(dateValue);
-
-  if (Number.isNaN(date.getTime())) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue);
+  if (!match) {
     return dateValue;
   }
 
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  // A stored DATE is a calendar date: format it in UTC so no time zone can shift the day.
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toLocaleDateString(getLocale(), { month: "long", day: "numeric", timeZone: "UTC" });
+}
+
+function addDaysToDate(dateValue: string | undefined, offset: number) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const match = dateValue ? /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue) : null;
+
+  if (!match) {
+    const today = new Date();
+    today.setDate(today.getDate() + offset);
+    return `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  }
+
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + offset));
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+function getWeatherPoint(detail: PlannerTripDetail | null) {
+  const firstStopWithCoordinates = detail?.stops.find(
+    (stop) => typeof stop.lat === "number" && typeof stop.lng === "number",
+  );
+
+  if (firstStopWithCoordinates) {
+    return {
+      lat: Number(firstStopWithCoordinates.lat),
+      lng: Number(firstStopWithCoordinates.lng),
+      locationName: firstStopWithCoordinates.name,
+    };
+  }
+
+  const startPoint = detail?.tripConfig.startPoint;
+
+  if (typeof startPoint?.lat === "number" && typeof startPoint?.lng === "number") {
+    return {
+      lat: startPoint.lat,
+      lng: startPoint.lng,
+      locationName: startPoint.name,
+    };
+  }
+
+  return null;
+}
+
+function createPlaceDetailFromStop(stop: PlannerStop): PlaceDetail {
+  return {
+    id: stop.placeId ?? stop.providerPlaceId ?? stop.id,
+    name: stop.name,
+    category: stop.category,
+    categoryKey: stop.categoryKey,
+    address: stop.address ?? "",
+    lat: stop.lat ?? 0,
+    lng: stop.lng ?? 0,
+    region: "",
+    provider: stop.provider ?? "internal",
+    providerPlaceId: stop.providerPlaceId ?? "",
+    phone: stop.phone ?? "",
+    websiteUrl: stop.websiteUrl ?? "",
+    providerUrl: stop.providerUrl ?? "",
+    openingHours: stop.openingHours ?? [],
+    sourceType: "search",
+    lastSyncedAt: null,
+  };
 }
 
 export function PlannerPage() {
+  const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tripDetail, setTripDetail] = useState<PlannerTripDetail | null>(null);
   const [myTrips, setMyTrips] = useState<TripListItem[]>([]);
@@ -75,6 +172,11 @@ export function PlannerPage() {
   const [dropTargetStopId, setDropTargetStopId] = useState<string | null>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [selectedPlaceDetail, setSelectedPlaceDetail] = useState<PlaceDetail | null>(null);
+  const [weather, setWeather] = useState<TripWeather | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState("");
+  const [weatherOutOfRange, setWeatherOutOfRange] = useState(false);
 
   const tripId = searchParams.get("tripId");
   const dayNumber = Number(searchParams.get("day") ?? "1");
@@ -87,6 +189,19 @@ export function PlannerPage() {
       setError("");
 
       try {
+        const session = await fetchSession();
+
+        if (!isMounted) {
+          return;
+        }
+
+        if (!session.authenticated) {
+          setMyTrips([]);
+          setTripDetail(null);
+          setError(localizeServerMessage("로그인이 필요합니다.", "planner.loadError"));
+          return;
+        }
+
         const tripList = await fetchTrips();
 
         if (!isMounted) {
@@ -113,7 +228,7 @@ export function PlannerPage() {
         setError(
           loadError instanceof Error
             ? loadError.message
-            : "플래너 결과를 불러오는 중 오류가 발생했습니다.",
+            : translate("planner.loadError"),
         );
         setTripDetail(null);
       } finally {
@@ -129,6 +244,65 @@ export function PlannerPage() {
       isMounted = false;
     };
   }, [dayNumber, tripId]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const weatherPoint = getWeatherPoint(tripDetail);
+
+    if (!weatherPoint) {
+      setWeather(null);
+      setWeatherError("");
+      setWeatherOutOfRange(false);
+      setWeatherLoading(false);
+      return;
+    }
+
+    const weatherDate = addDaysToDate(
+      tripDetail?.trip.startDate,
+      Math.max(0, (tripDetail?.selectedDayNumber ?? 1) - 1),
+    );
+
+    if (!isWeatherDateInForecastRange(weatherDate)) {
+      setWeather(null);
+      setWeatherError("");
+      setWeatherOutOfRange(true);
+      setWeatherLoading(false);
+      return;
+    }
+
+    setWeatherOutOfRange(false);
+    setWeatherLoading(true);
+    setWeatherError("");
+
+    fetchTripWeather({
+      ...weatherPoint,
+      date: weatherDate,
+    })
+      .then((nextWeather) => {
+        if (isMounted) {
+          setWeather(nextWeather);
+        }
+      })
+      .catch((weatherLoadError) => {
+        if (isMounted) {
+          setWeather(null);
+          setWeatherError(
+            weatherLoadError instanceof Error
+              ? weatherLoadError.message
+              : translate("planner.weatherError"),
+          );
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setWeatherLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [tripDetail]);
 
   function handleDayChange(nextDayNumber: number) {
     if (!tripId) {
@@ -161,13 +335,13 @@ export function PlannerPage() {
 
     try {
       if (tripDetail.trip.isSaved) {
-        setSaveMessage("저장된 일정에 현재 변경 사항을 반영했습니다.");
+        setSaveMessage(translate("planner.saveUpdated"));
         return;
       }
 
       const result = await saveTrip(tripId, tripDetail.selectedDayNumber);
       setTripDetail(result.trip);
-      setSaveMessage(result.message);
+      setSaveMessage(localizeServerMessage(result.message, "common.done"));
       setMyTrips((currentTrips) =>
         currentTrips.map((item) =>
           item.id === tripId
@@ -182,7 +356,7 @@ export function PlannerPage() {
       setError(
         saveError instanceof Error
           ? saveError.message
-          : "일정을 저장하는 중 오류가 발생했습니다.",
+          : translate("planner.saveError"),
       );
     } finally {
       setIsSaving(false);
@@ -218,7 +392,7 @@ export function PlannerPage() {
       setError(
         reorderError instanceof Error
           ? reorderError.message
-          : "방문 순서를 다시 계산하는 중 오류가 발생했습니다.",
+          : translate("planner.reorderError"),
       );
     } finally {
       setIsReordering(false);
@@ -228,9 +402,9 @@ export function PlannerPage() {
   const currentStops: PlannerStop[] = tripDetail?.stops ?? [];
   const currentRouteSegments: PlannerRouteSegment[] = tripDetail?.routeSegments ?? [];
   const startPoint = tripDetail?.tripConfig.startPoint ?? null;
-  const displayStopsCount = currentStops.length + (startPoint ? 1 : 0);
+  const displayStopsCount = currentStops.length;
   const currentSummary = tripDetail?.summary ?? emptySummary;
-  const currentInsights = tripDetail?.insights ?? [];
+  const weatherLocationName = getWeatherPoint(tripDetail)?.locationName;
 
   const savedTrips = useMemo(() => myTrips.filter((item) => item.isSaved), [myTrips]);
   const currentTripItem = useMemo(
@@ -238,19 +412,26 @@ export function PlannerPage() {
     [savedTrips, tripId],
   );
   const isSaved = Boolean(tripDetail?.trip.isSaved);
+  const selectedDayAccent = getDayAccent(tripDetail?.selectedDayNumber ?? 1);
+  const isCarryOverStart = (tripDetail?.selectedDayNumber ?? 1) > 1 && Boolean(startPoint);
 
   return (
     <div className="planner-page">
+      <header className="page-head">
+        <h1>{t("planner.title")}</h1>
+        <p>{t("planner.lede")}</p>
+      </header>
+
       {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
       {saveMessage ? <p className="form-feedback form-feedback--success">{saveMessage}</p> : null}
 
       {!tripId && !loading ? (
         <section className="planner-editor-card">
           <div className="planner-empty">
-            <strong>아직 선택된 일정이 없습니다.</strong>
-            <p>플랜 목록에서 저장된 일정을 불러오거나 새 일정 만들기로 바로 이동해 보세요.</p>
+            <strong>{t("planner.noTrip")}</strong>
+            <p>{t("planner.noTripHint")}</p>
             <Link to="/setup" className="button button--primary">
-              새 일정 만들기
+              {t("planner.newTrip")}
             </Link>
           </div>
         </section>
@@ -259,56 +440,70 @@ export function PlannerPage() {
       <div className="planner-layout">
         <section className="planner-sidebar">
           <div className="planner-sidebar__top planner-sidebar__top--stack">
-            <span className="status-chip">결과 확인 모드</span>
             <div className="planner-trip-picker">
-              <label>현재 일정</label>
-              <strong>{tripDetail ? tripDetail.trip.title : loading ? "불러오는 중" : "-"}</strong>
+              <label>{t("planner.currentTrip")}</label>
+              <strong>{tripDetail ? tripDetail.trip.title : loading ? t("common.loading") : "-"}</strong>
             </div>
             {tripId ? (
               <Link to={`/setup?tripId=${tripId}`} className="button button--secondary">
                 <ArrowLeft size={16} />
-                설정으로 돌아가기
+                {t("planner.backToSetup")}
               </Link>
             ) : null}
           </div>
 
-          <article className="planner-editor-card">
+          <article className="planner-editor-card planner-day-card">
             <div className="planner-section-title">
-              <h2>일차 보기</h2>
+              <h2>{t("planner.days")}</h2>
               <span className="planner-muted">
-                {tripDetail ? `${tripDetail.days.length}일 구성` : "일정 대기 중"}
+                {tripDetail ? t("planner.dayCount", { count: tripDetail.days.length }) : t("planner.waitingTrip")}
               </span>
             </div>
 
             <div className="day-switcher">
-              {(tripDetail?.days ?? []).map((day) => (
-                <button
-                  key={day.id}
-                  className={day.dayNumber === tripDetail?.selectedDayNumber ? "is-active" : ""}
-                  onClick={() => handleDayChange(day.dayNumber)}
-                >
-                  {day.dayNumber}
-                </button>
-              ))}
+              {(tripDetail?.days ?? []).map((day) => {
+                const isActive = day.dayNumber === tripDetail?.selectedDayNumber;
+                const dayVar = DAY_LINE_VARS[Math.max(0, day.dayNumber - 1) % DAY_LINE_VARS.length];
+                return (
+                  <button
+                    key={day.id}
+                    type="button"
+                    className={`day-chip day-switcher__btn${isActive ? " is-active" : ""}`}
+                    style={{ ["--day" as string]: dayVar } as CSSProperties}
+                    aria-pressed={isActive}
+                    onClick={() => handleDayChange(day.dayNumber)}
+                  >
+                    {`D${day.dayNumber}`}
+                  </button>
+                );
+              })}
             </div>
           </article>
 
-          <article className="planner-editor-card">
+          <article
+            className="planner-editor-card planner-route-list-card"
+            style={
+              {
+                "--planner-day-soft": selectedDayAccent.soft,
+                "--planner-day-border": selectedDayAccent.border,
+              } as CSSProperties
+            }
+          >
             <div className="planner-section-title">
-              <h2>최적화된 방문 순서</h2>
+              <h2>{t("planner.optimizedOrder")}</h2>
               <span className="planner-muted">
                 {loading
-                  ? "계산 중"
+                  ? t("planner.calculating")
                   : isReordering
-                    ? "경로 다시 계산 중"
-                    : `${displayStopsCount}개 장소`}
+                    ? t("planner.recalculating")
+                    : t("planner.placeCount", { count: displayStopsCount })}
               </span>
             </div>
 
             {displayStopsCount === 0 && !loading ? (
               <div className="planner-empty">
-                <strong>표시할 장소가 없습니다.</strong>
-                <p>일정을 먼저 불러오거나 Setup에서 장소를 추가한 뒤 다시 확인해 주세요.</p>
+                <strong>{t("planner.noStops")}</strong>
+                <p>{t("planner.noStopsHint")}</p>
               </div>
             ) : (
               <>
@@ -320,12 +515,22 @@ export function PlannerPage() {
                     showConnector={currentStops.length > 0}
                     moveModeLabel={getSegmentModeLabel(currentRouteSegments[0]?.mode)}
                     moveMinutes={currentRouteSegments[0]?.travelMinutes ?? currentStops[0]?.travelMinutes}
+                    accent={selectedDayAccent}
+                    label={isCarryOverStart ? t("planner.anchor.carryOver") : t("planner.anchor.start")}
+                    statusLabel={isCarryOverStart ? t("planner.anchor.linked") : t("planner.anchor.fixed")}
+                    chipLabel={isCarryOverStart ? t("planner.anchor.nextDayStart") : t("planner.anchor.optimizeStart")}
                   />
                 ) : null}
                 {currentStops.map((stop, index) => {
                   const isLastStop = index === currentStops.length - 1;
-                  const nextSegmentIndex = startPoint ? index + 1 : index;
+                  const hasStartPoint = Boolean(startPoint);
+                  const nextSegmentIndex = hasStartPoint ? index + 1 : index;
                   const nextSegment = !isLastStop ? currentRouteSegments[nextSegmentIndex] : undefined;
+                  const parkingHint = getParkingHintForStop(
+                    index,
+                    currentRouteSegments,
+                    hasStartPoint,
+                  );
 
                   return (
                     <TimelineStopCard
@@ -334,7 +539,12 @@ export function PlannerPage() {
                       index={index + 1}
                       last={isLastStop}
                       moveModeLabel={getSegmentModeLabel(nextSegment?.mode)}
-                      onOpenDetail={stop.placeId ? () => setSelectedPlaceId(stop.placeId ?? null) : undefined}
+                      parkingHint={parkingHint}
+                      accent={getDayAccent(stop.dayNumber ?? tripDetail?.selectedDayNumber ?? 1)}
+                      onOpenDetail={() => {
+                        setSelectedPlaceId(stop.placeId ?? stop.providerPlaceId ?? stop.id);
+                        setSelectedPlaceDetail(createPlaceDetailFromStop(stop));
+                      }}
                       draggable={currentStops.length > 1 && !isReordering}
                       dragging={draggingStopId === stop.id}
                       dropTarget={dropTargetStopId === stop.id}
@@ -361,35 +571,44 @@ export function PlannerPage() {
             )}
           </article>
 
-          <InsightPanel insights={currentInsights} />
+          <WeatherPanel
+            weather={weather}
+            loading={weatherLoading}
+            error={weatherError}
+            outOfRange={weatherOutOfRange}
+            locationName={weatherLocationName}
+          />
         </section>
 
         <div className="planner-main">
           <article className="planner-editor-card planner-vault">
-            <div className="planner-section-title">
-              <h2>내 일정에서 플랜 가져오기</h2>
-              <span className="planner-muted">
-                {savedTrips.length > 0 ? `${savedTrips.length}개 저장 일정` : "저장된 일정 없음"}
-              </span>
-            </div>
-
             <div className="planner-vault__current">
-              <div>
-                <span className="planner-vault__caption">현재 보고 있는 일정</span>
-                <strong>{currentTripItem?.title ?? tripDetail?.trip.title ?? "선택된 일정 없음"}</strong>
+              <div className="planner-vault__summary">
+                <strong>{currentTripItem?.title ?? tripDetail?.trip.title ?? t("planner.vault.noneSelected")}</strong>
                 <p>
                   {currentTripItem
                     ? `${currentTripItem.destination} · ${formatStartDate(currentTripItem.startDate)}`
                     : tripDetail
-                      ? `${tripDetail.trip.destination} · ${tripDetail.trip.days}일 일정`
-                      : "아직 불러온 일정이 없습니다."}
+                      ? t("planner.vault.destDays", { destination: tripDetail.trip.destination, days: tripDetail.trip.days })
+                      : t("planner.vault.notLoaded")}
                 </p>
               </div>
 
               <div className="planner-vault__current-actions">
-                {currentTripItem ? (
-                  <span className="planner-vault__current-badge">현재 보고 있는 일정</span>
-                ) : null}
+                <button
+                  type="button"
+                  className="planner-vault__toggle"
+                  onClick={() => setIsVaultOpen((current) => !current)}
+                  disabled={savedTrips.length === 0}
+                  aria-expanded={isVaultOpen}
+                >
+                  <span>
+                    {savedTrips.length > 0
+                      ? `${isVaultOpen ? t("planner.vault.closeList") : t("planner.vault.openList")} (${savedTrips.length})`
+                      : t("planner.vault.none")}
+                  </span>
+                  {isVaultOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                </button>
                 {tripId ? (
                   <button
                     type="button"
@@ -398,28 +617,11 @@ export function PlannerPage() {
                     disabled={isSaving}
                   >
                     {isSaved ? <Check size={16} /> : <Sparkles size={16} />}
-                    {isSaving ? "저장 중..." : isSaved ? "저장된 일정 업데이트" : "내 일정에 저장"}
+                    {isSaving ? t("planner.vault.saving") : isSaved ? t("planner.vault.update") : t("planner.vault.save")}
                   </button>
                 ) : null}
               </div>
             </div>
-
-            <button
-              type="button"
-              className="planner-vault__toggle"
-              onClick={() => setIsVaultOpen((current) => !current)}
-              disabled={savedTrips.length === 0}
-            >
-              <span>플랜 목록 {isVaultOpen ? "닫기" : "열기"}</span>
-              {isVaultOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-
-            {savedTrips.length === 0 ? (
-              <div className="planner-empty">
-                <strong>저장된 일정이 없습니다.</strong>
-                <p>결과 화면에서 내 일정에 저장하면 다음부터는 여기서 바로 불러올 수 있습니다.</p>
-              </div>
-            ) : null}
 
             {savedTrips.length > 0 && isVaultOpen ? (
               <div className="planner-vault__panel">
@@ -438,15 +640,15 @@ export function PlannerPage() {
                           <div className="planner-vault__row-top">
                             <span className="planner-vault__item-badge">
                               <FolderOpen size={14} />
-                              저장됨
+                              {t("planner.vault.saved")}
                             </span>
                             {isCurrent ? (
-                              <span className="planner-vault__current-badge">현재 보고 있는 일정</span>
+                              <span className="planner-vault__current-badge">{t("planner.vault.viewing")}</span>
                             ) : null}
                           </div>
                           <strong>{item.title}</strong>
                           <p>
-                            {item.destination} · {item.days}일 · {formatStartDate(item.startDate)}
+                            {t("planner.vault.itemLine", { destination: item.destination, days: item.days, date: formatStartDate(item.startDate) })}
                           </p>
                         </div>
                       </button>
@@ -460,7 +662,6 @@ export function PlannerPage() {
           <PlannerCanvas
             stops={currentStops}
             startPoint={startPoint}
-            endPoint={tripDetail?.tripConfig.endPoint ?? null}
             routeSegments={tripDetail?.routeSegments ?? []}
             summary={currentSummary}
             travelRegion={tripDetail?.tripConfig.travelRegion ?? "korea"}
@@ -471,7 +672,11 @@ export function PlannerPage() {
       <PlaceDetailSheet
         placeId={selectedPlaceId}
         open={Boolean(selectedPlaceId)}
-        onClose={() => setSelectedPlaceId(null)}
+        providedPlace={selectedPlaceDetail}
+        onClose={() => {
+          setSelectedPlaceId(null);
+          setSelectedPlaceDetail(null);
+        }}
       />
     </div>
   );

@@ -1,13 +1,21 @@
 import { useEffect, useState } from "react";
 import { UserCircle2 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { fetchMe } from "@/lib/authApi";
+import { fetchSession } from "@/lib/authApi";
+import { FlowLine, type FlowStep } from "@/components/FlowLine";
+import { useLanguage, useT, type Language } from "@/i18n/LanguageProvider";
+import type { MessageKey } from "@/i18n/ko";
 
-const navItems = [
-  { to: "/home", label: "홈" },
-  { to: "/ai-lab", label: "AI 랩" },
-  { to: "/planner", label: "플래너" },
-  { to: "/community", label: "커뮤니티" },
+const navItems: Array<{ to: string; label: MessageKey }> = [
+  { to: "/home", label: "nav.home" },
+  { to: "/place-extraction", label: "nav.extract" },
+  { to: "/planner", label: "nav.planner" },
+  { to: "/community", label: "nav.community" },
+];
+
+const languageOptions: Array<{ value: Language; label: string }> = [
+  { value: "en", label: "EN" },
+  { value: "ko", label: "한국어" },
 ];
 
 type AuthUser = {
@@ -16,26 +24,25 @@ type AuthUser = {
   nickname: string;
   provider: string;
   status: string;
+  role: "user" | "admin";
   createdAt: string;
 };
 
-const shellBackdropImage =
-  "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&q=80&w=2000";
-
 export function AppShell() {
+  const t = useT();
+  const [lang, setLang] = useLanguage();
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const location = useLocation();
-  const isHomePage = location.pathname === "/home";
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadAuth() {
       try {
-        const response = await fetchMe();
+        const response = await fetchSession();
 
         if (isMounted) {
-          setAuthUser(response.user);
+          setAuthUser(response.authenticated ? response.user : null);
         }
       } catch {
         if (isMounted) {
@@ -57,51 +64,89 @@ export function AppShell() {
     };
   }, []);
 
+  const flowStep = flowStepForPath(location.pathname);
+  const isHome = location.pathname === "/home" || location.pathname === "/";
+
   return (
-    <div className={isHomePage ? "app-shell app-shell--home" : "app-shell app-shell--immersive"}>
-      {!isHomePage ? (
-        <>
-          <div
-            className="app-shell__backdrop"
-            style={{ backgroundImage: `url(${shellBackdropImage})` }}
-          />
-          <div className="app-shell__backdrop-overlay" />
-        </>
-      ) : null}
+    <div className="app-shell">
+      <a className="skip-link" href="#main">
+        {t("common.skipToContent")}
+      </a>
 
-      <header className={isHomePage ? "topbar topbar--overlay" : "topbar topbar--immersive"}>
-        <NavLink to="/home" className="brand brand--wordmark">
-          <strong className="brand__wordmark">TripFlow</strong>
-        </NavLink>
-
-        <nav className={isHomePage ? "nav nav--overlay" : "nav nav--immersive"}>
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="topbar__actions">
-          <NavLink
-            to={authUser ? "/my" : "/login"}
-            className={isHomePage ? "profile-link profile-link--overlay" : "profile-link profile-link--immersive"}
-          >
-            <UserCircle2 size={18} />
-            {authUser ? "마이페이지" : "로그인"}
+      <header className="topbar">
+        <div className="topbar__inner">
+          <NavLink to="/home" className="brand brand--wordmark">
+            <strong className="brand__wordmark">TripFlow</strong>
           </NavLink>
+
+          <nav className="nav" aria-label={t("nav.main")}>
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
+              >
+                {t(item.label)}
+              </NavLink>
+            ))}
+            {authUser?.role === "admin" ? (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) => (isActive ? "nav__link is-active" : "nav__link")}
+              >
+                {t("nav.admin")}
+              </NavLink>
+            ) : null}
+          </nav>
+
+          <div className="topbar__actions">
+            <div className="lang-toggle" role="group" aria-label={t("common.language")}>
+              {languageOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={lang === option.value ? "lang-toggle__option is-active" : "lang-toggle__option"}
+                  aria-pressed={lang === option.value}
+                  lang={option.value}
+                  onClick={() => setLang(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <NavLink to={authUser ? "/my" : "/login"} className="profile-link">
+              <UserCircle2 size={18} aria-hidden="true" />
+              {authUser ? t("nav.my") : t("nav.login")}
+            </NavLink>
+          </div>
         </div>
       </header>
 
-      <main className={isHomePage ? "page-frame page-frame--home" : "page-frame page-frame--immersive"}>
+      <main id="main" className={isHome ? "page-frame page-frame--home" : "page-frame"} tabIndex={-1}>
         <div className="page-frame__content">
+          {flowStep ? <FlowLine current={flowStep} className="page-flow" /> : null}
           <Outlet />
         </div>
       </main>
+
+      <footer className="site-colophon">
+        <div className="site-colophon__inner">
+          <span>TripFlow · {t("footer.tagline")}</span>
+          <nav className="site-colophon__links" aria-label={t("footer.nav")}>
+            <NavLink to="/place-extraction">{t("nav.extract")}</NavLink>
+            <NavLink to="/planner">{t("nav.planner")}</NavLink>
+            <NavLink to="/community">{t("nav.community")}</NavLink>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
+}
+
+function flowStepForPath(pathname: string): FlowStep | null {
+  if (pathname.startsWith("/place-extraction")) return "video";
+  if (pathname.startsWith("/setup")) return "days";
+  if (pathname.startsWith("/planner")) return "route";
+  if (pathname.startsWith("/community")) return "share";
+  return null;
 }

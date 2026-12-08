@@ -1,9 +1,11 @@
+import { translate } from "@/i18n/LanguageProvider";
 import type { TravelRegion } from "@travel/shared";
 import type {
   PlaceDetails,
   PlaceSuggestion,
   SuggestionSearchOptions,
 } from "./mapTypes";
+import { inferPlaceCategory } from "./placeCategories";
 
 declare global {
   interface Window {
@@ -11,7 +13,9 @@ declare global {
   }
 }
 
+const MAP_LOAD_TIMEOUT_MS = 12_000;
 let googleMapsPromise: Promise<any> | null = null;
+let googleMapsLoadAttemptId = 0;
 let autocompleteSessionToken: any | null = null;
 const placeDetailsCache = new Map<string, PlaceDetails>();
 
@@ -118,7 +122,7 @@ async function createPlacesService(google: any) {
   const placesLibrary = await ensurePlacesLibrary(google);
 
   if (!placesLibrary?.PlacesService) {
-    throw new Error("Google Places 라이브러리를 불러오지 못했습니다.");
+    throw new Error(translate("map.google.placesLib"));
   }
 
   return new placesLibrary.PlacesService(document.createElement("div"));
@@ -172,7 +176,7 @@ async function fetchLegacyAutocompleteSuggestions(
         return;
       }
 
-      reject(new Error(`Google 자동완성 검색에 실패했습니다. (${status})`));
+      reject(new Error(translate("map.google.autocomplete", { status })));
     });
   });
 
@@ -186,6 +190,7 @@ async function fetchLegacyAutocompleteSuggestions(
       prediction?.structured_formatting?.secondary_text ??
       "",
     description: prediction?.description ?? "",
+    categoryKey: inferPlaceCategory({ provider: 'google', title: prediction?.description, description: prediction?.description }),
     distanceMeters:
       typeof prediction?.distance_meters === "number"
         ? prediction.distance_meters
@@ -205,6 +210,12 @@ function normalizePlaceResult(place: any) {
       : Number(geometryLocation?.lng);
   const placeId = String(place?.place_id ?? `${place?.name}:${lat}:${lng}`);
   const address = place?.formatted_address ?? place?.vicinity ?? "";
+  const categoryKey = inferPlaceCategory({
+    provider: "google",
+    types: place?.types,
+    title: place?.name,
+    description: [place?.types?.join(" "), address].filter(Boolean).join(" "),
+  });
 
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     placeDetailsCache.set(placeId, {
@@ -224,6 +235,7 @@ function normalizePlaceResult(place: any) {
       openingHours: Array.isArray(place?.opening_hours?.weekday_text)
         ? place.opening_hours.weekday_text
         : undefined,
+      categoryKey,
       rawPayload: place ?? null,
     });
   }
@@ -232,18 +244,35 @@ function normalizePlaceResult(place: any) {
     placeId,
     title: place?.name ?? "",
     subtitle: address,
-    description: [place?.types?.join(", "), address].filter(Boolean).join(" 쨌 "),
+    description: [place?.types?.join(", "), address].filter(Boolean).join(" · "),
+    categoryKey,
   } as PlaceSuggestion;
+}
+
+function hasGooglePlacesReady(places: any) {
+  if (!places || typeof places !== "object") {
+    return false;
+  }
+
+  return typeof places.PlacesService === "function";
+}
+
+function isGoogleMapsReady(googleObj: any = window.google) {
+  return Boolean(
+    typeof googleObj?.maps?.Map === "function" &&
+      typeof googleObj?.maps?.LatLng === "function" &&
+      hasGooglePlacesReady(googleObj?.maps?.places),
+  );
 }
 
 export function loadGoogleMaps() {
   if (typeof window === "undefined") {
     return Promise.reject(
-      new Error("브라우저 환경에서만 Google 지도를 불러올 수 있습니다."),
+      new Error(translate("map.google.browserOnly")),
     );
   }
 
-  if (window.google?.maps?.places) {
+  if (isGoogleMapsReady()) {
     return Promise.resolve(window.google);
   }
 
@@ -253,39 +282,168 @@ export function loadGoogleMaps() {
 
   const apiKey = getApiKey();
   if (!apiKey) {
-    return Promise.reject(new Error("Google Maps JavaScript 키가 설정되지 않았습니다."));
+    return Promise.reject(new Error(translate("map.google.noKey")));
   }
 
-  googleMapsPromise = new Promise((resolve, reject) => {
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      'script[data-google-maps-loader="true"]',
-    );
-
-    const onReady = () => resolve(window.google);
-
-    if (existingScript) {
-      existingScript.addEventListener("load", onReady, { once: true });
-      existingScript.addEventListener(
-        "error",
-        () => reject(new Error("Google 지도 스크립트를 불러오지 못했습니다.")),
-        { once: true },
+  const attemptId = ++googleMapsLoadAttemptId;
+  let startLoading!: () => void;
+  const pending = new Promise<any>((resolve, reject) => {
+    startLoading = () => {
+      const existingScript = document.querySelector<HTMLScriptElement>(
+        'script[data-google-maps-loader="true"]',
       );
-      return;
-    }
+      const script = existingScript ?? document.createElement("script");
+      let settled = false;
+      let timeoutId: number | null = null;
 
-    const script = document.createElement("script");
-    script.src =
-      `https://maps.googleapis.com/maps/api/js?key=${apiKey}` +
-      `&libraries=places&loading=async&v=weekly`;
-    script.async = true;
-    script.defer = true;
-    script.dataset.googleMapsLoader = "true";
-    script.onload = onReady;
-    script.onerror = () => reject(new Error("Google 지도 스크립트를 불러오지 못했습니다."));
-    document.head.appendChild(script);
+      const isActiveAttempt = () =>
+        !settled &&
+        attemptId === googleMapsLoadAttemptId &&
+        googleMapsPromise === pending;
+
+      const cleanup = () => {
+        if (timeoutId !== null) {
+          window.clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        script.removeEventListener("load", onReady);
+        script.removeEventListener("error", onError);
+      };
+
+      const fail = (message: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (attemptId === googleMapsLoadAttemptId && googleMapsPromise === pending) {
+          googleMapsPromise = null;
+        }
+        script.remove();
+        reject(new Error(message));
+      };
+
+      const onError = () => {
+        fail(translate("map.google.script"));
+      };
+
+      const onReady = async () => {
+        if (!isActiveAttempt()) {
+          return;
+        }
+
+        const googleInstance = window.google;
+        const mapsNamespace = googleInstance?.maps;
+        if (!mapsNamespace) {
+          fail(translate("map.google.script"));
+          return;
+        }
+
+        try {
+          if (typeof mapsNamespace.importLibrary === "function") {
+            if (typeof mapsNamespace.Map !== "function") {
+              const mapsLibrary = await mapsNamespace.importLibrary("maps");
+              if (
+                !isActiveAttempt() ||
+                window.google !== googleInstance ||
+                window.google?.maps !== mapsNamespace
+              ) {
+                return;
+              }
+              if (
+                typeof mapsNamespace.Map !== "function" &&
+                typeof mapsLibrary?.Map === "function"
+              ) {
+                mapsNamespace.Map = mapsLibrary.Map;
+              }
+            }
+
+            if (typeof mapsNamespace.LatLng !== "function") {
+              const coreLibrary = await mapsNamespace.importLibrary("core");
+              if (
+                !isActiveAttempt() ||
+                window.google !== googleInstance ||
+                window.google?.maps !== mapsNamespace
+              ) {
+                return;
+              }
+              if (
+                typeof mapsNamespace.LatLng !== "function" &&
+                typeof coreLibrary?.LatLng === "function"
+              ) {
+                mapsNamespace.LatLng = coreLibrary.LatLng;
+              }
+            }
+
+            if (!hasGooglePlacesReady(mapsNamespace.places)) {
+              const placesLibrary = await mapsNamespace.importLibrary("places");
+              if (
+                !isActiveAttempt() ||
+                window.google !== googleInstance ||
+                window.google?.maps !== mapsNamespace
+              ) {
+                return;
+              }
+              if (
+                !hasGooglePlacesReady(mapsNamespace.places) &&
+                hasGooglePlacesReady(placesLibrary)
+              ) {
+                mapsNamespace.places = mapsNamespace.places
+                  ? { ...mapsNamespace.places, ...placesLibrary }
+                  : placesLibrary;
+              }
+            }
+          }
+
+          if (
+            !isActiveAttempt() ||
+            window.google !== googleInstance ||
+            window.google?.maps !== mapsNamespace
+          ) {
+            return;
+          }
+
+          if (!isGoogleMapsReady(googleInstance)) {
+            fail(translate("map.google.script"));
+            return;
+          }
+
+          settled = true;
+          cleanup();
+          resolve(googleInstance);
+        } catch {
+          fail(translate("map.google.script"));
+        }
+      };
+
+      timeoutId = window.setTimeout(() => {
+        fail(translate("map.google.timeout"));
+      }, MAP_LOAD_TIMEOUT_MS);
+
+      if (existingScript) {
+        if (window.google?.maps) {
+          void onReady();
+          return;
+        }
+
+        existingScript.addEventListener("load", onReady, { once: true });
+        existingScript.addEventListener("error", onError, { once: true });
+        return;
+      }
+
+      script.src =
+        `https://maps.googleapis.com/maps/api/js?key=${apiKey}` +
+        `&libraries=places&loading=async&v=weekly`;
+      script.async = true;
+      script.defer = true;
+      script.dataset.googleMapsLoader = "true";
+      script.addEventListener("load", onReady, { once: true });
+      script.addEventListener("error", onError, { once: true });
+      document.head.appendChild(script);
+    };
   });
 
-  return googleMapsPromise;
+  googleMapsPromise = pending;
+  startLoading();
+  return pending;
 }
 
 async function fetchAutocompleteSuggestions(
@@ -360,6 +518,7 @@ async function fetchAutocompleteSuggestions(
         title: prediction?.mainText?.text ?? prediction?.text?.text ?? "",
         subtitle: prediction?.secondaryText?.text ?? "",
         description: prediction?.text?.text ?? "",
+        categoryKey: inferPlaceCategory({ provider: 'google', title: prediction?.text?.text, description: prediction?.text?.text }),
         distanceMeters:
           typeof prediction?.distanceMeters === "number"
             ? prediction.distanceMeters
@@ -406,7 +565,7 @@ async function fetchTextSearchFallback(
         return;
       }
 
-      reject(new Error(`Google 장소 검색에 실패했습니다. (${status})`));
+      reject(new Error(translate("map.google.search", { status })));
     });
   });
 
@@ -463,7 +622,7 @@ export async function fetchPlaceDetails(placeId: string) {
       },
       (place: any, status: string) => {
         if (status !== google.maps.places.PlacesServiceStatus.OK || !place) {
-          reject(new Error(`Google 장소 상세 조회에 실패했습니다. (${status})`));
+          reject(new Error(translate("map.google.detail", { status })));
           return;
         }
 
@@ -471,7 +630,7 @@ export async function fetchPlaceDetails(placeId: string) {
         const details = placeDetailsCache.get(normalized.placeId);
 
         if (!details) {
-          reject(new Error("선택한 장소의 좌표를 불러오지 못했습니다."));
+          reject(new Error(translate("map.google.coords")));
           return;
         }
 

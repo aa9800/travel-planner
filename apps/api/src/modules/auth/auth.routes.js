@@ -1,8 +1,15 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
 import { clearSessionCookie, setSessionCookie } from "./auth.cookies.js";
-import { requireAuth } from "./auth.middleware.js";
-import { getCurrentUser, loginUser, registerUser, updateCurrentUserProfile } from "./auth.service.js";
+import { requireAuth, resolveOptionalAuth } from "./auth.middleware.js";
+import {
+  changeCurrentUserPassword,
+  deleteCurrentUserAccount,
+  getCurrentUser,
+  loginUser,
+  registerUser,
+  updateCurrentUserProfile,
+} from "./auth.service.js";
 import { deleteUserSession } from "./session.store.js";
 
 export const authRouter = Router();
@@ -41,6 +48,19 @@ function validateLoginBody(body) {
   return { email, password, rememberMe };
 }
 
+function toAuthUserResponse(user, sessionCreatedAt) {
+  return {
+    userId: user.id,
+    email: user.email,
+    nickname: user.nickname,
+    provider: user.provider,
+    status: user.status,
+    role: user.role,
+    createdAt: sessionCreatedAt,
+    lastLoginAt: user.lastLoginAt,
+  };
+}
+
 authRouter.post("/register", async (req, res, next) => {
   try {
     const payload = validateRegisterBody(req.body);
@@ -73,20 +93,36 @@ authRouter.post("/login", async (req, res, next) => {
   }
 });
 
+authRouter.get("/session", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.vary("Cookie");
+    const resolved = await resolveOptionalAuth(req);
+
+    if (!resolved) {
+      res.status(200).json({
+        authenticated: false,
+        user: null,
+      });
+      return;
+    }
+
+    const { session, user } = resolved;
+    res.status(200).json({
+      authenticated: true,
+      user: toAuthUserResponse(user, session.createdAt),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 authRouter.get("/me", requireAuth, async (req, res, next) => {
   try {
     const user = await getCurrentUser(req.auth.userId);
 
     res.status(200).json({
-      user: {
-        userId: user.id,
-        email: user.email,
-        nickname: user.nickname,
-        provider: user.provider,
-        status: user.status,
-        createdAt: req.auth.createdAt,
-        lastLoginAt: user.lastLoginAt,
-      },
+      user: toAuthUserResponse(user, req.auth.createdAt),
     });
   } catch (error) {
     next(error);
@@ -103,15 +139,40 @@ authRouter.patch("/profile", requireAuth, async (req, res, next) => {
 
     res.status(200).json({
       message: "프로필 정보를 업데이트했습니다.",
-      user: {
-        userId: user.id,
-        email: user.email,
-        nickname: user.nickname,
-        provider: user.provider,
-        status: user.status,
-        createdAt: req.auth.createdAt,
-        lastLoginAt: user.lastLoginAt,
-      },
+      user: toAuthUserResponse(user, req.auth.createdAt),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.patch("/password", requireAuth, async (req, res, next) => {
+  try {
+    await changeCurrentUserPassword({
+      userId: req.auth.userId,
+      currentPassword: req.body?.currentPassword,
+      nextPassword: req.body?.nextPassword,
+    });
+
+    res.status(200).json({
+      message: "비밀번호를 변경했습니다.",
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.delete("/me", requireAuth, async (req, res, next) => {
+  try {
+    await deleteCurrentUserAccount({
+      userId: req.auth.userId,
+      password: req.body?.password,
+    });
+    await deleteUserSession(req.cookies?.[env.session.cookieName]);
+    clearSessionCookie(res);
+
+    res.status(200).json({
+      message: "회원 탈퇴가 완료되었습니다.",
     });
   } catch (error) {
     next(error);

@@ -1,3 +1,4 @@
+import { useT } from "@/i18n/LanguageProvider";
 import { AlertTriangle, Clock3, Footprints } from "lucide-react";
 
 type PlannerInsight = {
@@ -19,6 +20,7 @@ function renderIcon(iconKey: PlannerInsight["iconKey"]) {
 }
 
 export function InsightPanel({ insights }: InsightPanelProps) {
+  const t = useT();
   return (
     <section className="insight-panel">
       <div className="insight-panel__header">
@@ -26,8 +28,8 @@ export function InsightPanel({ insights }: InsightPanelProps) {
           <AlertTriangle size={24} />
         </div>
         <div>
-          <p className="eyebrow">동선 분석</p>
-          <h2>오늘의 이동 주의점</h2>
+          <p className="eyebrow">{t("planner.insight.eyebrow")}</p>
+          <h2>{t("planner.insight.title")}</h2>
         </div>
       </div>
 
@@ -35,8 +37,8 @@ export function InsightPanel({ insights }: InsightPanelProps) {
         {insights.length === 0 ? (
           <article className="insight-card">
             <div>
-              <h3>분석 대기 중</h3>
-              <p>장소를 추가하고 저장하면 이동 시간과 피로도 경고를 이곳에서 확인할 수 있습니다.</p>
+              <h3>{t("planner.insight.waiting")}</h3>
+              <p>{t("planner.insight.waitingHint")}</p>
             </div>
           </article>
         ) : null}

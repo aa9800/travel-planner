@@ -1,11 +1,16 @@
+import { useT } from "@/i18n/LanguageProvider";
+import type { CSSProperties } from "react";
 import { Navigation, PencilLine, Trash2 } from "lucide-react";
 import type { PlannerStop } from "@travel/shared";
+import type { DayAccent } from "@/lib/dayAccent";
 
 type TimelineStopCardProps = {
   stop: PlannerStop;
   index: number | string;
   last: boolean;
   moveModeLabel?: string | null;
+  parkingHint?: string | null;
+  accent?: DayAccent | null;
   onEdit?: (stop: PlannerStop) => void;
   onDelete?: (stop: PlannerStop) => void;
   onOpenDetail?: (stop: PlannerStop) => void;
@@ -24,6 +29,8 @@ export function TimelineStopCard({
   index,
   last,
   moveModeLabel = null,
+  parkingHint = null,
+  accent = null,
   onEdit,
   onDelete,
   onOpenDetail,
@@ -36,8 +43,17 @@ export function TimelineStopCard({
   onDrop,
   onDragEnd,
 }: TimelineStopCardProps) {
+  const t = useT();
+  const style = {
+    "--timeline-accent": accent?.solid ?? "#0f172a",
+    "--timeline-accent-deep": accent?.deep ?? "#1d4ed8",
+    "--timeline-soft": accent?.soft ?? "rgba(219, 234, 254, 0.22)",
+    "--timeline-border": accent?.border ?? "rgba(27, 31, 35, 0.06)",
+    "--timeline-glow": accent?.glow ?? "rgba(15, 23, 42, 0.08)",
+  } as CSSProperties;
+
   return (
-    <div className="timeline-stop">
+    <div className="timeline-stop" style={style}>
       <div className="timeline-stop__index">{index}</div>
       {!last ? <div className="timeline-stop__line" /> : null}
       <article
@@ -71,7 +87,6 @@ export function TimelineStopCard({
         <div className="timeline-stop__header">
           <div>
             <h3>{stop.name}</h3>
-            <p>{stop.category}</p>
           </div>
           <div className="timeline-stop__header-actions">
             {onOpenDetail ? (
@@ -83,19 +98,19 @@ export function TimelineStopCard({
                   onOpenDetail(stop);
                 }}
               >
-                상세 보기
+                {t("planner.stop.details")}
               </button>
             ) : null}
-            <span>{stop.time}</span>
+            <time>{stop.time}</time>
           </div>
         </div>
 
         <div className="timeline-stop__details">
           {stop.address ? <span>{stop.address}</span> : null}
-          <span>혼잡도 {stop.congestion}%</span>
-          <span>체류 {stop.stayMinutes}분</span>
-          {stop.distanceKm ? <span>이동 {stop.distanceKm.toFixed(1)}km</span> : null}
-          {stop.forked ? <span className="status-chip">포크</span> : null}
+          <span>{t("planner.stop.stay", { minutes: stop.stayMinutes })}</span>
+          {stop.distanceKm ? <span>{t("planner.stop.distance", { km: stop.distanceKm.toFixed(1) })}</span> : null}
+          {stop.forked ? <span className="status-chip">{t("planner.stop.forked")}</span> : null}
+          {parkingHint ? <span className="status-chip">{parkingHint}</span> : null}
         </div>
 
         {onEdit || onDelete ? (
@@ -103,13 +118,13 @@ export function TimelineStopCard({
             {onEdit ? (
               <button type="button" onClick={() => onEdit(stop)}>
                 <PencilLine size={14} />
-                수정
+                {t("common.edit")}
               </button>
             ) : null}
             {onDelete ? (
               <button type="button" className="is-danger" onClick={() => onDelete(stop)}>
                 <Trash2 size={14} />
-                삭제
+                {t("common.delete")}
               </button>
             ) : null}
           </div>
@@ -120,7 +135,7 @@ export function TimelineStopCard({
         <div className="timeline-stop__move">
           <Navigation size={12} />
           {moveModeLabel ? `${moveModeLabel} · ` : ""}
-          이동 {stop.travelMinutes}분
+          {t("planner.move", { minutes: stop.travelMinutes })}
         </div>
       ) : null}
     </div>

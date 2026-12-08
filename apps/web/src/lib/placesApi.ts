@@ -1,3 +1,6 @@
+import { localizeServerMessage } from "@/i18n/serverMessages";
+import { apiFetch } from "@/lib/http";
+import { translate } from "@/i18n/LanguageProvider";
 import type { PlaceProvider } from "@travel/shared";
 import { API_BASE_URL } from "./authApi";
 
@@ -25,7 +28,9 @@ async function parseJson<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     const message =
-      typeof data.message === "string" ? data.message : "장소 정보를 불러오는 중 오류가 발생했습니다.";
+      typeof data.message === "string"
+        ? localizeServerMessage(data.message, "common.placeLoadError")
+        : translate("common.placeLoadError");
 
     throw new Error(message);
   }
@@ -41,10 +46,10 @@ export async function fetchPlaceDetail(placeId: string) {
     normalizedPlaceId === "undefined" ||
     normalizedPlaceId === "null"
   ) {
-    throw new Error("장소 ID가 없어 상세 정보를 불러올 수 없습니다.");
+    throw new Error(translate("common.placeIdMissing"));
   }
 
-  const response = await fetch(`${API_BASE_URL}/places/${encodeURIComponent(normalizedPlaceId)}`, {
+  const response = await apiFetch(`${API_BASE_URL}/places/${encodeURIComponent(normalizedPlaceId)}`, {
     method: "GET",
     credentials: "include",
   });

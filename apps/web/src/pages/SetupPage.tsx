@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { translate, useT } from "@/i18n/LanguageProvider";
+﻿import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, MapPin, Plus, Search } from "lucide-react";
-import type { PlaceProvider, PlannerStop, TravelRegion } from "@travel/shared";
+import type { PlaceCategoryKey, PlaceProvider, PlannerStop, TravelRegion } from "@travel/shared";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
@@ -12,6 +13,11 @@ import {
   fetchPlaceSuggestionsByRegion,
   type PlaceSuggestion,
 } from "@/lib/mapProvider";
+import {
+  editablePlaceCategories,
+  normalizePlaceCategoryKey,
+  placeCategoryLabels,
+} from "@/lib/placeCategories";
 import { getMapProvider, getTravelRegionLabel, travelRegionOptions } from "@/lib/travelRegion";
 import {
   createTrip,
@@ -31,14 +37,12 @@ type TripFormState = {
   transportType: string;
   travelRegion: TravelRegion;
   startPoint: TripLocationPoint | null;
-  useCustomEndPoint: boolean;
-  endPoint: TripLocationPoint | null;
 };
 
 type StopFormState = {
   placeId: string;
   name: string;
-  categoryKey: "transport" | "cafe" | "activity" | "view";
+  categoryKey: PlaceCategoryKey;
   visitTimeMode: "auto" | "manual";
   time: string;
   stayMinutes: number;
@@ -59,7 +63,7 @@ type SetupPlannerStop = PlannerStop & {
   visitTimeMode?: "auto" | "manual";
 };
 
-type JourneyPointField = "start" | "end";
+type JourneyPointField = "start";
 
 const MAP_POSITIONS = [
   { x: 18, y: 52 },
@@ -71,12 +75,7 @@ const MAP_POSITIONS = [
   { x: 42, y: 72 },
 ];
 
-const CATEGORY_LABELS = {
-  transport: "교통 허브",
-  cafe: "카페",
-  activity: "액티비티",
-  view: "뷰 포인트",
-} satisfies Record<StopFormState["categoryKey"], string>;
+const CATEGORY_LABELS = placeCategoryLabels;
 
 function isBroadRegionQuery(value: string) {
   const query = value.trim();
@@ -101,7 +100,7 @@ function isBroadRegionQuery(value: string) {
     "제주",
     "강남",
     "홍대",
-    "성수동",
+    "성수",
   ]).has(query);
 }
 
@@ -111,15 +110,13 @@ function shouldShowBroadRegionHint(region: TravelRegion, query: string) {
 
 function createDefaultTripForm(): TripFormState {
   return {
-    title: "새 여행 일정",
+    title: translate("setup.defaultTitle"),
     days: 1,
     lunchTime: "12:00",
     dinnerTime: "18:30",
     transportType: "walk",
     travelRegion: "korea",
     startPoint: null,
-    useCustomEndPoint: false,
-    endPoint: null,
   };
 }
 
@@ -145,14 +142,8 @@ function createDefaultStopForm(dayNumber = 1): StopFormState {
   };
 }
 
-function normalizeCategoryKeyForCommunity(
-  value: string,
-): "transport" | "cafe" | "activity" | "view" {
-  if (value === "transport" || value === "cafe" || value === "activity" || value === "view") {
-    return value;
-  }
-
-  return "activity";
+function normalizeCategoryKeyForCommunity(value: string): PlaceCategoryKey {
+  return normalizePlaceCategoryKey(value);
 }
 
 function createTempId() {
@@ -160,12 +151,11 @@ function createTempId() {
 }
 
 function deriveTripDestination(
-  tripForm: Pick<TripFormState, "startPoint" | "endPoint" | "travelRegion">,
+  tripForm: Pick<TripFormState, "startPoint" | "travelRegion">,
   stops: SetupPlannerStop[],
 ) {
   return (
     tripForm.startPoint?.name?.trim() ||
-    tripForm.endPoint?.name?.trim() ||
     stops[0]?.name?.trim() ||
     getTravelRegionLabel(tripForm.travelRegion)
   );
@@ -276,14 +266,15 @@ function mapFormFromStop(stop: SetupPlannerStop): StopFormState {
 }
 
 function getPlaceSearchPlaceholder(region: TravelRegion) {
-  if (region === "korea") return "장소를 검색해보세요";
-  if (region === "japan") return "예: 시부야 스카이, 도쿄역";
-  if (region === "europe") return "예: Eiffel Tower, Louvre Museum";
-  if (region === "america") return "예: Times Square, LAX";
-  return "장소를 검색해보세요";
+  if (region === "korea") return translate("setup.search.placeholder");
+  if (region === "japan") return translate("setup.search.placeholderJapan");
+  if (region === "europe") return translate("setup.search.placeholderEurope");
+  if (region === "america") return translate("setup.search.placeholderAmerica");
+  return translate("setup.search.placeholder");
 }
 
 export function SetupPage() {
+  const t = useT();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const editingTripId = searchParams.get("tripId");
@@ -295,6 +286,7 @@ export function SetupPage() {
     "activity";
   const communityPlaceLat = searchParams.get("communityPlaceLat");
   const communityPlaceLng = searchParams.get("communityPlaceLng");
+  const communityPlaceDayNumber = searchParams.get("communityPlaceDayNumber");
   const [tripForm, setTripForm] = useState<TripFormState>(createDefaultTripForm());
   const [stopForm, setStopForm] = useState<StopFormState>(createDefaultStopForm());
   const [plannedStops, setPlannedStops] = useState<SetupPlannerStop[]>([]);
@@ -305,7 +297,7 @@ export function SetupPage() {
   const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [journeyPointField, setJourneyPointField] = useState<JourneyPointField | null>(null);
-  const [journeyPointQuery, setJourneyPointQuery] = useState({ start: "", end: "" });
+  const [journeyPointQuery, setJourneyPointQuery] = useState("");
   const [journeyPointSuggestions, setJourneyPointSuggestions] = useState<PlaceSuggestion[]>([]);
   const [searchingJourneyPoints, setSearchingJourneyPoints] = useState(false);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
@@ -335,7 +327,7 @@ export function SetupPage() {
         setStopForm(createDefaultStopForm());
         setPlannedStops([]);
         setOriginalStopIds([]);
-        setJourneyPointQuery({ start: "", end: "" });
+        setJourneyPointQuery("");
         return;
       }
 
@@ -361,19 +353,14 @@ export function SetupPage() {
           transportType: allStops[0]?.transportType ?? "walk",
           travelRegion: firstDay.tripConfig.travelRegion ?? "korea",
           startPoint: firstDay.tripConfig.startPoint,
-          useCustomEndPoint: Boolean(firstDay.tripConfig.endPoint),
-          endPoint: firstDay.tripConfig.endPoint,
         });
         setPlannedStops(allStops.map((stop) => ({ ...stop, visitTimeMode: "auto" })));
         setOriginalStopIds(allStops.map((stop) => stop.id));
         setStopForm(createDefaultStopForm());
-        setJourneyPointQuery({
-          start: firstDay.tripConfig.startPoint?.name ?? "",
-          end: firstDay.tripConfig.endPoint?.name ?? "",
-        });
+        setJourneyPointQuery(firstDay.tripConfig.startPoint?.name ?? "");
       } catch (loadError) {
         if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : "일정을 불러오지 못했습니다.");
+          setError(loadError instanceof Error ? loadError.message : t("setup.loadError"));
         }
       } finally {
         if (isMounted) setLoadingTrip(false);
@@ -388,7 +375,6 @@ export function SetupPage() {
 
   useEffect(() => {
     if (
-      editingTripId ||
       !communityPlaceId ||
       !communityPlaceName.trim() ||
       injectedCommunityPlaceId === communityPlaceId
@@ -396,10 +382,25 @@ export function SetupPage() {
       return;
     }
 
+    if (editingTripId && loadingTrip) {
+      return;
+    }
+
     setPlannedStops((current) => {
       const injectedId = `community-${communityPlaceId}`;
+      const lastDayNumber =
+        current.length > 0
+          ? current.reduce((maxDay, stop) => Math.max(maxDay, stop.dayNumber ?? 1), 1)
+          : 1;
+      const requestedDayNumber = communityPlaceDayNumber
+        ? Math.max(1, Math.min(tripForm.days, Number(communityPlaceDayNumber) || 1))
+        : lastDayNumber;
 
-      if (current.some((stop) => stop.id === injectedId)) {
+      if (
+        current.some(
+          (stop) => stop.id === injectedId || stop.placeId === communityPlaceId,
+        )
+      ) {
         return current;
       }
 
@@ -412,6 +413,7 @@ export function SetupPage() {
             name: communityPlaceName.trim(),
             address: communityPlaceAddress,
             categoryKey: normalizeCategoryKeyForCommunity(communityPlaceCategoryKey),
+            dayNumber: requestedDayNumber,
             lat: communityPlaceLat ? Number(communityPlaceLat) : null,
             lng: communityPlaceLng ? Number(communityPlaceLng) : null,
           },
@@ -431,17 +433,20 @@ export function SetupPage() {
       next.delete("communityPlaceCategoryKey");
       next.delete("communityPlaceLat");
       next.delete("communityPlaceLng");
+      next.delete("communityPlaceDayNumber");
       return next;
     });
   }, [
     communityPlaceAddress,
     communityPlaceCategoryKey,
+    communityPlaceDayNumber,
     communityPlaceId,
     communityPlaceLat,
     communityPlaceLng,
     communityPlaceName,
     editingTripId,
     injectedCommunityPlaceId,
+    loadingTrip,
     setSearchParams,
     tripForm.transportType,
   ]);
@@ -479,7 +484,7 @@ export function SetupPage() {
       } catch (searchError) {
         if (isMounted) {
           setSuggestions([]);
-          setError(searchError instanceof Error ? searchError.message : "장소 검색에 실패했습니다.");
+          setError(searchError instanceof Error ? searchError.message : t("setup.searchError"));
         }
       } finally {
         if (isMounted) {
@@ -503,7 +508,7 @@ export function SetupPage() {
       return;
     }
 
-    const query = journeyPointQuery[journeyPointField].trim();
+    const query = journeyPointQuery.trim();
 
     if (query.length < 2) {
       setJourneyPointSuggestions([]);
@@ -525,7 +530,7 @@ export function SetupPage() {
         if (isMounted) {
           setJourneyPointSuggestions([]);
           setError(
-            searchError instanceof Error ? searchError.message : "출발지 검색에 실패했습니다.",
+            searchError instanceof Error ? searchError.message : t("setup.startSearchError"),
           );
         }
       } finally {
@@ -543,7 +548,7 @@ export function SetupPage() {
 
   function handleAddOrUpdateStop() {
     if (!stopForm.name.trim()) {
-      setError("장소 이름을 입력해주세요.");
+      setError(t("setup.nameRequired"));
       return;
     }
 
@@ -582,6 +587,7 @@ export function SetupPage() {
         lng: details.lng,
         provider: details.provider,
         providerPlaceId: details.providerPlaceId,
+        categoryKey: details.categoryKey ?? suggestion.categoryKey ?? "activity",
         phone: details.phone ?? "",
         websiteUrl: details.websiteUrl ?? "",
         providerUrl: details.providerUrl ?? "",
@@ -590,20 +596,18 @@ export function SetupPage() {
       setSuggestions([]);
       setError("");
     } catch (selectError) {
-      setError(selectError instanceof Error ? selectError.message : "장소를 불러오지 못했습니다.");
+      setError(selectError instanceof Error ? selectError.message : t("setup.selectError"));
     }
   }
 
   function handleJourneyPointInput(field: JourneyPointField, value: string) {
     setError("");
     setJourneyPointField(field);
-    setJourneyPointQuery((current) => ({ ...current, [field]: value }));
-    setTripForm((current) =>
-      field === "start" ? { ...current, startPoint: null } : { ...current, endPoint: null },
-    );
+    setJourneyPointQuery(value);
+    setTripForm((current) => ({ ...current, startPoint: null }));
   }
 
-  async function handleSelectJourneyPoint(field: JourneyPointField, suggestion: PlaceSuggestion) {
+  async function handleSelectJourneyPoint(_field: JourneyPointField, suggestion: PlaceSuggestion) {
     try {
       const details = await fetchPlaceDetailsByRegion(tripForm.travelRegion, suggestion.placeId);
       const nextPoint = {
@@ -613,17 +617,13 @@ export function SetupPage() {
         lng: details.lng,
       };
 
-      setTripForm((current) =>
-        field === "start"
-          ? { ...current, startPoint: nextPoint }
-          : { ...current, endPoint: nextPoint },
-      );
-      setJourneyPointQuery((current) => ({ ...current, [field]: nextPoint.name }));
+      setTripForm((current) => ({ ...current, startPoint: nextPoint }));
+      setJourneyPointQuery(nextPoint.name);
       setJourneyPointField(null);
       setJourneyPointSuggestions([]);
       setError("");
     } catch (selectError) {
-      setError(selectError instanceof Error ? selectError.message : "출발지/종료지를 불러오지 못했습니다.");
+      setError(selectError instanceof Error ? selectError.message : t("setup.selectStartError"));
     }
   }
 
@@ -651,7 +651,7 @@ export function SetupPage() {
 
   async function handleOptimize() {
     if (plannedStops.length === 0) {
-      setError("최적화 전에 최소 한 개 이상의 장소를 추가해주세요.");
+      setError(t("setup.needStop"));
       return;
     }
 
@@ -673,7 +673,7 @@ export function SetupPage() {
           tags: [],
           travelRegion: tripForm.travelRegion,
           startPoint: tripForm.startPoint,
-          endPoint: tripForm.useCustomEndPoint ? tripForm.endPoint : null,
+          endPoint: null,
         });
 
         for (const stopId of originalStopIds) {
@@ -690,7 +690,7 @@ export function SetupPage() {
           tags: [],
           travelRegion: tripForm.travelRegion,
           startPoint: tripForm.startPoint,
-          endPoint: tripForm.useCustomEndPoint ? tripForm.endPoint : null,
+          endPoint: null,
         });
 
         tripId = created.trip.trip.id;
@@ -724,7 +724,7 @@ export function SetupPage() {
       await optimizeTrip(tripId, 1);
       navigate(`/planner?tripId=${tripId}&day=1`);
     } catch (optimizeError) {
-      setError(optimizeError instanceof Error ? optimizeError.message : "일정을 저장하지 못했습니다.");
+      setError(optimizeError instanceof Error ? optimizeError.message : t("setup.saveError"));
     } finally {
       setSubmitting(false);
     }
@@ -733,12 +733,12 @@ export function SetupPage() {
   return (
     <div className="single-column-page">
       <PageHeader
-        eyebrow={isEditMode ? "일정 수정" : "일정 설정"}
-        title={isEditMode ? "저장한 일정 수정하기" : "새 일정 만들기"}
+        eyebrow={isEditMode ? t("setup.eyebrowEdit") : t("setup.eyebrowNew")}
+        title={isEditMode ? t("setup.titleEdit") : t("setup.titleNew")}
         description={
           isEditMode
-            ? "불러온 일정의 장소와 조건을 조정한 뒤 다시 최적화를 진행합니다."
-            : "권역과 이동 조건을 먼저 정하고, 가고 싶은 장소를 순서 없이 담아보세요."
+            ? t("setup.descEdit")
+            : t("setup.descNew")
         }
       />
 
@@ -747,11 +747,11 @@ export function SetupPage() {
       <div className="setup-builder">
         <section className="planner-editor-card">
           <div className="planner-section-title">
-            <h2>기본 설정</h2>
+            <h2>{t("setup.basics")}</h2>
           </div>
 
           <div className="planner-field">
-            <span>여행 권역</span>
+            <span>{t("setup.region")}</span>
             <div className="travel-region-grid">
               {travelRegionOptions.map((option) => (
                 <button
@@ -775,16 +775,16 @@ export function SetupPage() {
               ))}
             </div>
             <p className="planner-field__hint">
-              현재 {getTravelRegionLabel(tripForm.travelRegion)} 권역으로 검색과 지도를 연결합니다.
+              {t("setup.regionHint", { region: getTravelRegionLabel(tripForm.travelRegion) })}
               {activeProvider === "kakao"
-                ? " 국내에서는 카카오 지도를 사용합니다."
-                : " 해외 권역에서는 Google 지도를 사용합니다."}
+                ? ` ${t("setup.providerKakao")}`
+                : ` ${t("setup.providerGoogle")}`}
             </p>
           </div>
 
           <div className="planner-form planner-form--two-column">
             <label className="planner-field">
-              <span>일정 제목</span>
+              <span>{t("setup.tripTitle")}</span>
               <input
                 value={tripForm.title}
                 onChange={(event) =>
@@ -794,7 +794,7 @@ export function SetupPage() {
             </label>
 
             <label className="planner-field">
-              <span>여행 일수</span>
+              <span>{t("setup.days")}</span>
               <input
                 type="number"
                 min={1}
@@ -810,7 +810,7 @@ export function SetupPage() {
             </label>
 
             <label className="planner-field">
-              <span>점심 시간</span>
+              <span>{t("setup.lunch")}</span>
               <input
                 type="time"
                 value={tripForm.lunchTime}
@@ -821,7 +821,7 @@ export function SetupPage() {
             </label>
 
             <label className="planner-field">
-              <span>저녁 시간</span>
+              <span>{t("setup.dinner")}</span>
               <input
                 type="time"
                 value={tripForm.dinnerTime}
@@ -832,18 +832,18 @@ export function SetupPage() {
             </label>
 
             <label className="planner-field">
-              <span>기본 이동 수단</span>
+              <span>{t("setup.transport")}</span>
               <select
                 value={tripForm.transportType}
                 onChange={(event) =>
                   setTripForm((current) => ({ ...current, transportType: event.target.value }))
                 }
               >
-                <option value="walk">도보</option>
-                <option value="subway">지하철</option>
-                <option value="bus">버스</option>
-                <option value="car">차량</option>
-                <option value="taxi">택시</option>
+                <option value="walk">{t("planner.mode.walk")}</option>
+                <option value="subway">{t("planner.mode.subway")}</option>
+                <option value="bus">{t("planner.mode.bus")}</option>
+                <option value="car">{t("planner.mode.car")}</option>
+                <option value="taxi">{t("planner.mode.taxi")}</option>
               </select>
             </label>
           </div>
@@ -851,18 +851,18 @@ export function SetupPage() {
           <div className="journey-point-card">
             <div className="journey-point-card__header">
               <div>
-                <strong>출발지 설정</strong>
-                <p>최적화가 어디에서 시작되는지 먼저 정합니다.</p>
+                <strong>{t("setup.startTitle")}</strong>
+                <p>{t("setup.startHint")}</p>
               </div>
             </div>
 
             <label className="planner-field">
-              <span>출발지</span>
+              <span>{t("setup.start")}</span>
               <div className="place-search-card__input">
                 <Search size={18} />
                 <input
-                  value={journeyPointQuery.start}
-                  placeholder={`${getTravelRegionLabel(tripForm.travelRegion)}에서 출발지를 검색해보세요`}
+                  value={journeyPointQuery}
+                  placeholder={t("setup.startPlaceholder", { region: getTravelRegionLabel(tripForm.travelRegion) })}
                   onFocus={() => setJourneyPointField("start")}
                   onChange={(event) => handleJourneyPointInput("start", event.target.value)}
                 />
@@ -872,7 +872,7 @@ export function SetupPage() {
             {journeyPointField === "start" ? (
               <div className="journey-point-card__suggestions">
                 {searchingJourneyPoints ? (
-                  <div className="place-suggestion-row__empty">출발지를 찾는 중입니다...</div>
+                  <div className="place-suggestion-row__empty">{t("setup.startSearching")}</div>
                 ) : journeyPointSuggestions.length > 0 ? (
                   <div className="place-suggestion-row">
                     {journeyPointSuggestions.map((suggestion) => (
@@ -882,7 +882,7 @@ export function SetupPage() {
                         className="place-suggestion-card place-suggestion-card--compact"
                         onClick={() => handleSelectJourneyPoint("start", suggestion)}
                       >
-                        <span className="place-suggestion-card__label">출발지 추천</span>
+                        <span className="place-suggestion-card__label">{t("setup.startSuggested")}</span>
                         <strong>{suggestion.title}</strong>
                         <p>{suggestion.subtitle || suggestion.description}</p>
                       </button>
@@ -890,7 +890,7 @@ export function SetupPage() {
                   </div>
                 ) : (
                   <div className="place-suggestion-row__empty">
-                    두 글자 이상 입력하면 출발지 후보가 나타납니다.
+                    {t("setup.startMinChars")}
                   </div>
                 )}
               </div>
@@ -905,104 +905,29 @@ export function SetupPage() {
                 </div>
               </div>
             ) : null}
-
-            <label className="planner-checkbox">
-              <input
-                type="checkbox"
-                checked={tripForm.useCustomEndPoint}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-
-                  setTripForm((current) => ({
-                    ...current,
-                    useCustomEndPoint: checked,
-                    endPoint: checked ? current.endPoint : null,
-                  }));
-
-                  if (!checked) {
-                    setJourneyPointQuery((current) => ({ ...current, end: "" }));
-                    setJourneyPointSuggestions([]);
-                    setJourneyPointField((current) => (current === "end" ? null : current));
-                  }
-                }}
-              />
-              <span>종료지는 따로 설정할게요</span>
-            </label>
-
-            {tripForm.useCustomEndPoint ? (
-              <div className="journey-point-card__optional">
-                <label className="planner-field">
-                  <span>종료지</span>
-                  <div className="place-search-card__input">
-                    <Search size={18} />
-                    <input
-                      value={journeyPointQuery.end}
-                      placeholder={`${getTravelRegionLabel(tripForm.travelRegion)}에서 종료지를 검색해보세요`}
-                      onFocus={() => setJourneyPointField("end")}
-                      onChange={(event) => handleJourneyPointInput("end", event.target.value)}
-                    />
-                  </div>
-                </label>
-
-                {journeyPointField === "end" ? (
-                  <div className="journey-point-card__suggestions">
-                    {searchingJourneyPoints ? (
-                      <div className="place-suggestion-row__empty">종료지를 찾는 중입니다...</div>
-                    ) : journeyPointSuggestions.length > 0 ? (
-                      <div className="place-suggestion-row">
-                        {journeyPointSuggestions.map((suggestion) => (
-                          <button
-                            key={suggestion.placeId}
-                            type="button"
-                            className="place-suggestion-card place-suggestion-card--compact"
-                            onClick={() => handleSelectJourneyPoint("end", suggestion)}
-                          >
-                            <span className="place-suggestion-card__label">종료지 추천</span>
-                            <strong>{suggestion.title}</strong>
-                            <p>{suggestion.subtitle || suggestion.description}</p>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="place-suggestion-row__empty">종료지를 따로 두고 싶다면 장소를 검색해보세요.</div>
-                    )}
-                  </div>
-                ) : null}
-
-                {tripForm.endPoint ? (
-                  <div className="place-selected-card place-selected-card--compact">
-                    <MapPin size={16} />
-                    <div>
-                      <strong>{tripForm.endPoint.name}</strong>
-                      <p>{tripForm.endPoint.address}</p>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
           </div>
         </section>
 
         <div className="setup-builder__grid">
           <section className="planner-editor-card planner-editor-card--sticky">
             <div className="planner-section-title">
-              <h2>{editingStopId ? "장소 수정" : "장소 추가"}</h2>
+              <h2>{editingStopId ? t("setup.editPlace") : t("setup.addPlace")}</h2>
               <div className="planner-inline-actions">
                 {editingStopId ? (
                   <button type="button" className="button button--secondary" onClick={handleResetStopForm}>
-                    취소
+                    {t("common.cancel")}
                   </button>
                 ) : null}
                 <button type="button" className="button button--primary" onClick={handleAddOrUpdateStop}>
                   <Plus size={16} />
-                  {editingStopId ? "수정 반영" : "장소 담기"}
+                  {editingStopId ? t("setup.applyEdit") : t("setup.addToTrip")}
                 </button>
               </div>
             </div>
 
             <div className="place-search-card">
               <label className="planner-field place-search-card__field">
-                <span>장소 검색</span>
+                <span>{t("setup.placeSearch")}</span>
                 <div className="place-search-card__input">
                   <Search size={18} />
                   <input
@@ -1013,10 +938,17 @@ export function SetupPage() {
                         setError("");
                         setStopForm((current) => ({
                           ...current,
+                          placeId: "",
                           name: event.target.value,
                           address: "",
                           lat: null,
                           lng: null,
+                          provider: null,
+                          providerPlaceId: "",
+                          phone: "",
+                          websiteUrl: "",
+                          providerUrl: "",
+                          openingHours: [],
                         }));
                       }
                     }
@@ -1026,7 +958,7 @@ export function SetupPage() {
 
               <div className="place-suggestion-row">
                 {searchingPlaces ? (
-                  <div className="place-suggestion-row__empty">장소를 찾는 중입니다...</div>
+                  <div className="place-suggestion-row__empty">{t("setup.placeSearching")}</div>
                 ) : suggestions.length > 0 ? (
                   suggestions.map((suggestion) => (
                     <button
@@ -1035,17 +967,17 @@ export function SetupPage() {
                       className="place-suggestion-card"
                       onClick={() => handleSelectSuggestion(suggestion)}
                     >
-                      <span className="place-suggestion-card__label">추천 장소</span>
+                      <span className="place-suggestion-card__label">{t("setup.suggested")}</span>
                       <strong>{suggestion.title}</strong>
                       <p>{suggestion.subtitle || suggestion.description}</p>
                     </button>
                   ))
                 ) : shouldShowBroadRegionHint(tripForm.travelRegion, stopForm.name) ? (
                   <div className="place-suggestion-row__empty">
-                    지역명만으로는 결과가 너무 넓어요. `서울숲`, `성수 카페`, `강남 맛집`처럼 더 구체적으로 입력해보세요.
+                    {t("setup.broadHint")}
                   </div>
                 ) : (
-                  <div className="place-suggestion-row__empty">두 글자 이상 입력하면 연관 장소가 카드로 나타납니다.</div>
+                  <div className="place-suggestion-row__empty" />
                 )}
               </div>
 
@@ -1056,6 +988,23 @@ export function SetupPage() {
                     <strong>{stopForm.name}</strong>
                     <p>{stopForm.address}</p>
                   </div>
+                  <select
+                    className="place-category-chip"
+                    value={stopForm.categoryKey}
+                    aria-label={t("setup.category")}
+                    onChange={(event) =>
+                      setStopForm((current) => ({
+                        ...current,
+                        categoryKey: normalizePlaceCategoryKey(event.target.value),
+                      }))
+                    }
+                  >
+                    {editablePlaceCategories.map((categoryKey) => (
+                      <option key={categoryKey} value={categoryKey}>
+                        {CATEGORY_LABELS[categoryKey]}
+                      </option>
+                    ))}
+                  </select>
                   {stopForm.placeId ? (
                     <button
                       type="button"
@@ -1065,7 +1014,7 @@ export function SetupPage() {
                         setSelectedPlaceDetail(createLocalPlaceDetailFromForm(stopForm));
                       }}
                     >
-                      상세 보기
+                      {t("planner.stop.details")}
                     </button>
                   ) : null}
                 </div>
@@ -1074,25 +1023,7 @@ export function SetupPage() {
 
             <div className="planner-form planner-form--two-column">
               <label className="planner-field">
-                <span>카테고리</span>
-                <select
-                  value={stopForm.categoryKey}
-                  onChange={(event) =>
-                    setStopForm((current) => ({
-                      ...current,
-                      categoryKey: event.target.value as StopFormState["categoryKey"],
-                    }))
-                  }
-                >
-                  <option value="transport">교통</option>
-                  <option value="cafe">카페</option>
-                  <option value="activity">액티비티</option>
-                  <option value="view">뷰 포인트</option>
-                </select>
-              </label>
-
-              <label className="planner-field">
-                <span>일차</span>
+                <span>{t("setup.day")}</span>
                 <select
                   value={stopForm.dayNumber}
                   onChange={(event) =>
@@ -1101,14 +1032,14 @@ export function SetupPage() {
                 >
                   {Array.from({ length: tripForm.days }, (_, index) => index + 1).map((day) => (
                     <option key={day} value={day}>
-                      {day}일차
+                      {t("setup.dayN", { day })}
                     </option>
                   ))}
                 </select>
               </label>
 
               <label className="planner-field">
-                <span>방문 시간</span>
+                <span>{t("setup.visitTime")}</span>
                 <div className="visit-time-mode">
                   <button
                     type="button"
@@ -1119,7 +1050,7 @@ export function SetupPage() {
                     }
                     onClick={() => setStopForm((current) => ({ ...current, visitTimeMode: "auto" }))}
                   >
-                    자동
+                    {t("setup.auto")}
                   </button>
                   <button
                     type="button"
@@ -1130,7 +1061,7 @@ export function SetupPage() {
                     }
                     onClick={() => setStopForm((current) => ({ ...current, visitTimeMode: "manual" }))}
                   >
-                    직접 설정
+                    {t("setup.manual")}
                   </button>
                 </div>
                 {stopForm.visitTimeMode === "manual" ? (
@@ -1140,12 +1071,12 @@ export function SetupPage() {
                     onChange={(event) => setStopForm((current) => ({ ...current, time: event.target.value }))}
                   />
                 ) : (
-                  <p className="planner-field__hint">방문 시간은 최적화 결과에서 자동으로 배치됩니다.</p>
+                  <p className="planner-field__hint">{t("setup.autoHint")}</p>
                 )}
               </label>
 
               <label className="planner-field">
-                <span>체류 시간(분)</span>
+                <span>{t("setup.stay")}</span>
                 <input
                   type="number"
                   min={0}
@@ -1166,20 +1097,20 @@ export function SetupPage() {
                 checked={stopForm.forked}
                 onChange={(event) => setStopForm((current) => ({ ...current, forked: event.target.checked }))}
               />
-              <span>포크한 장소로 표시</span>
+              <span>{t("setup.markForked")}</span>
             </label>
           </section>
 
           <section className="planner-editor-card">
             <div className="planner-section-title">
-              <h2>이번 일정에 담긴 장소</h2>
-              <span className="planner-muted">{loadingTrip ? "불러오는 중" : `${previewStopCount}개 등록`}</span>
+              <h2>{t("setup.tripPlaces")}</h2>
+              <span className="planner-muted">{loadingTrip ? t("common.loading") : t("setup.registered", { count: previewStopCount })}</span>
             </div>
 
             {previewStopCount === 0 ? (
               <div className="planner-empty">
-                <strong>아직 추가한 장소가 없습니다.</strong>
-                <p>장소와 체류 시간만 먼저 정한 뒤 최적화를 시작해보세요.</p>
+                <strong>{t("setup.noPlaces")}</strong>
+                <p>{t("setup.noPlacesHint")}</p>
               </div>
             ) : (
               <>
@@ -1199,14 +1130,6 @@ export function SetupPage() {
                     editing={editingStopId === stop.id}
                     onEdit={handleEditStop}
                     onDelete={handleDeleteStop}
-                    onOpenDetail={
-                      stop.placeId
-                        ? (selectedStop) => {
-                            setSelectedPlaceId(selectedStop.placeId ?? null);
-                            setSelectedPlaceDetail(createLocalPlaceDetailFromStop(selectedStop));
-                          }
-                        : undefined
-                    }
                   />
                 ))}
               </>
@@ -1214,7 +1137,7 @@ export function SetupPage() {
 
             <div className="setup-builder__footer">
               <button className="button button--primary" onClick={handleOptimize} disabled={submitting || loadingTrip}>
-                최적화 시작
+                {t("setup.optimize")}
                 <ArrowRight size={16} />
               </button>
             </div>

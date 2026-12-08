@@ -1,11 +1,20 @@
+import { addDaysToDate, toDateOnly, todayLocal } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
+import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
 
 const CATEGORY_LABELS = {
-  transport: "교통 허브",
-  cafe: "카페",
-  activity: "액티비티",
-  view: "뷰 포인트",
+  restaurant: "restaurant",
+  cafe: "cafe",
+  attraction: "attraction",
+  shopping: "shopping",
+  transport: "transport",
+  lodging: "lodging",
+  activity: "activity",
+  view: "view",
 };
+
+const CATEGORY_KEYS = new Set(Object.keys(CATEGORY_LABELS));
+const MAX_INT32 = 2147483647;
 
 const MAP_POSITIONS = [
   { x: 18, y: 52 },
@@ -26,10 +35,7 @@ function createId() {
 }
 
 function addDays(baseDate, offset) {
-  const date = new Date(baseDate);
-  date.setDate(date.getDate() + offset);
-
-  return date.toISOString().slice(0, 10);
+  return addDaysToDate(baseDate, offset);
 }
 
 function parseJsonValue(value, fallback) {
@@ -79,7 +85,7 @@ function normalizeDays(days) {
 
 function normalizeDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return new Date().toISOString().slice(0, 10);
+    return todayLocal();
   }
 
   return value;
@@ -99,7 +105,7 @@ function normalizeTime(value, fallback) {
 }
 
 function normalizeCategoryKey(value) {
-  if (value === "transport" || value === "cafe" || value === "activity" || value === "view") {
+  if (CATEGORY_KEYS.has(value)) {
     return value;
   }
 
@@ -184,6 +190,31 @@ function normalizeLocationPoint(value) {
   };
 }
 
+async function getSelectedDayStartPoint(connection, tripId, selectedDayNumber, fallbackStartPoint) {
+  if (selectedDayNumber <= 1) {
+    return normalizeLocationPoint(fallbackStartPoint);
+  }
+
+  const [rows] = await connection.execute(
+    `
+      SELECT
+        p.name,
+        p.address,
+        p.lat,
+        p.lng
+      FROM trip_stops ts
+      INNER JOIN trip_days td ON td.id = ts.trip_day_id
+      INNER JOIN places p ON p.id = ts.place_id
+      WHERE td.trip_id = ? AND td.day_number < ?
+      ORDER BY td.day_number DESC, ts.stop_order DESC, ts.id DESC
+      LIMIT 1
+    `,
+    [tripId, selectedDayNumber],
+  );
+
+  return normalizeLocationPoint(rows[0] ?? null) ?? normalizeLocationPoint(fallbackStartPoint);
+}
+
 function buildThemeJson({
   lunchTime,
   dinnerTime,
@@ -209,8 +240,8 @@ function mapTripListItem(row) {
     id: String(row.id),
     title: row.title,
     destination: row.destination,
-    startDate: row.start_date,
-    endDate: row.end_date,
+    startDate: toDateOnly(row.start_date),
+    endDate: toDateOnly(row.end_date),
     days: row.days,
     status: row.status,
     isSaved: Boolean(row.featured_saved),
@@ -230,8 +261,8 @@ function mapStop(row) {
     provider: normalizePlaceProvider(row.provider),
     providerPlaceId: row.provider_place_id ?? undefined,
     phone: row.phone ?? undefined,
-    websiteUrl: row.website_url ?? undefined,
-    providerUrl: row.provider_url ?? undefined,
+    websiteUrl: toSafeHttpUrl(row.website_url) ?? undefined,
+    providerUrl: toSafeHttpUrl(row.provider_url) ?? undefined,
     openingHours: parseJsonValue(row.opening_hours_json, []),
     time: String(row.arrival_time).slice(0, 5),
     congestion: row.congestion_score,
@@ -251,9 +282,28 @@ function mapStop(row) {
 
 function buildSummary(stopRows, analysisRow) {
   if (analysisRow) {
+    const payload = parseJsonValue(analysisRow.warning_json, {});
+    const removedEndSegments = Object.values(payload?.routeSegmentsByDay ?? {})
+      .flatMap((segments) => (Array.isArray(segments) ? segments : []))
+      .filter((segment) => String(segment?.id ?? "").endsWith("-end"));
+
+    const removedDistanceKm = removedEndSegments.reduce(
+      (sum, segment) => sum + Number(segment?.distanceKm ?? 0),
+      0,
+    );
+    const removedTravelMinutes = removedEndSegments.reduce(
+      (sum, segment) => sum + Number(segment?.travelMinutes ?? 0),
+      0,
+    );
+
     return {
-      totalDistanceKm: Number(analysisRow.total_distance_km ?? 0),
-      totalTravelMinutes: Number(analysisRow.total_travel_minutes ?? 0),
+      totalDistanceKm: Number(
+        Math.max(0, Number(analysisRow.total_distance_km ?? 0) - removedDistanceKm).toFixed(1),
+      ),
+      totalTravelMinutes: Math.max(
+        0,
+        Number(analysisRow.total_travel_minutes ?? 0) - removedTravelMinutes,
+      ),
       optimizationScore: Number(analysisRow.optimization_score ?? 0),
     };
   }
@@ -266,20 +316,32 @@ function buildSummary(stopRows, analysisRow) {
     (sum, row) => sum + Number(row.travel_minutes_from_prev ?? 0),
     0,
   );
-  const averageCongestion =
-    stopRows.length > 0
-      ? stopRows.reduce((sum, row) => sum + Number(row.congestion_score ?? 0), 0) / stopRows.length
-      : 0;
 
   const optimizationScore = Math.max(
     45,
-    Math.round(100 - totalTravelMinutes * 0.18 - averageCongestion * 0.2),
+    Math.round(100 - totalTravelMinutes * 0.18),
   );
 
   return {
     totalDistanceKm: Number(totalDistanceKm.toFixed(1)),
     totalTravelMinutes,
     optimizationScore,
+  };
+}
+
+function toMinimalInsight(iconKey) {
+  if (iconKey === "clock") {
+    return {
+      iconKey: "clock",
+      title: "\uC77C\uC815\uC774 \uBE61\uBE61\uD55C \uD3B8\uC785\uB2C8\uB2E4",
+      description: "\uC774\uB3D9 \uC2DC\uAC04\uC774 \uAE38\uC5B4\uC9C8 \uC218 \uC788\uC5B4 \uD55C\uB450 \uACF3\uC740 \uC5EC\uC720 \uC7A5\uC18C\uB85C \uB450\uB294 \uD3B8\uC774 \uC88B\uC2B5\uB2C8\uB2E4.",
+    };
+  }
+
+  return {
+    iconKey: "footprints",
+    title: "\uB3C4\uBCF4 \uC774\uB3D9\uC774 \uAE34 \uD3B8\uC785\uB2C8\uB2E4",
+    description: "\uC911\uAC04\uC5D0 \uC26C\uC5B4\uAC08 \uC7A5\uC18C\uB97C \uD558\uB098 \uC815\uB3C4 \uD655\uBCF4\uD574\uB450\uBA74 \uC77C\uC815\uC774 \uB354 \uC548\uC815\uC801\uC785\uB2C8\uB2E4.",
   };
 }
 
@@ -292,34 +354,22 @@ function buildInsights(stopRows, summary, analysisRow) {
       : [];
 
   if (savedWarnings.length > 0) {
-    return savedWarnings;
+    const warning = savedWarnings.find((item) => item?.iconKey === "clock") ?? savedWarnings[0];
+    return [toMinimalInsight(warning?.iconKey)];
   }
 
-  const insights = [];
-  const hasLongWalk = stopRows.some((row) => Number(row.travel_minutes_from_prev) >= 20);
-  const hasBusyStop = stopRows.some((row) => Number(row.congestion_score) >= 80);
+  const hasLongWalk = stopRows.some((row) => Number(row.travel_minutes_from_prev) >= 25);
+
+  if (summary.totalTravelMinutes >= 100 || stopRows.length >= 7) {
+    return [toMinimalInsight("clock")];
+  }
 
   if (hasLongWalk) {
-    insights.push({
-      iconKey: "footprints",
-      title: "도보 이동량이 많습니다",
-      description:
-        "장소 사이 이동 시간이 길어지는 구간이 있어 체력 소모가 큽니다. 중간 휴식이나 교통수단 변경을 고려해보세요.",
-    });
+    return [toMinimalInsight("footprints")];
   }
 
-  if (summary.totalTravelMinutes >= 60 || hasBusyStop) {
-    insights.push({
-      iconKey: "clock",
-      title: "오후 일정에 여유 시간이 필요합니다",
-      description:
-        "혼잡한 장소와 이동 시간이 겹쳐 일정이 밀릴 수 있습니다. 20분 정도 여유 시간을 두는 편이 안정적입니다.",
-    });
-  }
-
-  return insights;
+  return [];
 }
-
 function getRouteSegmentsForDay(analysisRow, dayNumber) {
   const payload = parseJsonValue(analysisRow?.warning_json, {});
   const daySegments = payload?.routeSegmentsByDay?.[String(dayNumber)];
@@ -328,21 +378,54 @@ function getRouteSegmentsForDay(analysisRow, dayNumber) {
     return [];
   }
 
-  return daySegments.map((segment) => ({
-    id: String(segment.id),
-    label: String(segment.label ?? ""),
-    mode: String(segment.mode ?? "walk"),
-    distanceKm: Number(segment.distanceKm ?? 0),
-    travelMinutes: Number(segment.travelMinutes ?? 0),
-    path: Array.isArray(segment.path)
-      ? segment.path
-          .map((point) => ({
-            lat: Number(point.lat),
-            lng: Number(point.lng),
-          }))
-          .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng))
-      : [],
-  }));
+  return daySegments
+    .filter((segment) => !String(segment?.id ?? "").endsWith("-end"))
+    .map((segment) => ({
+      id: String(segment.id),
+      label: String(segment.label ?? ""),
+      mode: String(segment.mode ?? "walk"),
+      distanceKm: Number(segment.distanceKm ?? 0),
+      travelMinutes: Number(segment.travelMinutes ?? 0),
+      path: Array.isArray(segment.path)
+        ? segment.path
+            .map((point) => ({
+              lat: Number(point.lat),
+              lng: Number(point.lng),
+            }))
+            .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng))
+        : [],
+    }));
+}
+
+async function getLatestTripAnalysis(connection, tripId) {
+  const [analysisIdRows] = await connection.execute(
+    `
+      SELECT id
+      FROM trip_analyses
+      WHERE trip_id = ?
+      ORDER BY analyzed_at DESC
+      LIMIT 1
+    `,
+    [Number(tripId)],
+  );
+
+  const latestAnalysisId = analysisIdRows[0]?.id;
+
+  if (!latestAnalysisId) {
+    return null;
+  }
+
+  const [analysisRows] = await connection.execute(
+    `
+      SELECT total_distance_km, total_travel_minutes, optimization_score, warning_json
+      FROM trip_analyses
+      WHERE id = ?
+      LIMIT 1
+    `,
+    [latestAnalysisId],
+  );
+
+  return analysisRows[0] ?? null;
 }
 
 async function getOwnedTrip(connection, userId, tripId) {
@@ -369,7 +452,11 @@ async function getOwnedTrip(connection, userId, tripId) {
   return rows[0] ?? null;
 }
 
-async function normalizeStopOrders(connection, tripDayId) {
+async function normalizeStopOrders(
+  connection,
+  tripDayId,
+  { prioritizedStopId = null, targetOrder = null } = {},
+) {
   const [rows] = await connection.execute(
     `
       SELECT id
@@ -380,7 +467,22 @@ async function normalizeStopOrders(connection, tripDayId) {
     [tripDayId],
   );
 
-  for (const [index, row] of rows.entries()) {
+  let orderedRows = [...rows];
+  if (
+    prioritizedStopId !== null &&
+    prioritizedStopId !== undefined &&
+    Number.isFinite(targetOrder)
+  ) {
+    const targetRow = orderedRows.find((row) => Number(row.id) === Number(prioritizedStopId));
+    if (targetRow) {
+      const others = orderedRows.filter((row) => Number(row.id) !== Number(prioritizedStopId));
+      const insertIndex = Math.max(0, Math.min(others.length, Math.trunc(targetOrder) - 1));
+      others.splice(insertIndex, 0, targetRow);
+      orderedRows = others;
+    }
+  }
+
+  for (const [index, row] of orderedRows.entries()) {
     await connection.execute(
       `
         UPDATE trip_stops
@@ -542,6 +644,7 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
         ts.id,
         ts.trip_day_id,
         td.day_number,
+        ts.place_id,
         p.name,
         ts.stop_order,
         ts.arrival_time,
@@ -573,28 +676,28 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
     [tripIdNumber, selectedDayNumber],
   );
 
-  const [analysisRows] = await db.execute(
-    `
-      SELECT total_distance_km, total_travel_minutes, optimization_score, warning_json
-      FROM trip_analyses
-      WHERE trip_id = ?
-      ORDER BY analyzed_at DESC
-      LIMIT 1
-    `,
-    [tripIdNumber],
+  const analysis = await getLatestTripAnalysis(db, tripIdNumber);
+
+  const summary = buildSummary(stopRows, analysis);
+  const insights = buildInsights(stopRows, summary, analysis);
+  const theme = parseJsonValue(trip.theme_json, {});
+  const effectiveStartPoint = await getSelectedDayStartPoint(
+    db,
+    tripIdNumber,
+    selectedDayNumber,
+    theme.startPoint,
   );
 
-  const summary = buildSummary(stopRows, analysisRows[0]);
-  const insights = buildInsights(stopRows, summary, analysisRows[0]);
-  const theme = parseJsonValue(trip.theme_json, {});
+  const tripStartDate = toDateOnly(trip.start_date);
+  const tripEndDate = toDateOnly(trip.end_date);
 
   return {
     trip: {
       id: String(trip.id),
       title: trip.title,
       destination: trip.destination,
-      startDate: trip.start_date,
-      endDate: trip.end_date,
+      startDate: tripStartDate,
+      endDate: tripEndDate,
       days: trip.days,
       status: trip.status,
       isSaved: Boolean(trip.featured_saved),
@@ -603,24 +706,24 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
       title: trip.title,
       destination: trip.destination,
       days: trip.days,
-      startDate: trip.start_date,
+      startDate: tripStartDate,
       lunchTime: theme.lunchTime ?? "12:00",
       dinnerTime: theme.dinnerTime ?? "18:30",
       tags: normalizeTags(theme.tags),
       travelRegion: normalizeTravelRegion(theme.travelRegion),
-      startPoint: normalizeLocationPoint(theme.startPoint),
-      endPoint: normalizeLocationPoint(theme.endPoint),
+      startPoint: effectiveStartPoint,
+      endPoint: null,
     },
     days: dayRows.map((row) => ({
       id: String(row.id),
       dayNumber: row.day_number,
-      date: row.date,
+      date: toDateOnly(row.date),
     })),
     selectedDayNumber,
     stops: stopRows.map(mapStop),
     summary,
     insights,
-    routeSegments: getRouteSegmentsForDay(analysisRows[0], selectedDayNumber),
+    routeSegments: getRouteSegmentsForDay(analysis, selectedDayNumber),
   };
 }
 
@@ -637,7 +740,7 @@ export async function createTrip(userId, payload) {
   const tags = normalizeTags(payload.tags);
   const travelRegion = normalizeTravelRegion(payload.travelRegion);
   const startPoint = normalizeLocationPoint(payload.startPoint);
-  const endPoint = normalizeLocationPoint(payload.endPoint);
+  const endPoint = null;
   const tripId = createId();
 
   try {
@@ -709,14 +812,14 @@ export async function updateTrip(userId, tripId, payload) {
     const currentTheme = parseJsonValue(trip.theme_json, {});
     const title = String(payload.title ?? trip.title).trim() || trip.title;
     const destination = String(payload.destination ?? trip.destination).trim() || trip.destination;
-    const startDate = normalizeDate(payload.startDate ?? trip.start_date);
+    const startDate = normalizeDate(payload.startDate ?? toDateOnly(trip.start_date));
     const days = normalizeDays(payload.days ?? trip.days);
     const lunchTime = normalizeTime(payload.lunchTime ?? currentTheme.lunchTime, "12:00");
     const dinnerTime = normalizeTime(payload.dinnerTime ?? currentTheme.dinnerTime, "18:30");
     const tags = normalizeTags(payload.tags ?? currentTheme.tags);
     const travelRegion = normalizeTravelRegion(payload.travelRegion ?? currentTheme.travelRegion);
     const startPoint = normalizeLocationPoint(payload.startPoint ?? currentTheme.startPoint);
-    const endPoint = normalizeLocationPoint(payload.endPoint ?? currentTheme.endPoint);
+    const endPoint = null;
 
     const [stopCountRows] = await connection.execute(
       `
@@ -837,10 +940,18 @@ export async function createTripStop(userId, tripId, payload) {
       [tripDay.id],
     );
 
-    const stopOrder = normalizeInteger(payload.stopOrder, {
-      min: 1,
-      max: Number(orderRows[0]?.max_order ?? 0) + 1,
+    const maxOrder = normalizeInteger(orderRows[0]?.max_order ?? 0, {
+      min: 0,
+      max: MAX_INT32 - 1,
     });
+    const hasExplicitStopOrder =
+      payload.stopOrder !== undefined && payload.stopOrder !== null && payload.stopOrder !== "";
+    const stopOrder = hasExplicitStopOrder
+      ? normalizeInteger(payload.stopOrder, {
+          min: 1,
+          max: Math.min(MAX_INT32, maxOrder + 1),
+        })
+      : maxOrder + 1;
 
     const name = String(payload.name ?? "").trim();
     if (!name) {
@@ -863,14 +974,8 @@ export async function createTripStop(userId, tripId, payload) {
       typeof payload.phone === "string" && payload.phone.trim()
         ? payload.phone.trim().slice(0, 60)
         : null;
-    const websiteUrl =
-      typeof payload.websiteUrl === "string" && payload.websiteUrl.trim()
-        ? payload.websiteUrl.trim().slice(0, 255)
-        : null;
-    const providerUrl =
-      typeof payload.providerUrl === "string" && payload.providerUrl.trim()
-        ? payload.providerUrl.trim().slice(0, 255)
-        : null;
+    const websiteUrl = toStorableHttpUrl(payload.websiteUrl);
+    const providerUrl = toStorableHttpUrl(payload.providerUrl);
     const openingHoursJson =
       Array.isArray(payload.openingHours) && payload.openingHours.length > 0
         ? JSON.stringify(
@@ -891,7 +996,7 @@ export async function createTripStop(userId, tripId, payload) {
     const time = normalizeTime(payload.time, "10:00");
     const stayMinutes = normalizeInteger(payload.stayMinutes, { min: 0, max: 1440 });
     const travelMinutes = normalizeInteger(payload.travelMinutes, { min: 0, max: 720 });
-    const congestion = normalizeInteger(payload.congestion, { min: 0, max: 100 });
+    const congestion = 0;
     const distanceKm = normalizeDecimal(payload.distanceKm, { min: 0, max: 999 });
     const transportType = normalizeTransportType(payload.transportType);
     const [countRows] = await connection.execute(
@@ -1069,18 +1174,24 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       return false;
     }
 
-    const requestedDayNumber = normalizeInteger(payload.dayNumber, { min: 1, max: trip.days });
-    const [dayRows] = await connection.execute(
-      `
-        SELECT id
-        FROM trip_days
-        WHERE trip_id = ? AND day_number = ?
-        LIMIT 1
-      `,
-      [tripIdNumber, requestedDayNumber],
-    );
+    const hasExplicitDayNumber =
+      payload.dayNumber !== undefined && payload.dayNumber !== null && payload.dayNumber !== "";
+    let nextTripDayId = stop.trip_day_id;
 
-    const nextTripDayId = dayRows[0]?.id ?? stop.trip_day_id;
+    if (hasExplicitDayNumber) {
+      const requestedDayNumber = normalizeInteger(payload.dayNumber, { min: 1, max: trip.days });
+      const [dayRows] = await connection.execute(
+        `
+          SELECT id
+          FROM trip_days
+          WHERE trip_id = ? AND day_number = ?
+          LIMIT 1
+        `,
+        [tripIdNumber, requestedDayNumber],
+      );
+
+      nextTripDayId = dayRows[0]?.id ?? stop.trip_day_id;
+    }
     const name = String(payload.name ?? stop.name).trim() || stop.name;
     const categoryKey = normalizeCategoryKey(payload.categoryKey ?? stop.category_key);
     const categoryLabel = CATEGORY_LABELS[categoryKey];
@@ -1099,12 +1210,12 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
         : (stop.phone ?? null);
     const websiteUrl =
       typeof payload.websiteUrl === "string"
-        ? payload.websiteUrl.trim().slice(0, 255) || null
-        : (stop.website_url ?? null);
+        ? toStorableHttpUrl(payload.websiteUrl)
+        : toSafeHttpUrl(stop.website_url);
     const providerUrl =
       typeof payload.providerUrl === "string"
-        ? payload.providerUrl.trim().slice(0, 255) || null
-        : (stop.provider_url ?? null);
+        ? toStorableHttpUrl(payload.providerUrl)
+        : toSafeHttpUrl(stop.provider_url);
     const openingHoursJson =
       Array.isArray(payload.openingHours)
         ? JSON.stringify(
@@ -1135,15 +1246,69 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       min: 0,
       max: 999,
     });
-    const congestion = normalizeInteger(payload.congestion ?? stop.congestion_score, {
-      min: 0,
-      max: 100,
-    });
+    const congestion = 0;
     const transportType = normalizeTransportType(payload.transportType ?? stop.transport_type);
-    const requestedStopOrder = normalizeInteger(payload.stopOrder ?? stop.stop_order, {
+    const hasExplicitStopOrder =
+      payload.stopOrder !== undefined &&
+      payload.stopOrder !== null &&
+      payload.stopOrder !== "";
+    const dayChanged = Number(nextTripDayId) !== Number(stop.trip_day_id);
+    const currentStopOrder = normalizeInteger(stop.stop_order || 1, {
       min: 1,
-      max: 999,
+      max: MAX_INT32,
     });
+    const parsedExplicitStopOrder = hasExplicitStopOrder
+      ? normalizeInteger(payload.stopOrder, {
+          min: 1,
+          max: MAX_INT32,
+        })
+      : null;
+    const isSameDayUnchangedOrder =
+      !dayChanged &&
+      hasExplicitStopOrder &&
+      parsedExplicitStopOrder === currentStopOrder;
+    let requestedStopOrder;
+
+    if (isSameDayUnchangedOrder) {
+      requestedStopOrder = currentStopOrder;
+    } else if (hasExplicitStopOrder) {
+      const [targetDayRows] = await connection.execute(
+        `
+          SELECT id
+          FROM trip_stops
+          WHERE trip_day_id = ?
+          ORDER BY stop_order ASC, arrival_time ASC, id ASC
+        `,
+        [nextTripDayId],
+      );
+      const otherCount = targetDayRows.filter(
+        (row) => Number(row.id) !== stopIdNumber,
+      ).length;
+      const maxInsertableOrder = Math.min(MAX_INT32, otherCount + 1);
+      requestedStopOrder = normalizeInteger(parsedExplicitStopOrder, {
+        min: 1,
+        max: maxInsertableOrder,
+      });
+    } else if (dayChanged) {
+      const [maxOrderRows] = await connection.execute(
+        `
+          SELECT COALESCE(MAX(stop_order), 0) + 1 AS nextOrder
+          FROM trip_stops
+          WHERE trip_day_id = ?
+        `,
+        [nextTripDayId],
+      );
+      requestedStopOrder = normalizeInteger(maxOrderRows[0]?.nextOrder ?? 1, {
+        min: 1,
+        max: MAX_INT32,
+      });
+    } else {
+      requestedStopOrder = currentStopOrder;
+    }
+    const orderChanged =
+      hasExplicitStopOrder &&
+      !isSameDayUnchangedOrder &&
+      requestedStopOrder !== currentStopOrder;
 
     await connection.beginTransaction();
 
@@ -1221,12 +1386,23 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       ],
     );
 
-    await normalizeStopOrders(connection, stop.trip_day_id);
-    await syncStopPositions(connection, stop.trip_day_id);
-
-    if (Number(nextTripDayId) !== Number(stop.trip_day_id)) {
-      await normalizeStopOrders(connection, nextTripDayId);
+    if (dayChanged) {
+      await normalizeStopOrders(connection, stop.trip_day_id);
+      await syncStopPositions(connection, stop.trip_day_id);
+      await normalizeStopOrders(
+        connection,
+        nextTripDayId,
+        hasExplicitStopOrder
+          ? { prioritizedStopId: stopIdNumber, targetOrder: requestedStopOrder }
+          : {},
+      );
       await syncStopPositions(connection, nextTripDayId);
+    } else if (orderChanged) {
+      await normalizeStopOrders(connection, stop.trip_day_id, {
+        prioritizedStopId: stopIdNumber,
+        targetOrder: requestedStopOrder,
+      });
+      await syncStopPositions(connection, stop.trip_day_id);
     }
 
     await connection.commit();

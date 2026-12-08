@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { localizeServerMessage } from "@/i18n/serverMessages";
+import { getLocale, translate, useLanguage, useT } from "@/i18n/LanguageProvider";
+import type { CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bookmark,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -7,35 +11,71 @@ import {
   Heart,
   LoaderCircle,
   MapPin,
+  MessageSquare,
+  Send,
   Share2,
+  Trash2,
 } from "lucide-react";
 import type { PlannerStop, TravelRegion } from "@travel/shared";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { PlannerCanvas } from "@/components/planner/PlannerCanvas";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
+import { getDayAccent } from "@/lib/dayAccent";
+import { placeCategoryLabels } from "@/lib/placeCategories";
 import {
+  createCommunityComment,
+  deleteCommunityComment,
   fetchCommunityRouteDetail,
   importCommunityRoute,
   saveCommunityPlace,
+  toggleCommunityRouteBookmark,
   toggleCommunityRouteLike,
   type CommunityRouteDetail,
 } from "@/lib/contentApi";
+import type { PlannerRouteSegment } from "@/lib/tripsApi";
 
 function getTransportLabel(value: string) {
   switch (value) {
     case "walk":
-      return "도보";
+      return translate("planner.mode.walk");
     case "car":
-      return "차량";
+      return translate("planner.mode.car");
     case "taxi":
-      return "택시";
+      return translate("planner.mode.taxi");
     case "subway":
-      return "지하철";
+      return translate("planner.mode.subway");
     case "bus":
-      return "버스";
+      return translate("planner.mode.bus");
     default:
-      return "이동";
+      return translate("planner.mode.other");
   }
+}
+
+function formatCommentDate(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleString(getLocale(), {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+// day.date is a calendar date ("YYYY-MM-DD"); build it from parts so no timezone moves it.
+function formatDayDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? "");
+
+  if (!match) {
+    return value;
+  }
+
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.toLocaleDateString(getLocale(), { month: "short", day: "numeric", weekday: "short" });
 }
 
 function mapRouteStopsToPlannerStops(route: CommunityRouteDetail): PlannerStop[] {
@@ -78,16 +118,64 @@ function buildSetupQuery(stop: CommunityRouteDetail["days"][number]["stops"][num
   return `/setup?${params.toString()}`;
 }
 
+function getStopMediaVariant(categoryKey: PlannerStop["categoryKey"]) {
+  switch (categoryKey) {
+    case "cafe":
+      return "cafe";
+    case "transport":
+    case "lodging":
+      return "transport";
+    case "view":
+      return "view";
+    default:
+      return "activity";
+  }
+}
+
+function buildCommunityRouteSegments(route: CommunityRouteDetail): PlannerRouteSegment[] {
+  return route.days.flatMap((day) =>
+    day.stops.flatMap((stop, index, stops) => {
+      const nextStop = stops[index + 1];
+
+      if (!nextStop) {
+        return [];
+      }
+
+      return [
+        {
+          id: `${stop.id}-${nextStop.id}`,
+          label: `${stop.name} -> ${nextStop.name}`,
+          mode: nextStop.transportType || stop.transportType || "walk",
+          distanceKm: Number(nextStop.distanceKm ?? 0),
+          travelMinutes: Number(nextStop.travelMinutes ?? 0),
+          dayNumber: day.dayNumber,
+          path: [
+            { lat: Number(stop.lat), lng: Number(stop.lng) },
+            { lat: Number(nextStop.lat), lng: Number(nextStop.lng) },
+          ],
+        },
+      ];
+    }),
+  );
+}
+
 export function CommunityRoutePage() {
+  const t = useT();
+  const [lang] = useLanguage();
   const navigate = useNavigate();
   const { routeId = "" } = useParams();
+  const loadedRouteIdRef = useRef("");
   const [route, setRoute] = useState<CommunityRouteDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [importing, setImporting] = useState(false);
   const [liking, setLiking] = useState(false);
+  const [bookmarking, setBookmarking] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [commentText, setCommentText] = useState("");
+  const [commenting, setCommenting] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
   const [savingPlaceId, setSavingPlaceId] = useState<string | null>(null);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
 
@@ -99,9 +187,12 @@ export function CommunityRoutePage() {
         return;
       }
 
-      setLoading(true);
+      const isSameRouteRefresh = loadedRouteIdRef.current === routeId;
+      if (!isSameRouteRefresh) {
+        setLoading(true);
+        setFeedback("");
+      }
       setError("");
-      setFeedback("");
 
       try {
         const data = await fetchCommunityRouteDetail(routeId);
@@ -110,6 +201,7 @@ export function CommunityRoutePage() {
           return;
         }
 
+        loadedRouteIdRef.current = routeId;
         setRoute(data.route);
       } catch (loadError) {
         if (!isMounted) {
@@ -119,9 +211,11 @@ export function CommunityRoutePage() {
         setError(
           loadError instanceof Error
             ? loadError.message
-            : "루트 상세 정보를 불러오는 중 오류가 발생했습니다.",
+            : translate("route.loadError"),
         );
-        setRoute(null);
+        if (!isSameRouteRefresh) {
+          setRoute(null);
+        }
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -134,9 +228,13 @@ export function CommunityRoutePage() {
     return () => {
       isMounted = false;
     };
-  }, [routeId]);
+  }, [routeId, lang]);
 
   const plannerStops = useMemo(() => (route ? mapRouteStopsToPlannerStops(route) : []), [route]);
+  const plannerRouteSegments = useMemo(
+    () => (route ? buildCommunityRouteSegments(route) : []),
+    [route],
+  );
   const travelRegion = useMemo<TravelRegion>(
     () => (route?.travelRegion as TravelRegion | undefined) ?? "korea",
     [route],
@@ -162,13 +260,13 @@ export function CommunityRoutePage() {
 
     try {
       const result = await importCommunityRoute(route.id);
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       navigate(`/setup?tripId=${result.imported.tripId}`);
     } catch (importError) {
       setError(
         importError instanceof Error
           ? importError.message
-          : "루트를 가져오는 중 오류가 발생했습니다.",
+          : translate("route.importError"),
       );
     } finally {
       setImporting(false);
@@ -195,15 +293,46 @@ export function CommunityRoutePage() {
             }
           : current,
       );
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
     } catch (likeError) {
       setError(
         likeError instanceof Error
           ? likeError.message
-          : "좋아요를 처리하는 중 오류가 발생했습니다.",
+          : translate("route.likeError"),
       );
     } finally {
       setLiking(false);
+    }
+  }
+
+  async function handleToggleBookmark() {
+    if (!route) {
+      return;
+    }
+
+    setBookmarking(true);
+    setFeedback("");
+    setError("");
+
+    try {
+      const result = await toggleCommunityRouteBookmark(route.id);
+      setRoute((current) =>
+        current
+          ? {
+              ...current,
+              bookmarkedByMe: result.bookmarked,
+            }
+          : current,
+      );
+      setFeedback(localizeServerMessage(result.message, "common.done"));
+    } catch (bookmarkError) {
+      setError(
+        bookmarkError instanceof Error
+          ? bookmarkError.message
+          : translate("route.bookmarkError"),
+      );
+    } finally {
+      setBookmarking(false);
     }
   }
 
@@ -218,9 +347,9 @@ export function CommunityRoutePage() {
 
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/community/${route.id}`);
-      setFeedback("공유 링크를 복사했습니다.");
+      setFeedback(translate("route.shareCopied"));
     } catch {
-      setError("공유 링크를 복사하지 못했습니다.");
+      setError(translate("route.shareFailed"));
     } finally {
       setSharing(false);
     }
@@ -233,7 +362,7 @@ export function CommunityRoutePage() {
 
     try {
       const result = await saveCommunityPlace(stop.placeId);
-      setFeedback(result.message);
+      setFeedback(localizeServerMessage(result.message, "common.done"));
       setRoute((current) =>
         current
           ? {
@@ -247,15 +376,79 @@ export function CommunityRoutePage() {
             }
           : current,
       );
-      navigate(buildSetupQuery(stop));
     } catch (saveError) {
       setError(
         saveError instanceof Error
           ? saveError.message
-          : "장소를 저장하는 중 오류가 발생했습니다.",
+          : translate("route.savePlaceError"),
       );
     } finally {
       setSavingPlaceId(null);
+    }
+  }
+
+  async function handleCreateComment() {
+    if (!route || !commentText.trim()) {
+      setError(translate("route.commentRequired"));
+      return;
+    }
+
+    setCommenting(true);
+    setFeedback("");
+    setError("");
+
+    try {
+      const result = await createCommunityComment(route.id, commentText.trim());
+      setRoute((current) =>
+        current
+          ? {
+              ...current,
+              comments: result.commentCount,
+              commentItems: [...current.commentItems, result.comment],
+            }
+          : current,
+      );
+      setCommentText("");
+    } catch (commentError) {
+      setError(
+        commentError instanceof Error
+          ? commentError.message
+          : translate("route.commentError"),
+      );
+    } finally {
+      setCommenting(false);
+    }
+  }
+
+  async function handleDeleteComment(commentId: string) {
+    if (!route) {
+      return;
+    }
+
+    setDeletingCommentId(commentId);
+    setFeedback("");
+    setError("");
+
+    try {
+      const result = await deleteCommunityComment(route.id, commentId);
+      setRoute((current) =>
+        current
+          ? {
+              ...current,
+              comments: result.commentCount,
+              commentItems: current.commentItems.filter((comment) => comment.id !== result.commentId),
+            }
+          : current,
+      );
+      setFeedback(localizeServerMessage(result.message, "common.done"));
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : translate("route.commentDeleteError"),
+      );
+    } finally {
+      setDeletingCommentId(null);
     }
   }
 
@@ -264,7 +457,7 @@ export function CommunityRoutePage() {
       <div className="single-column-page">
         <section className="community-feed-empty">
           <LoaderCircle size={18} className="spin" />
-          <p>루트 상세 정보를 불러오는 중입니다.</p>
+          <p>{t("route.loading")}</p>
         </section>
       </div>
     );
@@ -275,9 +468,9 @@ export function CommunityRoutePage() {
       <div className="single-column-page">
         {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
         <section className="community-feed-empty">
-          <p>해당 루트를 찾을 수 없습니다.</p>
+          <p>{t("route.notFound")}</p>
           <Link to="/community" className="button button--secondary">
-            커뮤니티로 돌아가기
+            {t("route.backToCommunity")}
           </Link>
         </section>
       </div>
@@ -293,7 +486,7 @@ export function CommunityRoutePage() {
         <div className="community-route-topbar">
           <Link to="/community" className="community-route-back">
             <ChevronLeft size={16} />
-            커뮤니티로 돌아가기
+            {t("route.backToCommunity")}
           </Link>
         </div>
 
@@ -310,7 +503,7 @@ export function CommunityRoutePage() {
                 <div className="community-route-hero__avatar">{route.author.slice(0, 1)}</div>
                 <div className="community-route-hero__author-copy">
                   <strong>{route.author}</strong>
-                  <p>{route.destination} · {route.daysCount}박 {route.daysCount + 1}일</p>
+                  <p>{t("route.destNights", { destination: route.destination, nights: Math.max(route.daysCount - 1, 0), days: route.daysCount })}</p>
                 </div>
                 <div className="community-route-hero__stats">
                   <span>
@@ -319,7 +512,7 @@ export function CommunityRoutePage() {
                   </span>
                   <span>
                     <CopyPlus size={14} />
-                    {route.forkCount}명이 가져감
+                    {t("route.forkedBy", { count: route.forkCount })}
                   </span>
                 </div>
               </div>
@@ -328,13 +521,14 @@ export function CommunityRoutePage() {
 
               <div className="community-route-hero__period">
                 <CalendarDays size={16} />
-                여행 기간: {route.dateRange}
+                {t("route.period", { range: route.dateRange })}
               </div>
             </article>
 
             <article className="community-route-map-card">
               <PlannerCanvas
                 stops={plannerStops}
+                routeSegments={plannerRouteSegments}
                 summary={summary}
                 travelRegion={travelRegion}
                 showSummary={false}
@@ -342,13 +536,29 @@ export function CommunityRoutePage() {
             </article>
 
             <div className="community-route-days">
-              {route.days.map((day) => (
-                <article key={day.id} className="community-route-day-card">
+              {route.days.map((day) => {
+                const dayAccent = getDayAccent(day.dayNumber);
+
+                return (
+                <article
+                  key={day.id}
+                  className="community-route-day-card"
+                  style={
+                    {
+                      "--day-accent": dayAccent.solid,
+                      "--day-deep": dayAccent.deep,
+                      "--day-soft": dayAccent.soft,
+                      "--day-border": dayAccent.border,
+                      "--day-text": dayAccent.text,
+                      "--day-glow": dayAccent.glow,
+                    } as CSSProperties
+                  }
+                >
                   <div className="community-route-day-card__header">
                     <span className="community-route-day-card__badge">Day {day.dayNumber}</span>
                     <div>
-                      <h2>{day.title}</h2>
-                      <p>{day.date}</p>
+                      <h2>{t("route.dayTitle", { day: day.dayNumber, destination: route.destination })}</h2>
+                      <p>{formatDayDate(day.date)}</p>
                     </div>
                   </div>
 
@@ -360,9 +570,11 @@ export function CommunityRoutePage() {
                         </div>
 
                         <div
-                          className={`community-route-stop-card__media community-route-stop-card__media--${stop.categoryKey}`}
+                          className={`community-route-stop-card__media community-route-stop-card__media--${getStopMediaVariant(
+                            stop.categoryKey,
+                          )}`}
                         >
-                          <span>{stop.category}</span>
+                          <span>{placeCategoryLabels[stop.categoryKey] ?? stop.category}</span>
                         </div>
 
                         <div className="community-route-stop-card__body">
@@ -378,18 +590,13 @@ export function CommunityRoutePage() {
                                   }
                                 }}
                               >
-                                상세 보기
+                                {t("planner.stop.details")}
                               </button>
-
                               {stop.isSaved ? (
-                                <button
-                                  type="button"
-                                  className="button button--secondary button--compact"
-                                  onClick={() => navigate(buildSetupQuery(stop))}
-                                >
+                                <span className="button button--secondary button--compact is-static">
                                   <Check size={14} />
-                                  Setup에 담기
-                                </button>
+                                  {t("route.saved")}
+                                </span>
                               ) : (
                                 <button
                                   type="button"
@@ -400,11 +607,20 @@ export function CommunityRoutePage() {
                                   {savingPlaceId === stop.placeId ? (
                                     <LoaderCircle size={14} className="spin" />
                                   ) : (
-                                    <CopyPlus size={14} />
+                                    <Check size={14} />
                                   )}
-                                  이 장소만 담기
+                                  {t("route.savePlace")}
                                 </button>
                               )}
+
+                              <button
+                                type="button"
+                                className="button button--secondary button--compact"
+                                onClick={() => navigate(buildSetupQuery(stop))}
+                              >
+                                <CopyPlus size={14} />
+                                {t("route.addToTrip")}
+                              </button>
                             </div>
                           </div>
 
@@ -416,14 +632,14 @@ export function CommunityRoutePage() {
 
                           <div className="community-route-stop-card__travel">
                             <span>{getTransportLabel(stop.transportType)}</span>
-                            <span>이동 {stop.travelMinutes}분</span>
+                            <span>{t("planner.move", { minutes: stop.travelMinutes })}</span>
                             <span>{stop.distanceKm.toFixed(1)}km</span>
                           </div>
 
                           <div className="community-route-stop-card__memo">
-                            <strong>작성자 팁</strong>
+                            <strong>{t("route.authorTip")}</strong>
                             <p>
-                              {stop.memo || "이 장소는 이동 흐름과 체류 시간을 고려해 배치된 추천 포인트입니다."}
+                              {stop.memo || t("route.defaultMemo")}
                             </p>
                           </div>
                         </div>
@@ -431,16 +647,85 @@ export function CommunityRoutePage() {
                     ))}
                   </div>
                 </article>
-              ))}
+              )})}
             </div>
+
+            <article className="community-route-comments">
+              <div className="community-route-comments__header">
+                <div>
+                  <span>
+                    <MessageSquare size={15} />
+                    {t("route.comments")}
+                  </span>
+                  <h2>{t("route.commentCount", { count: route.comments })}</h2>
+                </div>
+              </div>
+
+              <div className="community-route-comment-form">
+                <textarea
+                  value={commentText}
+                  onChange={(event) => setCommentText(event.target.value)}
+                  placeholder={t("route.commentPlaceholder")}
+                  maxLength={500}
+                />
+                <div>
+                  <span>{commentText.length}/500</span>
+                  <button
+                    type="button"
+                    className="button button--primary"
+                    onClick={() => void handleCreateComment()}
+                    disabled={commenting}
+                  >
+                    {commenting ? <LoaderCircle size={16} className="spin" /> : <Send size={16} />}
+                    {commenting ? t("route.posting") : t("route.postComment")}
+                  </button>
+                </div>
+              </div>
+
+              {route.commentItems.length > 0 ? (
+                <div className="community-route-comment-list">
+                  {route.commentItems.map((comment) => (
+                    <article key={comment.id} className="community-route-comment">
+                      <div className="community-route-comment__avatar">
+                        {comment.author.slice(0, 1)}
+                      </div>
+                      <div className="community-route-comment__body">
+                        <div className="community-route-comment__meta">
+                          <strong>{comment.author}</strong>
+                          <span>{formatCommentDate(comment.createdAt)}</span>
+                        </div>
+                        <p>{comment.content}</p>
+                      </div>
+                      {comment.isMine ? (
+                        <button
+                          type="button"
+                          className="community-route-comment__delete"
+                          onClick={() => void handleDeleteComment(comment.id)}
+                          disabled={deletingCommentId === comment.id}
+                        >
+                          {deletingCommentId === comment.id ? (
+                            <LoaderCircle size={14} className="spin" />
+                          ) : (
+                            <Trash2 size={14} />
+                          )}
+                        </button>
+                      ) : null}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="community-route-comments__empty">
+                  {t("route.noComments")}
+                </div>
+              )}
+            </article>
           </div>
 
           <aside className="community-route-side">
             <div className="community-route-action-card">
-              <h2>이 여행 일정이 마음에 드나요?</h2>
+              <h2>{t("route.ctaTitle")}</h2>
               <p>
-                작성자의 동선과 장소 구성을 그대로 복사한 뒤, Setup에서 내 스타일에 맞게 수정할 수
-                있습니다.
+                {t("route.ctaBody")}
               </p>
 
               <button
@@ -450,7 +735,7 @@ export function CommunityRoutePage() {
                 disabled={importing}
               >
                 {importing ? <LoaderCircle size={16} className="spin" /> : <CopyPlus size={16} />}
-                {importing ? "가져오는 중..." : "여행 전체 가져오기"}
+                {importing ? t("route.importing") : t("route.import")}
               </button>
 
               <div className="community-route-action-card__buttons">
@@ -461,9 +746,21 @@ export function CommunityRoutePage() {
                   disabled={liking}
                 >
                   {liking ? <LoaderCircle size={16} className="spin" /> : <Heart size={16} />}
-                  {route.likedByMe ? "좋아요 취소" : "좋아요"}
+                  {route.likedByMe ? t("route.unlike") : t("route.like")}
                 </button>
 
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => void handleToggleBookmark()}
+                  disabled={bookmarking}
+                >
+                  {bookmarking ? <LoaderCircle size={16} className="spin" /> : <Bookmark size={16} />}
+                  {route.bookmarkedByMe ? t("route.unbookmark") : t("route.bookmark")}
+                </button>
+              </div>
+
+              <div className="community-route-action-card__buttons">
                 <button
                   type="button"
                   className="button button--secondary"
@@ -471,14 +768,14 @@ export function CommunityRoutePage() {
                   disabled={sharing}
                 >
                   {sharing ? <LoaderCircle size={16} className="spin" /> : <Share2 size={16} />}
-                  공유
+                  {t("route.share")}
                 </button>
               </div>
 
               <div className="community-route-action-card__stats">
                 <span>
                   <Heart size={14} />
-                  좋아요 {route.likes}
+                  {t("route.likesCount", { count: route.likes })}
                 </span>
                 <span>
                   <CalendarDays size={14} />

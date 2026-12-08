@@ -5,6 +5,8 @@ import type {
   TripLocationPoint,
 } from "./tripsApi";
 
+const WALK_CLUSTER_MAX_DISTANCE_KM = 0.7;
+
 function toRadians(value: number) {
   return (value * Math.PI) / 180;
 }
@@ -16,9 +18,10 @@ function haversineDistanceKm(from: { lat: number; lng: number }, to: { lat: numb
   const lat1 = toRadians(from.lat);
   const lat2 = toRadians(to.lat);
 
-  const a =
+  const rawA =
     Math.sin(dLat / 2) ** 2 +
     Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
+  const a = Math.max(0, Math.min(1, rawA));
 
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
@@ -73,12 +76,21 @@ function estimateTravelMinutes(
   return distanceKm <= 0.8 && walkMinutes <= transitMinutes + 2 ? walkMinutes : transitMinutes;
 }
 
+function getPreviewSegmentMode(transportType: string, distanceKm: number, allowCarWalk = false) {
+  if (allowCarWalk && transportType === "car" && distanceKm <= WALK_CLUSTER_MAX_DISTANCE_KM) {
+    return "walk";
+  }
+
+  return transportType || "walk";
+}
+
 function buildStraightSegment(
   id: string,
   label: string,
   mode: string,
   from: { lat: number; lng: number },
   to: { lat: number; lng: number },
+  dayNumber?: number,
 ): PlannerRouteSegment {
   const distanceKm = roundTo(haversineDistanceKm(from, to), 2);
   return {
@@ -87,6 +99,7 @@ function buildStraightSegment(
     mode,
     distanceKm,
     travelMinutes: estimateTravelMinutes(distanceKm, mode),
+    dayNumber,
     path: [
       { lat: Number(from.lat), lng: Number(from.lng) },
       { lat: Number(to.lat), lng: Number(to.lng) },
@@ -101,8 +114,9 @@ function isValidPoint(
     point &&
       typeof point.lat === "number" &&
       typeof point.lng === "number" &&
-      !Number.isNaN(point.lat) &&
-      !Number.isNaN(point.lng),
+      Number.isFinite(point.lat) &&
+      Number.isFinite(point.lng) &&
+      !(point.lat === 0 && point.lng === 0),
   );
 }
 
@@ -110,8 +124,9 @@ function isValidStopPoint(stop: PlannerStop): stop is PlannerStop & { lat: numbe
   return (
     typeof stop.lat === "number" &&
     typeof stop.lng === "number" &&
-    !Number.isNaN(stop.lat) &&
-    !Number.isNaN(stop.lng)
+    Number.isFinite(stop.lat) &&
+    Number.isFinite(stop.lng) &&
+    !(stop.lat === 0 && stop.lng === 0)
   );
 }
 
@@ -136,7 +151,6 @@ export function buildPreviewTripDetail(
   const stops = orderedStops.map((stop) => ({ ...stop }));
   const routeSegments: PlannerRouteSegment[] = [];
   const startPoint = tripDetail.tripConfig.startPoint;
-  const endPoint = tripDetail.tripConfig.endPoint;
   let totalDistanceKm = 0;
   let totalTravelMinutes = 0;
   let currentMinutes = stops.length > 0 ? parseTimeToMinutes(stops[0].time) : 10 * 60;
@@ -149,27 +163,32 @@ export function buildPreviewTripDetail(
       firstStop.transportType ?? "walk",
       startPoint,
       firstStop,
+      firstStop.dayNumber,
     );
     routeSegments.push(segment);
     totalDistanceKm += segment.distanceKm;
     totalTravelMinutes += segment.travelMinutes;
+    currentMinutes += segment.travelMinutes;
   }
 
   const remappedStops = stops.map((stop, index) => {
     const nextStop = stops[index + 1];
 
     if (!nextStop || !isValidStopPoint(stop) || !isValidStopPoint(nextStop)) {
+      const arrivalTime = formatMinutesToTime(currentMinutes);
+      currentMinutes += stop.stayMinutes;
       return {
         ...stop,
         stopOrder: index + 1,
         distanceKm: 0,
         travelMinutes: 0,
-        time: formatMinutesToTime(currentMinutes),
+        time: arrivalTime,
       };
     }
 
     const distanceKm = roundTo(haversineDistanceKm(stop, nextStop), 2);
-    const travelMinutes = estimateTravelMinutes(distanceKm, stop.transportType ?? "walk");
+    const segmentMode = getPreviewSegmentMode(stop.transportType ?? "walk", distanceKm, true);
+    const travelMinutes = estimateTravelMinutes(distanceKm, segmentMode);
     const updatedStop = {
       ...stop,
       stopOrder: index + 1,
@@ -182,9 +201,10 @@ export function buildPreviewTripDetail(
       buildStraightSegment(
         `${stop.id}-${nextStop.id}`,
         `${stop.name} -> ${nextStop.name}`,
-        stop.transportType ?? "walk",
+        segmentMode,
         stop,
         nextStop,
+        stop.dayNumber,
       ),
     );
 
@@ -194,22 +214,6 @@ export function buildPreviewTripDetail(
 
     return updatedStop;
   });
-
-  const lastStop = remappedStops[remappedStops.length - 1];
-
-  if (lastStop && isValidStopPoint(lastStop) && isValidPoint(endPoint)) {
-    const segment = buildStraightSegment(
-      `${lastStop.id}-end`,
-      `${lastStop.name} -> ${endPoint.name}`,
-      lastStop.transportType ?? "walk",
-      lastStop,
-      endPoint,
-    );
-    routeSegments.push(segment);
-    totalDistanceKm += segment.distanceKm;
-    totalTravelMinutes += segment.travelMinutes;
-  }
-
   return {
     ...tripDetail,
     stops: remappedStops,

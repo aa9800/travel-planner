@@ -1,8 +1,10 @@
+import { translate } from "@/i18n/LanguageProvider";
 import type {
   PlaceDetails,
   PlaceSuggestion,
   SuggestionSearchOptions,
 } from "./mapTypes";
+import { inferPlaceCategory } from "./placeCategories";
 
 declare global {
   interface Window {
@@ -10,7 +12,9 @@ declare global {
   }
 }
 
+const MAP_LOAD_TIMEOUT_MS = 12_000;
 let kakaoMapsPromise: Promise<any> | null = null;
+let kakaoMapsLoadAttemptId = 0;
 const placeDetailsCache = new Map<string, PlaceDetails>();
 
 function getApiKey() {
@@ -20,6 +24,13 @@ function getApiKey() {
 function normalizePlaceItem(item: any) {
   const placeId = String(item.id ?? `${item.place_name}:${item.x}:${item.y}`);
   const address = item.road_address_name || item.address_name || "";
+  const categoryKey = inferPlaceCategory({
+    provider: "kakao",
+    categoryName: item.category_name,
+    categoryGroupCode: item.category_group_code,
+    title: item.place_name,
+    description: item.category_name,
+  });
   const details = {
     placeId,
     provider: "kakao",
@@ -30,6 +41,7 @@ function normalizePlaceItem(item: any) {
     lng: Number(item.x),
     phone: item.phone || undefined,
     providerUrl: item.place_url || undefined,
+    categoryKey,
     rawPayload: item ?? null,
   } satisfies PlaceDetails;
 
@@ -40,6 +52,8 @@ function normalizePlaceItem(item: any) {
     title: item.place_name ?? "",
     subtitle: address,
     description: [item.category_name, address].filter(Boolean).join(" · "),
+    categoryGroupCode: item.category_group_code || undefined,
+    categoryKey,
     distanceMeters:
       typeof item.distance === "string" || typeof item.distance === "number"
         ? Number(item.distance)
@@ -106,12 +120,20 @@ function scoreSuggestion(suggestion: PlaceSuggestion, query: string) {
   return score;
 }
 
+function isKakaoMapsReady(kakaoObj: any = window.kakao) {
+  return Boolean(
+    typeof kakaoObj?.maps?.Map === "function" &&
+      typeof kakaoObj?.maps?.LatLng === "function" &&
+      typeof kakaoObj?.maps?.services?.Places === "function",
+  );
+}
+
 export function loadKakaoMaps() {
   if (typeof window === "undefined") {
-    return Promise.reject(new Error("브라우저 환경에서만 카카오 지도를 불러올 수 있습니다."));
+    return Promise.reject(new Error(translate("map.kakao.browserOnly")));
   }
 
-  if (window.kakao?.maps?.services) {
+  if (isKakaoMapsReady()) {
     return Promise.resolve(window.kakao);
   }
 
@@ -121,41 +143,108 @@ export function loadKakaoMaps() {
 
   const apiKey = getApiKey();
   if (!apiKey) {
-    return Promise.reject(new Error("Kakao Map JavaScript 키가 설정되지 않았습니다."));
+    return Promise.reject(new Error(translate("map.kakao.noKey")));
   }
 
-  kakaoMapsPromise = new Promise((resolve, reject) => {
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      'script[data-kakao-maps-loader="true"]',
-    );
-
-    const onReady = () => {
-      window.kakao.maps.load(() => resolve(window.kakao));
-    };
-
-    if (existingScript) {
-      existingScript.addEventListener("load", onReady, { once: true });
-      existingScript.addEventListener(
-        "error",
-        () => reject(new Error("카카오 지도 스크립트를 불러오지 못했습니다.")),
-        { once: true },
+  const attemptId = ++kakaoMapsLoadAttemptId;
+  let startLoading!: () => void;
+  const pending = new Promise<any>((resolve, reject) => {
+    startLoading = () => {
+      const existingScript = document.querySelector<HTMLScriptElement>(
+        'script[data-kakao-maps-loader="true"]',
       );
-      return;
-    }
+      const script = existingScript ?? document.createElement("script");
+      let settled = false;
+      let timeoutId: number | null = null;
 
-    const script = document.createElement("script");
-    script.src =
-      `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${apiKey}` +
-      `&autoload=false&libraries=services`;
-    script.async = true;
-    script.defer = true;
-    script.dataset.kakaoMapsLoader = "true";
-    script.onload = onReady;
-    script.onerror = () => reject(new Error("카카오 지도 스크립트를 불러오지 못했습니다."));
-    document.head.appendChild(script);
+      const isActiveAttempt = () =>
+        !settled &&
+        attemptId === kakaoMapsLoadAttemptId &&
+        kakaoMapsPromise === pending;
+
+      const cleanup = () => {
+        if (timeoutId !== null) {
+          window.clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        script.removeEventListener("load", onReady);
+        script.removeEventListener("error", onError);
+      };
+
+      const fail = (message: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (attemptId === kakaoMapsLoadAttemptId && kakaoMapsPromise === pending) {
+          kakaoMapsPromise = null;
+        }
+        script.remove();
+        reject(new Error(message));
+      };
+
+      const onError = () => {
+        fail(translate("map.kakao.script"));
+      };
+
+      const onReady = () => {
+        if (!isActiveAttempt()) {
+          return;
+        }
+
+        const kakaoInstance = window.kakao;
+        if (typeof kakaoInstance?.maps?.load !== "function") {
+          fail(translate("map.kakao.script"));
+          return;
+        }
+
+        try {
+          kakaoInstance.maps.load(() => {
+            if (!isActiveAttempt() || window.kakao !== kakaoInstance) {
+              return;
+            }
+            if (!isKakaoMapsReady(kakaoInstance)) {
+              fail(translate("map.kakao.script"));
+              return;
+            }
+            settled = true;
+            cleanup();
+            resolve(kakaoInstance);
+          });
+        } catch {
+          fail(translate("map.kakao.script"));
+        }
+      };
+
+      timeoutId = window.setTimeout(() => {
+        fail(translate("map.kakao.timeout"));
+      }, MAP_LOAD_TIMEOUT_MS);
+
+      if (existingScript) {
+        if (typeof window.kakao?.maps?.load === "function") {
+          onReady();
+          return;
+        }
+
+        existingScript.addEventListener("load", onReady, { once: true });
+        existingScript.addEventListener("error", onError, { once: true });
+        return;
+      }
+
+      script.src =
+        `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${apiKey}` +
+        `&autoload=false&libraries=services`;
+      script.async = true;
+      script.defer = true;
+      script.dataset.kakaoMapsLoader = "true";
+      script.addEventListener("load", onReady, { once: true });
+      script.addEventListener("error", onError, { once: true });
+      document.head.appendChild(script);
+    };
   });
 
-  return kakaoMapsPromise;
+  kakaoMapsPromise = pending;
+  startLoading();
+  return pending;
 }
 
 export async function fetchPlaceSuggestions(input: string, options: SuggestionSearchOptions = {}) {
@@ -202,7 +291,7 @@ export async function fetchPlaceSuggestions(input: string, options: SuggestionSe
             return;
           }
 
-          reject(new Error(`카카오 장소 검색에 실패했습니다. (${status})`));
+          reject(new Error(translate("map.kakao.search", { status })));
         },
         searchOptions,
       );
@@ -242,7 +331,7 @@ export async function fetchPlaceDetails(placeId: string) {
     return cached;
   }
 
-  throw new Error("선택한 장소 정보를 다시 불러오지 못했습니다. 검색 결과에서 다시 선택해 주세요.");
+  throw new Error(translate("map.kakao.reselect"));
 }
 
 export type { PlaceDetails, PlaceSuggestion, SuggestionSearchOptions };
