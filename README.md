@@ -2,6 +2,17 @@
 
 **Turn the places in a YouTube travel video into a day-by-day, map-checked trip plan.**
 
+![React 18](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=000)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=fff)
+![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=fff)
+![Node.js / Express](https://img.shields.io/badge/Node.js-Express-339933?style=flat-square&logo=node.js&logoColor=fff)
+![MySQL 8](https://img.shields.io/badge/MySQL-8-4479A1?style=flat-square&logo=mysql&logoColor=fff)
+![Redis 7](https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=fff)
+![Google Maps](https://img.shields.io/badge/Google_Maps-API-4285F4?style=flat-square&logo=googlemaps&logoColor=fff)
+![Kakao Maps](https://img.shields.io/badge/Kakao_Maps-API-FFCD00?style=flat-square&logo=kakao&logoColor=000)
+
+![TripFlow home screen](docs/screenshots/home.png)
+
 TripFlow reads a travel video's subtitles, pulls out the places it mentions, and lets you drop them onto the days of your trip. Each day becomes its own route line on the map, with travel time and distance between stops, so you can see whether a day actually works before you go. Finished routes can be shared, and other travellers can import ("fork") them into their own trip.
 
 > Team graduation project. [한국어 요약은 아래에 있습니다.](#한국어-요약)
@@ -10,24 +21,24 @@ TripFlow reads a travel video's subtitles, pulls out the places it mentions, and
 
 Captured from the local dev environment in English. Home, planner and community shots use no external map keys (maps fall back to the schematic route view). The two place-extractor shots were taken with free-tier map keys and the region set per video: South Korea resolves places through Kakao first, Japan through Google. No Gemini key was used.
 
-| Home (1440 px) | Place extractor — Japan (1440 px) |
+| Home (1440 px) | Planner with schematic route map (1440 px) |
 | --- | --- |
-| ![TripFlow home screen](docs/screenshots/home.png) | ![TripFlow place extractor screen for Japan](docs/screenshots/extractor.png) |
+| ![TripFlow home screen](docs/screenshots/home.png) | ![TripFlow planner screen with schematic route map](docs/screenshots/planner.png) |
 
-| Planner with schematic route map (1440 px) | Community (1440 px) |
+| Place extractor — Japan (1440 px) | Place extractor — Korea (1440 px) |
 | --- | --- |
-| ![TripFlow planner screen with schematic route map](docs/screenshots/planner.png) | ![TripFlow community route feed](docs/screenshots/community.png) |
+| ![TripFlow place extractor screen for Japan](docs/screenshots/extractor.png) | ![TripFlow place extractor screen for South Korea](docs/screenshots/extractor-korea.png) |
 
-| Community mobile (390 px) | Place extractor — Korea (1440 px) |
+| Community (1440 px) | Community mobile (390 px) |
 | --- | --- |
-| ![TripFlow community screen at 390 px width](docs/screenshots/community-mobile.png) | ![TripFlow place extractor screen for South Korea](docs/screenshots/extractor-korea.png) |
+| ![TripFlow community route feed](docs/screenshots/community.png) | ![TripFlow community screen at 390 px width](docs/screenshots/community-mobile.png) |
 
 ## The flow
 
-1. **Extract places from a video.** Paste a YouTube link. The API fetches subtitles (yt-dlp), asks Gemini for the places mentioned, and matches each one against Google Maps (overseas) or Kakao Maps (Korea). You review the candidates and save the ones you want.
-2. **Arrange them into days.** Set the trip basics (region, number of days, start and end time, transport) and assign places to days.
-3. **Check the route.** The optimizer orders each day's stops and computes legs with Haversine distance, walking clusters and a car penalty, using Google Routes or Kakao Mobility for real travel times when keys are present. The planner shows each day as a coloured line on the map.
-4. **Share or fork.** Publish a route to the community, where others can like, bookmark, comment and import it into their own trip as an editable copy.
+1. **Extract.** Paste a YouTube link. The API fetches subtitles (`yt-dlp`), extracts mentioned places with Gemini (or a rule-based fallback), and matches each candidate against Google Maps (overseas) or Kakao Maps (Korea). Review the list and save the places you want.
+2. **Arrange by day.** Set the trip region, dates, daily hours, and transport mode, then assign saved places to each day.
+3. **Check the route.** The optimizer orders stops per day and calculates legs with Haversine distance, walking clusters, and a car penalty, using Google Routes or Kakao Mobility for real travel times when keys are set. Each day renders as its own coloured line on the map.
+4. **Share or fork.** Publish a finished route to the community. Others can like, bookmark, comment, or import it into their own trip as an editable copy.
 
 What TripFlow does **not** do: it does not generate a whole itinerary from a video on its own. The video step stops at place candidates; you decide which ones go on which day.
 
@@ -35,29 +46,35 @@ What TripFlow does **not** do: it does not generate a whole itinerary from a vid
 
 | Area | What exists |
 | --- | --- |
-| Place extraction | YouTube URL → subtitles → Gemini place extraction → map normalisation, save to your places |
-| Planner | Trips with days and stops, visit times, stay durations, reorder, optimise, weather panel |
-| Route checking | Per-day legs with distance and time; Google Routes / Kakao Mobility when keys are set, Haversine fallback otherwise |
-| Community | Route feed, route detail with map, likes, bookmarks, comments, import a route into your own trip |
-| Accounts | Email sign-up and login, sessions in Redis with httpOnly cookies, profile, admin page |
-| Interface | English and Korean, keyboard accessible, works down to 360 px width |
+| **Place extraction** | YouTube URL → subtitles (`yt-dlp`) → Gemini or rule-based extraction → Google / Kakao map lookup → save to your places |
+| **Planner** | Multi-day trips, visit times, stay durations, stop reordering, route optimisation, weather panel |
+| **Route checking** | Per-day legs with distance and time; Google Routes / Kakao Mobility when keys are set, Haversine fallback otherwise |
+| **Community** | Route feed, route detail with map, likes, bookmarks, comments, import a route into your own trip |
+| **Accounts** | Email sign-up and login, Redis sessions with `httpOnly` cookies, profile, admin page |
+| **Interface** | English and Korean, keyboard accessible, responsive down to 360 px width |
 
 ## Architecture
 
-```
-React 18 + Vite + TypeScript  (apps/web)
-            │  REST, cookie session
-            ▼
-Node.js + Express             (apps/api)
-   ├─ ai-lab     YouTube subtitles → Gemini → place candidates
-   ├─ trips      days, stops, optimiser (Haversine, Google Routes, Kakao Mobility)
-   ├─ community  routes, likes, bookmarks, comments, import
-   └─ auth       sessions in Redis
-            │
-     MySQL 8 + Redis 7        (compose.yaml)
+```mermaid
+flowchart LR
+  Web["Web (React 18 + Vite + TypeScript)"] -->|"REST, httpOnly cookie"| API["API (Node.js + Express)"]
+
+  API --> MySQL["MySQL 8"]
+  API --> Redis["Redis 7 (sessions, cap counts)"]
+
+  API --> YtDlp["YouTube subtitles (yt-dlp)"]
+  API --> Kakao["Kakao Local & Mobility"]
+
+  API --> Cap["apiUsageCap (daily cap)"]
+  Cap -.-> Redis
+  Cap --> Google["Google Places / Geocoding / Routes"]
+  Cap --> Gemini["Gemini (optional)"]
 ```
 
-Shared types live in `packages/shared`.
+- `apps/web`: React 18, Vite 5, and TypeScript client.
+- `apps/api`: Node.js and Express API split into modules (`ai-lab`, `trips`, `community`, `auth`, plus `places`, `planner`, `home`, `my`, `admin`).
+- `packages/shared`: shared types used across web and API.
+- `compose.yaml`: local MySQL 8 and Redis 7 services.
 
 ## Run it locally
 
@@ -96,9 +113,10 @@ In 2026 I took the project over on my own and reworked it for release: a securit
 
 TripFlow는 유튜브 여행 영상의 자막에서 장소를 뽑아, 날짜별 일정과 지도 위 동선으로 정리해 주는 여행 플래너입니다. 팀원들과 함께 만든 졸업작품이며, 저는 팀장으로서 전체 기획과 서비스의 내용·화면 설계를 이끌었습니다. 2026년에는 혼자 프로젝트를 이어받아 보안 수정과 시험, Docker 실행 환경, 한·영 화면, 전체 리디자인을 했습니다. 이 작업은 AI 코딩 도구(Claude Code)를 써서 제가 방향을 정하고 변경마다 검토하며 진행했습니다.
 
-- **영상에서 장소 추출:** 유튜브 링크를 넣으면 자막을 받아 Gemini로 장소를 찾고, Google 지도(해외)나 카카오맵(국내)과 맞춰 후보를 보여 줍니다.
-- **날짜별 배치와 동선 확인:** 장소를 날짜에 넣으면 날짜마다 다른 색의 노선으로 지도에 그리고, 이동 시간과 거리를 계산합니다(Haversine, Google Routes, Kakao Mobility).
-- **공유와 가져오기:** 완성한 경로를 커뮤니티에 올리고, 다른 사람의 경로를 내 일정으로 가져와 고칠 수 있습니다.
-- 영상만으로 일정 전체를 자동으로 만들지는 않습니다. 영상 단계는 장소 후보까지이고, 어느 날에 넣을지는 사용자가 정합니다.
+1. **추출:** 유튜브 링크를 넣으면 `yt-dlp`로 자막을 받아 Gemini(미설정 시 규칙 기반 폴백)로 장소를 찾고, Google 지도(해외)나 카카오맵(국내)과 맞춰 후보를 보여 줍니다.
+2. **일자 배치:** 여행 지역·일정·이동 수단을 정하고 저장한 장소를 날짜별로 배치합니다.
+3. **경로 확인:** 날짜마다 다른 색의 노선으로 지도에 그리고, 이동 시간과 거리를 계산합니다(키가 있으면 Google Routes / Kakao Mobility, 없으면 Haversine).
+4. **공유와 가져오기:** 완성한 경로를 커뮤니티에 올리고, 다른 사람의 경로를 내 일정으로 가져와 고칠 수 있습니다.
 
-실행 방법은 위 [Run it locally](#run-it-locally)를 따르면 됩니다.
+- 영상만으로 일정 전체를 자동으로 만들지는 않습니다. 영상 단계는 장소 후보까지이고, 어느 날에 넣을지는 사용자가 정합니다.
+- 외부 API 호출은 `apiUsageCap` 모듈에서 일일 상한(Places 150, Geocoding 300, Routes 150, Gemini 200)으로 제한하며, 자세한 실행 방법은 위 [Run it locally](#run-it-locally)를 따르면 됩니다.
