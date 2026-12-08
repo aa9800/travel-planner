@@ -445,45 +445,31 @@ export function getTravelLeg(from, to, transportType, options = {}) {
 async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
   const fallbackLeg =
     kind === "car" ? buildCarLeg(from, to) : getTravelLeg(from, to, kind === "transit" ? "subway" : kind);
+  const buildHeuristicRouteSegment = () => ({
+    ...fallbackLeg,
+    path: getFallbackPath(from, to),
+    mode: kind,
+    source: "heuristic",
+  });
 
   if (kind !== "car" && kind !== "taxi") {
-    return {
-      ...fallbackLeg,
-      path: getFallbackPath(from, to),
-      mode: kind,
-      source: "heuristic",
-    };
+    return buildHeuristicRouteSegment();
   }
 
   const routeProvider = travelRegion === "korea" ? "kakao" : "google";
 
   if (routeProvider === "kakao" && !env.kakao.restApiKey) {
-    return {
-      ...fallbackLeg,
-      path: getFallbackPath(from, to),
-      mode: kind,
-      source: "heuristic",
-    };
+    return buildHeuristicRouteSegment();
   }
 
   if (routeProvider === "google" && !env.googleMaps.serverApiKey) {
-    return {
-      ...fallbackLeg,
-      path: getFallbackPath(from, to),
-      mode: kind,
-      source: "heuristic",
-    };
+    return buildHeuristicRouteSegment();
   }
 
   try {
     if (routeProvider === "google") {
       if (!(await consumeApiDailyQuota("routes")).allowed) {
-        return {
-          ...fallbackLeg,
-          path: getFallbackPath(from, to),
-          mode: kind,
-          source: "heuristic",
-        };
+        return buildHeuristicRouteSegment();
       }
 
       const response = await fetch(GOOGLE_ROUTES_API_URL, {
@@ -610,12 +596,7 @@ async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
       to: { lat: to.lat, lng: to.lng },
       message: error instanceof Error ? error.message : "unknown error",
     });
-    return {
-      ...fallbackLeg,
-      path: getFallbackPath(from, to),
-      mode: kind,
-      source: "heuristic",
-    };
+    return buildHeuristicRouteSegment();
   }
 }
 
@@ -2519,6 +2500,7 @@ async function buildRouteSegments({
       id: `start-${firstStop.id}`,
       label: `${startAnchor.name} → ${firstStop.name}`,
       mode: segment.mode,
+      source: segment.source,
       distanceKm: segment.distanceKm,
       travelMinutes: segment.minutes,
       path: segment.path,
@@ -2552,6 +2534,7 @@ async function buildRouteSegments({
       id: `${current.id}-${next.id}`,
       label: `${current.name} → ${next.name}`,
       mode: segment.mode,
+      source: segment.source,
       distanceKm: segment.distanceKm,
       travelMinutes: segment.minutes,
       path: segment.path,
@@ -2573,6 +2556,7 @@ async function buildRouteSegments({
       id: `${lastStop.id}-end`,
       label: `${lastStop.name} → ${endAnchor.name}`,
       mode: segment.mode,
+      source: segment.source,
       distanceKm: segment.distanceKm,
       travelMinutes: segment.minutes,
       path: segment.path,

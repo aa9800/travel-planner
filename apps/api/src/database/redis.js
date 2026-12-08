@@ -8,6 +8,11 @@ export function getRedisClient() {
     redisClient = createClient({
       url: env.redis.url,
     });
+    redisClient.on("error", (error) => {
+      console.warn("[redis] client error", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
   }
 
   return redisClient;

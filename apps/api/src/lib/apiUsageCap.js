@@ -8,28 +8,59 @@ export const API_USAGE_CAP_SPECS = Object.freeze({
   places: Object.freeze({
     monthlyFreeLimit: 5000,
     defaultDailyCap: 150,
-    envVar: "API_DAILY_CAP_PLACES",
   }),
   geocoding: Object.freeze({
     monthlyFreeLimit: 10000,
     defaultDailyCap: 300,
-    envVar: "API_DAILY_CAP_GEOCODING",
   }),
   routes: Object.freeze({
     monthlyFreeLimit: 5000,
     defaultDailyCap: 150,
-    envVar: "API_DAILY_CAP_ROUTES",
   }),
   gemini: Object.freeze({
     monthlyFreeLimit: 6200,
     defaultDailyCap: 200,
-    envVar: "API_DAILY_CAP_GEMINI",
   }),
 });
 
 // 48h TTL ensures a Pacific-date key never expires before the next Pacific midnight
 // (including 25h DST fall-back days) while cleaning up old keys automatically.
 const REDIS_KEY_TTL_SECONDS = 48 * 60 * 60;
+const DEFAULT_REDIS_TIMEOUT_MS = 500;
+
+// Atomically check cap, increment only when below limit, and ensure a 48h TTL
+// (also repairing any pre-existing key missing a TTL).
+const REDIS_CONSUME_LUA = `
+local key = KEYS[1]
+local limit = tonumber(ARGV[1])
+local ttl = tonumber(ARGV[2])
+local current = tonumber(redis.call("GET", key) or "0")
+if current >= limit then
+  if current > 0 and redis.call("TTL", key) < 0 then
+    redis.call("EXPIRE", key, ttl)
+  end
+  return {0, current}
+end
+local nextVal = redis.call("INCR", key)
+if redis.call("TTL", key) < 0 then
+  redis.call("EXPIRE", key, ttl)
+end
+return {1, nextVal}
+`.trim();
+
+function withTimeout(promise, timeoutMs) {
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Redis cap check timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    timer.unref?.();
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    clearTimeout(timer);
+  });
+}
 
 const pacificDateFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles",
@@ -77,6 +108,7 @@ export function createApiUsageCap(options = {}) {
   const getCap = options.getCap ?? ((service) => getDailyCap(service));
   const isRedisEnabled = options.isRedisEnabled ?? (() => Boolean(env.redis.configured));
   const getRedisClient = options.getRedisClient ?? connectRedis;
+  const redisTimeoutMs = options.redisTimeoutMs ?? DEFAULT_REDIS_TIMEOUT_MS;
 
   // In-memory fallback counter used when REDIS_URL is not configured (or Redis is unreachable).
   // Limitation: process memory counters reset to 0 whenever the API server restarts,
@@ -85,10 +117,19 @@ export function createApiUsageCap(options = {}) {
 
   function pruneOldMemoryKeys(currentDateKey) {
     for (const key of memoryCounts.keys()) {
-      if (!key.endsWith(`:${currentDateKey}`)) {
+      const separatorIndex = key.lastIndexOf(":");
+      const keyDate = separatorIndex >= 0 ? key.slice(separatorIndex + 1) : "";
+      if (keyDate < currentDateKey) {
         memoryCounts.delete(key);
       }
     }
+  }
+
+  function recordMemoryHighWaterMark(service, dateKey, count) {
+    pruneOldMemoryKeys(dateKey);
+    const key = `${service}:${dateKey}`;
+    const current = memoryCounts.get(key) ?? 0;
+    memoryCounts.set(key, Math.max(current, count));
   }
 
   function consumeInMemory(service, dateKey, limit) {
@@ -134,14 +175,32 @@ export function createApiUsageCap(options = {}) {
 
       if (isRedisEnabled()) {
         try {
-          const client = await getRedisClient();
           const key = `api_usage_cap:${service}:${dateKey}`;
-          const count = Number(await client.incr(key));
-          if (count === 1) {
-            await client.expire(key, REDIS_KEY_TTL_SECONDS);
+          const rawReply = await withTimeout(
+            (async () => {
+              const client = await getRedisClient();
+              return client.eval(REDIS_CONSUME_LUA, {
+                keys: [key],
+                arguments: [String(limit), String(REDIS_KEY_TTL_SECONDS)],
+              });
+            })(),
+            redisTimeoutMs,
+          );
+
+          if (!Array.isArray(rawReply) || rawReply.length < 2) {
+            throw new Error("Unexpected Redis EVAL reply for API usage cap");
           }
+
+          const allowed = Number(rawReply[0]) === 1;
+          const count = Number(rawReply[1]);
+          if (!Number.isFinite(count)) {
+            throw new Error("Non-numeric Redis EVAL count for API usage cap");
+          }
+
+          recordMemoryHighWaterMark(service, dateKey, count);
+
           return {
-            allowed: count <= limit,
+            allowed,
             count,
             limit,
             dateKey,
@@ -152,6 +211,8 @@ export function createApiUsageCap(options = {}) {
             service,
             message: error instanceof Error ? error.message : String(error),
           });
+          const fallbackDateKey = getPacificDateKey(now());
+          return consumeInMemory(service, fallbackDateKey, limit);
         }
       }
 
