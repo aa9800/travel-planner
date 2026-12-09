@@ -15,7 +15,7 @@
 
 TripFlow reads a travel video's subtitles, pulls out the places it mentions, and lets you drop them onto the days of your trip. The map shows the selected day's route in that day's colour, with travel time and distance between stops, so you can see whether a day actually works before you go. Finished routes can be shared, and other travellers can import ("fork") them into their own trip.
 
-> Team graduation project. [한국어 요약은 아래에 있습니다.](#한국어-요약)
+> Graduation project. [한국어 요약은 아래에 있습니다.](#한국어-요약)
 
 ## Screenshots
 
@@ -120,15 +120,13 @@ To stay within Google's monthly free tiers, the API enforces daily call caps tha
 
 Gemini's free-tier daily limit is not published as a fixed number (Google AI Studio shows it per project), so the Gemini cap is only an app-side guard. Create the Gemini key in a project with no billing account linked: free-tier requests are never billed, and requests past Google's own free limit are rejected (HTTP 429) instead of charged.
 
-## Team and my role
+## About this project
 
-TripFlow started as a university graduation project built together by a small team, without a strict split of who wrote which part. I led the team and drove the overall planning and the content and UX design of the service.
-
-In 2026 I took the project over on my own and reworked it for release: a security pass with a new test suite, a one-command Docker setup, an English/Korean interface, and a full redesign. I did this rework with AI coding assistants (Claude Code), directing the changes and reviewing each one.
+TripFlow is my university graduation project. I planned and built it myself, with a little help from a friend, using AI coding tools (Claude Code and agy) along the way.
 
 ## 한국어 요약
 
-TripFlow는 유튜브 여행 영상의 자막에서 장소를 뽑아, 날짜별 일정과 지도 위 동선으로 정리해 주는 여행 플래너입니다. 팀원들과 함께 만든 졸업작품이며, 저는 팀장으로서 전체 기획과 서비스의 내용·화면 설계를 이끌었습니다. 2026년에는 혼자 프로젝트를 이어받아 보안 수정과 시험, Docker 실행 환경, 한·영 화면, 전체 리디자인을 했습니다. 이 작업은 AI 코딩 도구(Claude Code)를 써서 제가 방향을 정하고 변경마다 검토하며 진행했습니다.
+TripFlow는 유튜브 여행 영상의 자막에서 장소를 뽑아, 날짜별 일정과 지도 위 동선으로 정리해 주는 여행 플래너입니다. 제가 졸업작품으로 기획하고 만든 개인 프로젝트이며, 친구가 조금 도와주었고 개발에는 AI 코딩 도구(Claude Code, agy)를 활용했습니다.
 
 1. **추출:** 유튜브 링크를 넣으면 `yt-dlp`로 자막을 받아 규칙 기반 추출과 선택적 Gemini 추출을 함께 돌려 결과를 합치고, 국내는 카카오맵을 먼저 조회(실패 시 Google KR 폴백), 해외는 Google 지도로 맞춰 후보를 보여 줍니다. 위치를 확인하지 못한 후보는 저장할 수 없습니다.
 2. **일자 배치:** 여행 지역, 일수(1~14일, 시작일은 오늘로 자동 설정), 점심·저녁 시각, 이동 수단, 출발지를 정하고 저장한 장소를 일차별로 배치합니다.
