@@ -14,7 +14,7 @@ export function scoreStored(trip, days, replay) {
   for (const [d, day] of days.entries()) {
     const visits = day.map((row) => {
       const stop = byId.get(row.id);
-      const start = minute(row.arrival), end = minute(row.leave);
+      const start = minute(row.arrival), end = minute(row.leaveTime);
       score.m3Travel += Number(row.travel);
       return { stop, start, end, closed: isClosedVisit(stop, trip.days[d].weekday, start, end) };
     });

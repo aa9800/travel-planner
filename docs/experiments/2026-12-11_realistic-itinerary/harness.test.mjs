@@ -228,7 +228,7 @@ test("stored-time scoring uses stored arrivals, departures and travel minutes", 
     stops: [{ id: "s", categoryKey: "restaurant", mealFit: ["lunch"], stay: 45,
       hoursKnown: true, hours: [{ weekday: 0, open: 660, close: 1200 }] }] };
   const replay = scoreTrip(trip, [["s"]], [], () => assert.fail("unexpected leg"));
-  const stored = scoreStored(trip, [[{ id: "s", arrival: "21:00:00", leave: "24:30:00", travel: 20 }]], replay);
+  const stored = scoreStored(trip, [[{ id: "s", arrival: "21:00:00", leaveTime: "24:30:00", travel: 20 }]], replay);
   assert.deepEqual([replay.m1Closed, replay.m2Hits, replay.m3Travel, replay.m5Overtime], [0, 1, 0, 0]);
   assert.deepEqual([stored.m1Closed, stored.m2Hits, stored.m3Travel, stored.m5Overtime], [1, 0, 20, 210]);
 });

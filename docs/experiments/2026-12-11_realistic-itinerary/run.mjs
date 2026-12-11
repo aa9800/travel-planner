@@ -35,7 +35,7 @@ async function runTrip(db, optimizeTripRoute, user, trip) {
     reasons.push(error.message);
   }
   const [rows] = await db.query(`SELECT CAST(ts.id AS CHAR) AS id, CAST(ts.place_id AS CHAR) AS placeId,
-    td.day_number AS day, ts.stop_order AS stopOrder, ts.arrival_time AS arrival, ts.leave_time AS `leave`,
+    td.day_number AS day, ts.stop_order AS stopOrder, ts.arrival_time AS arrival, ts.leave_time AS leaveTime,
     ts.travel_minutes_from_prev AS travel, ts.distance_km_from_prev AS km, ts.stay_minutes AS stay
     FROM trip_stops ts JOIN trip_days td ON td.id = ts.trip_day_id
     WHERE td.trip_id = ? ORDER BY td.day_number, ts.stop_order, ts.id`, [trip.tripId]);
