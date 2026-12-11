@@ -4,7 +4,7 @@ import { hav } from "../2026-12-11_algorithm-comparison/stats.mjs";
 import { INPUTS, MODES, isMain, local, sha256, writeJson } from "./common.mjs";
 import { DAY_START, DAY_END } from "./score.mjs";
 
-export const SEED = 7300;
+export const SEED = Number(process.env.TRIPFLOW_BENCH_SEED ?? 7300); // round 1: 7300, round 2: 7400
 export const AREAS = ["hongdae", "seongsu", "jongno", "gwanghwamun", "myeongdong", "itaewon", "jamsil", "yeouido", "gangnam"];
 const RANGES = { 1: [5, 8], 2: [8, 12], 3: [10, 16] };
 const SIGHTS = new Set(["attraction", "view", "shopping"]);

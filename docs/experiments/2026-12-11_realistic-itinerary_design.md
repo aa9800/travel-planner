@@ -132,3 +132,12 @@ Wilcoxon signed-rank on per-set mean M3 difference (60 pairs). M7 reported only.
 - Synthetic sets, Seoul only, 5-16 stops, random input primary; transit times are estimates in both
   systems' scoring; OSM hours may be outdated or wrong (a sample of 20 places is checked by hand against
   the place's own website where one is listed, and the agreement is reported).
+
+## Round 2 amendment (written after round 1, before round 2)
+
+Round 1 (`round1/`) ended "undecidable" (M1 coverage) and showed a travel regression; its harness also
+missed NEW's unscheduled stops (`round1/NOTE.md`). Round 1 trips were then used only to diagnose the cause;
+the scheduler weights were re-tuned on development data (seeds 1-50), not on round 1 trips.
+Round 2 evaluates the fixed scheduler with fresh trips: generator seed 7400, sets 7401-7460
+(`TRIPFLOW_BENCH_SEED=7400`). Everything else (strata, scorecard, controls, decision rule, bootstrap seed
+7399) is unchanged. Round 2 is the round whose verdict is reported; round 1 is reported as history.
