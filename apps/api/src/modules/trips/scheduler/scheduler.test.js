@@ -437,6 +437,23 @@ test("can leave an afternoon break when only lunch and dinner fit on the same da
   assertReplay(input, result);
 });
 
+test("fits lunch on a short detour but takes the direct route when the detour is long", () => {
+  const stops = [
+    { id: "museum", stayMinutes: 80 },
+    { id: "lunch", categoryKey: "restaurant", profile: { mealFit: ["lunch"] } },
+  ];
+  for (const [lunchFirstLeg, travelMinutes, mealHits] of [[20, 20, 1], [45, 5, 0]]) {
+    const input = inputFor(stops, {
+      days: [day(0, 740)],
+      leg: (from) => from === "lunch" ? lunchFirstLeg : 5,
+    });
+    const result = scheduleTrip(input);
+    assert.deepEqual(result.unscheduled, []);
+    assert.equal(result.score.travelMinutes, travelMinutes);
+    assert.equal(result.score.mealHits, mealHits);
+  }
+});
+
 test("penalizes a second meal less than four hours after lunch even with sightseeing in between", () => {
   function costFor(stayMinutes) {
     const input = inputFor(
