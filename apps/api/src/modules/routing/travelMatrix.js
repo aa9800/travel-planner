@@ -20,6 +20,11 @@ export const TRANSIT_ACCESS_EGRESS_MINUTES = 8;
 export const TRANSIT_WAIT_MINUTES = 4;
 export const TRANSIT_WALK_MAX_KM = 0.8;
 
+// Walked distance inside a non-walked leg (feeds the scheduler's daily walking load). Planning values:
+// walk to and from the stop at 5 km/h for TRANSIT_ACCESS_EGRESS_MINUTES; walk to the parked car about 200 m.
+export const TRANSIT_ACCESS_EGRESS_WALK_KM = (TRANSIT_ACCESS_EGRESS_MINUTES * 5) / 60;
+export const CAR_WALK_TO_CAR_KM = 0.2;
+
 const DEFAULT_URLS = { car: "http://127.0.0.1:5001", walk: "http://127.0.0.1:5002" };
 const OSRM_TIMEOUT_MS = 8000;
 
@@ -88,14 +93,16 @@ function straightLine(from, to, kind) {
   return { minutes: leg.rawMinutes ?? leg.minutes, km: leg.distanceKm };
 }
 
+
 // Raw (profile-only) matrix for "walk" or "car": cache first, one OSRM table for the rest, estimate last.
-// Returns { minutes, km, osrmPairs, estimatePairs } with unrounded numbers.
+// Returns unrounded { minutes, km, sources } where sources[i][j] is "cache" | "osrm" | "estimate".
 async function rawMatrix(points, profile, options, ctx) {
   const n = points.length;
   const keys = points.map(pointKey);
-  const minutes = Array.from({ length: n }, () => Array(n).fill(0));
-  const km = Array.from({ length: n }, () => Array(n).fill(0));
-  const stats = { osrm: 0, estimate: 0 };
+  const grid = (value) => Array.from({ length: n }, () => Array(n).fill(value));
+  const minutes = grid(0);
+  const km = grid(0);
+  const sources = grid("cache");
   const cached = await readCache(ctx.db, profile, [...new Set(keys)]);
 
   const missing = [];
@@ -106,13 +113,12 @@ async function rawMatrix(points, profile, options, ctx) {
       if (hit) {
         minutes[i][j] = hit.minutes;
         km[i][j] = hit.km;
-        stats.osrm++;
       } else {
         missing.push([i, j]);
       }
     }
   }
-  if (missing.length === 0) return { minutes, km, stats };
+  if (missing.length === 0) return { minutes, km, sources };
 
   let table = null;
   try {
@@ -128,114 +134,104 @@ async function rawMatrix(points, profile, options, ctx) {
     if (Number.isFinite(seconds) && Number.isFinite(meters)) {
       minutes[i][j] = seconds / 60;
       km[i][j] = meters / 1000;
-      stats.osrm++;
+      sources[i][j] = "osrm";
       fresh.push({ from: keys[i], to: keys[j], minutes: round(seconds / 60, 2), km: round(meters / 1000, 3) });
     } else {
       const est = straightLine(points[i], points[j], profile === "car" ? "car" : "walk");
       // The estimate for "car" already contains the parking overhead; strip it so it is added once below.
       minutes[i][j] = profile === "car" ? Math.max(0, est.minutes - CAR_FALLBACK_OVERHEAD) : est.minutes;
       km[i][j] = est.km;
-      stats.estimate++;
+      sources[i][j] = "estimate";
     }
   }
   await writeCache(ctx.db, profile, fresh);
-  return { minutes, km, stats };
+  return { minutes, km, sources };
 }
 
 // The legacy car estimate bakes in its own parking penalty (trips.optimizer.js CAR_PARKING_PENALTY_MINUTES = 10, not exported).
 const CAR_FALLBACK_OVERHEAD = 10;
 
-function combineSource(stats) {
-  if (stats.estimate === 0) return "osrm";
-  if (stats.osrm === 0) return "estimate";
-  return "mixed";
+// A leg is "estimate" if any input it used was estimated, else "osrm" if any was fresh, else "cache".
+function legSource(...inputs) {
+  if (inputs.includes("estimate")) return "estimate";
+  return inputs.includes("osrm") ? "osrm" : "cache";
+}
+
+function overallSource(sources) {
+  const flat = sources.flatMap((row, i) => row.filter((_, j) => i !== j));
+  if (flat.length === 0 || flat.every((s) => s !== "estimate")) return "osrm";
+  return flat.every((s) => s === "estimate") ? "estimate" : "mixed";
 }
 
 /**
- * points: [{ id, lat, lng }], mode: "walk" | "transit" | "car"
+ * points: [{ id, lat, lng }], mode: "walk" | "transit" | "car"  (transit = the app's "subway" type)
+ * returns { minutes, km, walkKm, source, sources }; walkKm is the walked part of each leg.
  * options: { fetch, db, carUrl, footUrl, carOverheadMinutes }  (all optional; tests inject fetch and db)
  * Never throws; falls back to straight-line estimates when OSRM is unreachable.
  */
 export async function getTravelMatrix(points, mode, options = {}) {
   const n = points.length;
+  const grid = (value) => Array.from({ length: n }, () => Array(n).fill(value));
+  const minutes = grid(0);
+  const km = grid(0);
+  const walkKm = grid(0);
+  const sources = grid("cache");
+  if (n < 2) return { minutes, km, walkKm, source: "osrm", sources };
+
   const ctx = { fetch: options.fetch ?? globalThis.fetch, db: options.db ?? getDbPool() };
   const overhead = options.carOverheadMinutes ?? CAR_OVERHEAD_MINUTES;
-  const minutes = Array.from({ length: n }, () => Array(n).fill(0));
-  const km = Array.from({ length: n }, () => Array(n).fill(0));
-  if (n < 2) return { minutes, km, source: "osrm" };
-
-  let stats = { osrm: 0, estimate: 0 };
+  const keys = points.map(pointKey);
   try {
     const walk = await rawMatrix(points, "walk", options, ctx);
-    stats = { ...walk.stats };
-    if (mode === "walk") {
-      fill(minutes, km, n, (i, j) => [walk.minutes[i][j], walk.km[i][j]]);
-    } else {
-      const car = await rawMatrix(points, "car", options, ctx);
-      stats = { osrm: walk.stats.osrm + car.stats.osrm, estimate: walk.stats.estimate + car.stats.estimate };
-      if (mode === "car") {
-        fill(minutes, km, n, (i, j) =>
-          car.km[i][j] <= CAR_WALK_MAX_KM
-            ? [walk.minutes[i][j], walk.km[i][j]]
-            : [car.minutes[i][j] + overhead, car.km[i][j]],
-        );
-      } else {
-        // transit: road distance from the car profile, estimated ride time on top of access, egress and waiting.
-        fill(minutes, km, n, (i, j) => {
+    const car = mode === "walk" ? null : await rawMatrix(points, "car", options, ctx);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if (i === j || keys[i] === keys[j]) continue;
+        const walked = [walk.minutes[i][j], walk.km[i][j], walk.km[i][j], walk.sources[i][j]];
+        let leg = walked;
+        if (mode === "car") {
+          leg =
+            car.km[i][j] <= CAR_WALK_MAX_KM
+              ? walked
+              : [car.minutes[i][j] + overhead, car.km[i][j], CAR_WALK_TO_CAR_KM, car.sources[i][j]];
+        } else if (mode === "transit") {
+          // Road distance from the car profile; ride time estimated on top of access, egress and waiting.
           const roadKm = car.km[i][j];
           const ride = TRANSIT_ACCESS_EGRESS_MINUTES + TRANSIT_WAIT_MINUTES + (roadKm / TRANSIT_SPEED_KMH) * 60;
-          if (roadKm <= TRANSIT_WALK_MAX_KM || walk.minutes[i][j] <= ride) {
-            return [walk.minutes[i][j], walk.km[i][j]];
-          }
-          return [ride, roadKm];
-        });
+          const useWalk = roadKm <= TRANSIT_WALK_MAX_KM || walk.minutes[i][j] <= ride;
+          leg = useWalk
+            ? [walk.minutes[i][j], walk.km[i][j], walk.km[i][j], legSource(walk.sources[i][j], car.sources[i][j])]
+            : [ride, roadKm, TRANSIT_ACCESS_EGRESS_WALK_KM, legSource(walk.sources[i][j], car.sources[i][j])];
+        }
+        minutes[i][j] = Math.max(1, Math.round(leg[0]));
+        km[i][j] = round(leg[1], 2);
+        walkKm[i][j] = round(Math.min(leg[2], leg[1]), 2);
+        sources[i][j] = leg[3];
       }
     }
   } catch {
     return estimateOnly(points, mode);
   }
-
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      minutes[i][j] = i === j ? 0 : Math.max(1, Math.round(minutes[i][j]));
-      km[i][j] = round(km[i][j], 2);
-    }
-  }
-  // Identical coordinates (different ids) stay at 0 minutes.
-  const keys = points.map(pointKey);
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      if (keys[i] === keys[j]) {
-        minutes[i][j] = 0;
-        km[i][j] = 0;
-      }
-    }
-  }
-  return { minutes, km, source: combineSource(stats) };
-}
-
-function fill(minutes, km, n, pick) {
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      if (i === j) continue;
-      [minutes[i][j], km[i][j]] = pick(i, j);
-    }
-  }
+  return { minutes, km, walkKm, source: overallSource(sources), sources };
 }
 
 // Last resort: whole matrix from the legacy straight-line formulas.
 function estimateOnly(points, mode) {
   const kind = mode === "transit" ? "subway" : mode;
   const n = points.length;
-  const minutes = Array.from({ length: n }, () => Array(n).fill(0));
-  const km = Array.from({ length: n }, () => Array(n).fill(0));
+  const grid = (value) => Array.from({ length: n }, () => Array(n).fill(value));
+  const minutes = grid(0);
+  const km = grid(0);
+  const walkKm = grid(0);
+  const sources = grid("estimate");
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
       const leg = getTravelLeg(points[i], points[j], kind);
       minutes[i][j] = leg.minutes;
       km[i][j] = leg.distanceKm;
+      walkKm[i][j] = Math.min(leg.distanceKm, leg.kind === "walk" ? leg.distanceKm : kind === "car" ? CAR_WALK_TO_CAR_KM : TRANSIT_ACCESS_EGRESS_WALK_KM);
     }
   }
-  return { minutes, km, source: "estimate" };
+  return { minutes, km, walkKm, source: "estimate", sources };
 }

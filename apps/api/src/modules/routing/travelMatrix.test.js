@@ -2,7 +2,7 @@ import "../../../test/helpers/testEnv.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { getTravelMatrix, pointKey, CAR_OVERHEAD_MINUTES, TRANSIT_ACCESS_EGRESS_MINUTES, TRANSIT_WAIT_MINUTES } =
+const { getTravelMatrix, pointKey, CAR_OVERHEAD_MINUTES, CAR_WALK_TO_CAR_KM, TRANSIT_ACCESS_EGRESS_WALK_KM, TRANSIT_ACCESS_EGRESS_MINUTES, TRANSIT_WAIT_MINUTES } =
   await import("./travelMatrix.js");
 
 // ~0.2 km, ~1.1 km apart on the same latitude (1 degree lng ~ 88.7 km at lat 37.5)
@@ -72,7 +72,8 @@ test("second request is served from cache without OSRM", async () => {
   const first = await getTravelMatrix([A, FAR], "walk", { fetch: fakeFetch(urls), db });
   const second = await getTravelMatrix([A, FAR], "walk", { fetch: fakeFetch(urls, { fail: true }), db });
   assert.equal(urls.length, 1);
-  assert.deepEqual(second, first);
+  assert.deepEqual(second.minutes, first.minutes);
+  assert.deepEqual(second.km, first.km);
   assert.ok(db.store.has(`walk|${pointKey(A)}|${pointKey(FAR)}`));
 });
 
@@ -126,4 +127,26 @@ test("same point and single point give zeros without calling OSRM", async () => 
   const one = await getTravelMatrix([A], "walk", { fetch: fakeFetch(urls), db: fakeDb() });
   assert.deepEqual(one.minutes, [[0]]);
   assert.equal(urls.length, 0);
+});
+
+test("walkKm and per-leg sources", async () => {
+  const db = fakeDb();
+  const walk = await getTravelMatrix([A, FAR], "walk", { fetch: fakeFetch([]), db });
+  assert.equal(walk.walkKm[0][1], walk.km[0][1]);
+  assert.equal(walk.sources[0][1], "osrm");
+  const cached = await getTravelMatrix([A, FAR], "walk", { fetch: fakeFetch([], { fail: true }), db });
+  assert.equal(cached.sources[0][1], "cache");
+  assert.equal(cached.source, "osrm");
+
+  const long = { id: "long", lat: 37.5, lng: 127.1 };
+  const car = await getTravelMatrix([A, NEAR, long], "car", { fetch: fakeFetch([]), db: fakeDb() });
+  assert.equal(car.walkKm[0][1], car.km[0][1]);
+  assert.equal(car.walkKm[0][2], CAR_WALK_TO_CAR_KM);
+  const transit = await getTravelMatrix([A, NEAR, long], "transit", { fetch: fakeFetch([]), db: fakeDb() });
+  assert.equal(transit.walkKm[0][1], transit.km[0][1]);
+  assert.equal(transit.walkKm[0][2], Math.round(TRANSIT_ACCESS_EGRESS_WALK_KM * 100) / 100);
+
+  const down = await getTravelMatrix([A, FAR], "car", { fetch: fakeFetch([], { fail: true }), db: fakeDb() });
+  assert.equal(down.sources[0][1], "estimate");
+  assert.equal(down.walkKm[0][1], CAR_WALK_TO_CAR_KM);
 });
