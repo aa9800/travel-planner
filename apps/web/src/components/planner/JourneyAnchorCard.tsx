@@ -1,7 +1,8 @@
-import { useT } from "@/i18n/LanguageProvider";
+import { useLanguage, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
 import { MapPin, Navigation } from "lucide-react";
 import type { DayAccent } from "@/lib/dayAccent";
+import { formatDuration } from "@/lib/duration";
 
 type JourneyAnchorCardProps = {
   title: string;
@@ -29,6 +30,7 @@ export function JourneyAnchorCard({
   chipLabel,
 }: JourneyAnchorCardProps) {
   const t = useT();
+  const [lang] = useLanguage();
   const style = {
     "--timeline-accent": accent?.solid ?? "#1d4ed8",
     "--timeline-accent-deep": accent?.deep ?? "#0f766e",
@@ -64,7 +66,7 @@ export function JourneyAnchorCard({
         <div className="timeline-stop__move">
           <Navigation size={12} />
           {moveModeLabel ? `${moveModeLabel} · ` : ""}
-          {t("planner.move", { minutes: moveMinutes })}
+          {t("planner.move", { duration: formatDuration(moveMinutes, lang) })}
         </div>
       ) : null}
     </div>

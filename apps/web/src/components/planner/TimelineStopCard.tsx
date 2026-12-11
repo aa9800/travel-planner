@@ -1,8 +1,9 @@
-import { useT } from "@/i18n/LanguageProvider";
+import { useLanguage, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
 import { Navigation, PencilLine, Trash2 } from "lucide-react";
 import type { PlannerStop } from "@travel/shared";
 import type { DayAccent } from "@/lib/dayAccent";
+import { formatDuration } from "@/lib/duration";
 
 type TimelineStopCardProps = {
   stop: PlannerStop;
@@ -44,6 +45,7 @@ export function TimelineStopCard({
   onDragEnd,
 }: TimelineStopCardProps) {
   const t = useT();
+  const [lang] = useLanguage();
   const style = {
     "--timeline-accent": accent?.solid ?? "#0f172a",
     "--timeline-accent-deep": accent?.deep ?? "#1d4ed8",
@@ -107,7 +109,7 @@ export function TimelineStopCard({
 
         <div className="timeline-stop__details">
           {stop.address ? <span>{stop.address}</span> : null}
-          <span>{t("planner.stop.stay", { minutes: stop.stayMinutes })}</span>
+          <span>{t("planner.stop.stay", { duration: formatDuration(stop.stayMinutes, lang) })}</span>
           {stop.distanceKm ? <span>{t("planner.stop.distance", { km: stop.distanceKm.toFixed(1) })}</span> : null}
           {stop.forked ? <span className="status-chip">{t("planner.stop.forked")}</span> : null}
           {parkingHint ? <span className="status-chip">{parkingHint}</span> : null}
@@ -135,7 +137,7 @@ export function TimelineStopCard({
         <div className="timeline-stop__move">
           <Navigation size={12} />
           {moveModeLabel ? `${moveModeLabel} · ` : ""}
-          {t("planner.move", { minutes: stop.travelMinutes })}
+          {t("planner.move", { duration: formatDuration(stop.travelMinutes, lang) })}
         </div>
       ) : null}
     </div>
