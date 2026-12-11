@@ -1,14 +1,22 @@
 // Usage: node run.mjs <apiDir> <CUR1|CUR2|NEW1|NEW2|ABL>
 import { apiImport, apiRevision, isMain, isPartition, openDb, readJson, writeJson } from "./common.mjs";
 
-function unscheduledIds(warningJson) {
+export function unscheduledIds(warningJson) {
   const warning = typeof warningJson === "string" ? JSON.parse(warningJson) : warningJson;
-  if (!warning || !Object.hasOwn(warning, "unscheduled")) return [];
-  if (!Array.isArray(warning.unscheduled) ||
-      warning.unscheduled.some((id) => !["string", "number"].includes(typeof id))) {
-    throw new Error("warning_json.unscheduled must be an array of stop ids");
+  if (!warning) return [];
+  // The pipeline stores { warnings: [{ kind: "unscheduled", stopIds: [...] }] } (realisticPipeline.js);
+  // a top-level `unscheduled` array is also accepted.
+  const lists = [];
+  if (Object.hasOwn(warning, "unscheduled")) lists.push(warning.unscheduled);
+  for (const w of Array.isArray(warning.warnings) ? warning.warnings : []) if (w?.kind === "unscheduled") lists.push(w.stopIds);
+  const ids = [];
+  for (const list of lists) {
+    if (!Array.isArray(list) || list.some((id) => !["string", "number"].includes(typeof id))) {
+      throw new Error("unscheduled stop ids must be an array of ids");
+    }
+    ids.push(...list.map(String));
   }
-  return warning.unscheduled.map(String);
+  return ids;
 }
 
 async function runTrip(db, optimizeTripRoute, user, trip) {

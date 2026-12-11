@@ -240,3 +240,11 @@ test("unknown meal fit stays in the restaurant sequence but adds no meal opportu
   assert.deepEqual([score.m2Opp, score.m2Hits, score.m7FoodInRow], [0, 0, 1]);
   assert.deepEqual(trip.stops.map((stop) => stop.mealFit), [[], []]);
 });
+
+test("unscheduled ids are read from the pipeline's warnings list and from a top-level list", async () => {
+  const { unscheduledIds } = await import("./run.mjs");
+  assert.deepEqual(unscheduledIds({ warnings: [{ kind: "briefing" }, { kind: "unscheduled", stopIds: [7, "8"] }] }), ["7", "8"]);
+  assert.deepEqual(unscheduledIds(JSON.stringify({ unscheduled: ["1"] })), ["1"]);
+  assert.deepEqual(unscheduledIds({ warnings: [] }), []);
+  assert.throws(() => unscheduledIds({ warnings: [{ kind: "unscheduled", stopIds: "x" }] }));
+});
