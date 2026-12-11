@@ -119,6 +119,7 @@ export type TripPayload = {
   startPoint?: TripLocationPoint | null;
   endPoint?: TripLocationPoint | null;
   selectedDayNumber?: number;
+  stops?: Array<TripStopPayload & { id?: string }>;
 };
 
 export type TripStopPayload = {

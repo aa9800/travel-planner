@@ -44,13 +44,50 @@ function buildOptimizationScore(totalTravelMinutes, fatigueScore) {
   return clamp(Math.round(raw), 48, 98);
 }
 
+export function getAnalysisWarnings(analysisRow) {
+  const savedPayload = parseJsonValue(analysisRow?.warning_json, []);
+  if (Array.isArray(savedPayload)) return savedPayload;
+  return Array.isArray(savedPayload?.warnings) ? savedPayload.warnings : [];
+}
+
+export async function getLatestTripAnalysis(connection, tripId) {
+  const [analysisIdRows] = await connection.execute(
+    `
+      SELECT id
+      FROM trip_analyses
+      WHERE trip_id = ?
+      ORDER BY analyzed_at DESC, id DESC
+      LIMIT 1
+    `,
+    [Number(tripId)],
+  );
+
+  const latestAnalysisId = analysisIdRows[0]?.id;
+
+  if (!latestAnalysisId) {
+    return null;
+  }
+
+  const [analysisRows] = await connection.execute(
+    `
+      SELECT total_distance_km, total_travel_minutes, optimization_score, warning_json
+      FROM trip_analyses
+      WHERE id = ?
+      LIMIT 1
+    `,
+    [latestAnalysisId],
+  );
+
+  return analysisRows[0] ?? null;
+}
+
 export async function loadTripOptimization(connection, userId, tripIdNumber) {
   const [tripRows] = await connection.execute(
     `
-      SELECT id, days, theme_json
+      SELECT id, days, theme_json, status
       FROM trips
       WHERE id = ? AND user_id = ?
-      LIMIT 1
+      LIMIT 1 FOR UPDATE
     `,
     [tripIdNumber, userId],
   );
@@ -102,6 +139,7 @@ export async function loadTripOptimization(connection, userId, tripIdNumber) {
   return {
     dayRows,
     stopRows,
+    status: trip.status,
     theme,
     travelRegion: theme.travelRegion ?? "korea",
     startPoint: normalizeLocationPoint(theme.startPoint),
@@ -141,7 +179,7 @@ async function updateRouteStop(connection, visit, index) {
   );
 }
 
-async function appendUnroutedStop(connection, stop, index) {
+async function updateUnroutedStop(connection, stop, index) {
   const position = mapPositionForIndex(index);
   await connection.execute(
     `
@@ -159,99 +197,91 @@ async function appendUnroutedStop(connection, stop, index) {
 }
 
 export async function saveTripOptimization(connection, userId, tripId, { days, extraWarnings = [] }) {
-  await connection.beginTransaction();
-  try {
-    for (const { dayRow, visits, unroutedStops } of days) {
-      const dayStops = [...visits.map(({ stop }) => stop), ...unroutedStops];
-      for (const stop of dayStops) {
-        if (String(stop.trip_day_id) !== String(dayRow.id)) {
-          await connection.execute(
-            `
-              UPDATE trip_stops
-              SET trip_day_id = ?
-              WHERE id = ?
-            `,
-            [dayRow.id, stop.id],
-          );
-        }
+  for (const { dayRow, visits, unroutedStops } of days) {
+    const dayStops = [...visits.map(({ stop }) => stop), ...unroutedStops];
+    for (const stop of dayStops) {
+      if (String(stop.trip_day_id) !== String(dayRow.id)) {
+        await connection.execute(
+          `
+            UPDATE trip_stops
+            SET trip_day_id = ?
+            WHERE id = ?
+          `,
+          [dayRow.id, stop.id],
+        );
       }
     }
-
-    let totalDistanceKm = 0;
-    let totalTravelMinutes = 0;
-    let totalWalkMinutes = 0;
-    let stopCount = 0;
-    let carClusterCount = 0;
-    const routeSegmentsByDay = {};
-
-    for (const { dayRow, visits, unroutedStops, routeSegments, clusterCount = 0 } of days) {
-      for (const [index, visit] of visits.entries()) {
-        await updateRouteStop(connection, visit, index);
-      }
-      for (const [index, stop] of unroutedStops.entries()) {
-        await appendUnroutedStop(connection, stop, visits.length + index);
-      }
-
-      routeSegmentsByDay[String(dayRow.day_number)] = routeSegments;
-      const metrics = getRouteMetrics(routeSegments);
-      totalDistanceKm += metrics.totalDistanceKm;
-      totalTravelMinutes += metrics.totalTravelMinutes;
-      totalWalkMinutes += metrics.totalWalkMinutes;
-      stopCount += visits.length + unroutedStops.length;
-      carClusterCount += clusterCount;
-    }
-
-    const fatigueScore = clamp(
-      Math.round(totalWalkMinutes * 0.9 + totalTravelMinutes * 0.2 + carClusterCount * 6),
-      18,
-      96,
-    );
-    const warnings = buildWarnings({ totalTravelMinutes, totalWalkMinutes, stopCount });
-
-    await connection.execute(
-      `
-        INSERT INTO trip_analyses (
-          id,
-          trip_id,
-          total_distance_km,
-          total_travel_minutes,
-          optimization_score,
-          fatigue_score,
-          warning_json,
-          analyzed_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
-      `,
-      [
-        createId(),
-        tripId,
-        roundTo(totalDistanceKm, 2),
-        Math.round(totalTravelMinutes),
-        buildOptimizationScore(totalTravelMinutes, fatigueScore),
-        fatigueScore,
-        JSON.stringify({
-          warnings: [...warnings, ...extraWarnings],
-          routeSegmentsByDay,
-        }),
-      ],
-    );
-
-    await connection.execute(
-      `
-        UPDATE trips
-        SET status = 'optimized'
-        WHERE id = ? AND user_id = ?
-      `,
-      [tripId, userId],
-    );
-    await connection.commit();
-  } catch (error) {
-    try {
-      await connection.rollback();
-    } catch {
-      // Discard the connection if the server cannot confirm the rollback.
-      connection.destroy();
-    }
-    throw error;
   }
+
+  let totalDistanceKm = 0;
+  let totalTravelMinutes = 0;
+  let totalWalkMinutes = 0;
+  let stopCount = 0;
+  let carClusterCount = 0;
+  const routeSegmentsByDay = {};
+
+  for (const { dayRow, visits, unroutedStops, orderedStops, routeSegments, clusterCount = 0 } of days) {
+    const visitsById = new Map(visits.map((visit) => [visit.stop.id, visit]));
+    const stops = orderedStops ?? [...visits.map(({ stop }) => stop), ...unroutedStops];
+    for (const [index, stop] of stops.entries()) {
+      const visit = visitsById.get(stop.id);
+      if (visit) {
+        await updateRouteStop(connection, visit, index);
+      } else {
+        await updateUnroutedStop(connection, stop, index);
+      }
+    }
+
+    routeSegmentsByDay[String(dayRow.day_number)] = routeSegments;
+    const metrics = getRouteMetrics(routeSegments);
+    totalDistanceKm += metrics.totalDistanceKm;
+    totalTravelMinutes += metrics.totalTravelMinutes;
+    totalWalkMinutes += metrics.totalWalkMinutes;
+    stopCount += visits.length + unroutedStops.length;
+    carClusterCount += clusterCount;
+  }
+
+  const fatigueScore = clamp(
+    Math.round(totalWalkMinutes * 0.9 + totalTravelMinutes * 0.2 + carClusterCount * 6),
+    18,
+    96,
+  );
+  const warnings = buildWarnings({ totalTravelMinutes, totalWalkMinutes, stopCount });
+
+  await connection.execute(
+    `
+      INSERT INTO trip_analyses (
+        id,
+        trip_id,
+        total_distance_km,
+        total_travel_minutes,
+        optimization_score,
+        fatigue_score,
+        warning_json,
+        analyzed_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+    `,
+    [
+      createId(),
+      tripId,
+      roundTo(totalDistanceKm, 2),
+      Math.round(totalTravelMinutes),
+      buildOptimizationScore(totalTravelMinutes, fatigueScore),
+      fatigueScore,
+      JSON.stringify({
+        warnings: [...warnings, ...extraWarnings],
+        routeSegmentsByDay,
+      }),
+    ],
+  );
+
+  await connection.execute(
+    `
+      UPDATE trips
+      SET status = 'optimized'
+      WHERE id = ? AND user_id = ?
+    `,
+    [tripId, userId],
+  );
 }

@@ -907,8 +907,20 @@ button {
 
 .setup-builder__footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
   justify-content: flex-end;
   margin-top: 18px;
+}
+
+.setup-builder__footer .form-feedback {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.setup-page__title-field {
+  grid-column: 1 / -1;
 }
 
 .setup-day-groups {
@@ -4155,6 +4167,29 @@ button {
 }
 
 @media (max-width: 840px) {
+
+  .setup-page {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  .setup-page:has(.setup-builder__footer [role="alert"]) {
+    padding-bottom: calc(140px + env(safe-area-inset-bottom));
+  }
+
+  .setup-builder__footer {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 15;
+    margin: 0;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--rule);
+    background: var(--paper-raised);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .setup-builder__footer .button {
+    width: 100%;
+  }
 
   .hero-panel,
   .page-header,

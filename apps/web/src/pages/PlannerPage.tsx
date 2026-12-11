@@ -20,7 +20,7 @@ import { WeatherPanel } from "@/components/planner/WeatherPanel";
 import { DAY_LINE_VARS, getDayAccent } from "@/lib/dayAccent";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
 import type { PlaceDetail } from "@/lib/placesApi";
-import { buildPreviewTripDetail, reorderStops } from "@/lib/plannerPreview";
+import { reorderStops } from "@/lib/plannerPreview";
 import { buildTimelineLegs } from "@/lib/plannerTimeline";
 import { buildRouteBriefing } from "@/lib/routeBriefing";
 import { isStopDayFixed } from "@/lib/stopDaySelection";
@@ -345,7 +345,7 @@ export function PlannerPage() {
   }
 
   async function handleDropReorder(targetStop: PlannerStop) {
-    if (!tripId || !tripDetail || !draggingStopId || draggingStopId === targetStop.id) {
+    if (!tripId || !tripDetail || isReordering || !draggingStopId || draggingStopId === targetStop.id) {
       setDraggingStopId(null);
       setDropTargetStopId(null);
       return;
@@ -353,9 +353,7 @@ export function PlannerPage() {
 
     const previousDetail = tripDetail;
     const reorderedStops = reorderStops(previousDetail.stops, draggingStopId, targetStop.id);
-    const previewDetail = buildPreviewTripDetail(previousDetail, reorderedStops);
 
-    setTripDetail(previewDetail);
     setDraggingStopId(null);
     setDropTargetStopId(null);
     setIsReordering(true);
@@ -367,9 +365,12 @@ export function PlannerPage() {
         previousDetail.selectedDayNumber,
         reorderedStops.map((stop) => stop.id),
       );
-      setTripDetail(result.trip);
+      setTripDetail((current) =>
+        current?.trip.id === tripId && current.selectedDayNumber === previousDetail.selectedDayNumber
+          ? result.trip
+          : current,
+      );
     } catch (reorderError) {
-      setTripDetail(previousDetail);
       setError(
         reorderError instanceof Error
           ? reorderError.message
@@ -387,7 +388,7 @@ export function PlannerPage() {
     currentStops, currentRouteSegments, tripDetail?.briefingNotes, unscheduledIds,
   );
   const startPoint = tripDetail?.tripConfig.startPoint ?? null;
-  const startSegment = currentRouteSegments.find(({ id }) => id === `start-${currentStops[0]?.id}`);
+  const startSegment = currentRouteSegments.find(({ id }) => id.startsWith("start-"));
   const displayStopsCount = currentStops.length;
   const currentSummary = tripDetail?.summary ?? emptySummary;
   const weatherLocationName = getWeatherPoint(tripDetail)?.locationName;

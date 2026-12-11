@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { installFakeDb } from "./helpers/fakeDb.js";
 import { env } from "../src/config/env.js";
 import { getTripDetail } from "../src/modules/trips/trips.repository.js";
-import { toMatrixMode, toSchedulerDay } from "../src/modules/trips/realisticPipeline.js";
+import { reorderTripRoute, toMatrixMode, toSchedulerDay } from "../src/modules/trips/realisticPipeline.js";
 import { optimizeTripRoute } from "../src/modules/trips/trips.optimizer.js";
 
 const DAYS = [
@@ -277,4 +277,46 @@ test("the legacy switch and manual ordering bypass the new pipeline", async (t) 
       assert.deepEqual(analysisPayload(analysis).warnings, []);
     });
   }
+});
+
+test("planner reorder persists the exact card order with fresh briefing and unplaced stops", async (t) => {
+  const { calls } = setUp(t, {
+    stops: [
+      makeStop(201),
+      makeStop(202, DAYS[0], { lat: 0, lng: 0 }),
+      makeStop(203),
+      makeStop(204, DAYS[1]),
+      makeStop(205),
+      makeStop(206),
+    ],
+    handle(sql) {
+      if (/SELECT id\s+FROM trip_analyses/.test(sql)) return [[{ id: 50 }]];
+      if (/SELECT .*warning_json/.test(sql)) return [[{ warning_json: { warnings: [
+        { kind: "unscheduled", stopIds: ["202", "204", "206", "deleted"] },
+        { kind: "briefing", day: 1, message: "stale briefing" },
+      ] } }]];
+      if (/LEFT JOIN place_profiles/.test(sql)) {
+        return [[{ id: 305, category_key: "view", hours_known: 1 }]];
+      }
+    },
+  });
+
+  assert.equal(await reorderTripRoute(5, 99, 1, ["203", "202", "201", "205", "206"]), true);
+  const updates = calls.filter(({ sql }) => /SET\s+stop_order = \?/.test(sql));
+  assert.deepEqual(updates.map(({ params }) => [params.at(-1), params[0]]), [
+    [203, 1], [202, 2], [201, 3], [205, 4], [206, 5], [204, 1],
+  ]);
+  const analysis = analysisPayload(calls.find(({ sql }) => /INSERT INTO trip_analyses/.test(sql)));
+  assert.deepEqual(analysis.routeSegmentsByDay["1"].map(({ id }) => id), ["start-203", "203-201", "201-206"]);
+  assert.deepEqual(analysis.warnings.find(({ kind }) => kind === "unscheduled")?.stopIds, ["202", "205", "204"]);
+  assert.ok(analysis.warnings.some(({ kind, day, noteKind }) => kind === "briefing" && day === 1 && noteKind === "walk"));
+  assert.ok(!analysis.warnings.some(({ message }) => message === "stale briefing"));
+});
+
+test("planner reorder rejects a stale stop list without writing route data", async (t) => {
+  const { calls } = setUp(t);
+
+  await assert.rejects(reorderTripRoute(5, 99, 1, ["missing"]), { status: 409 });
+  assert.ok(calls.some(({ sql }) => sql === "ROLLBACK"));
+  assert.ok(!calls.some(({ sql }) => /INSERT INTO trip_analyses|UPDATE trip_stops|^COMMIT$/.test(sql)));
 });

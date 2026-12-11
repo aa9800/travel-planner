@@ -303,9 +303,8 @@ export function anneal(model, evaluator, state, random) {
   return best;
 }
 
-// Drop one stop at a time until the replay is feasible, then try to recover visits by reordering.
-export function repairFeasibility(model, evaluator, state) {
-  if (state.invalidDays === 0) return state;
+// Dropping visits retains the relative order of all visits that remain.
+export function removeInfeasibleVisits(model, evaluator, state) {
   while (state.invalidDays > 0) {
     let best = null;
     state.days.forEach((order, dayIndex) => {
@@ -323,5 +322,10 @@ export function repairFeasibility(model, evaluator, state) {
     });
     state = best;
   }
-  return descend(model, evaluator, state, true);
+  return state;
+}
+
+export function repairFeasibility(model, evaluator, state) {
+  if (state.invalidDays === 0) return state;
+  return descend(model, evaluator, removeInfeasibleVisits(model, evaluator, state), true);
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { installFakeDb } from "./helpers/fakeDb.js";
 
-const { getTripDetail, createTripStop, updateTripStop } = await import("../src/modules/trips/trips.repository.js");
+const { getTripDetail, createTripStop, updateTrip, updateTripStop } = await import("../src/modules/trips/trips.repository.js");
 
 const tripRow = {
   id: 9,
@@ -115,4 +115,81 @@ test("stop updates and detail reads round-trip the day lock", async () => {
     const detail = await getTripDetail(42, "9", 1);
     assert.equal(detail.stops[0].dayLocked, expected);
   }
+});
+
+function installTripForReplacement({ failSecondInsert = false } = {}) {
+  let inserts = 0;
+  return installFakeDb((sql) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) {
+      return [[{ ...tripRow, start_date: "2027-01-04" }]];
+    }
+    if (/FROM trip_days\s+WHERE trip_id = \?/.test(sql)) {
+      return [[{ id: 11, day_number: 1 }]];
+    }
+    if (/INSERT INTO trip_stops/.test(sql) && ++inserts === 2 && failSecondInsert) {
+      throw new Error("second stop insert failed");
+    }
+  });
+}
+
+const replacementStops = [
+  { name: "Museum", dayNumber: 1 },
+  { name: "Cafe", dayNumber: 1 },
+];
+
+test("trip update saves dates and replaces stops in one transaction", async () => {
+  for (const [startDate, expectedDate] of [
+    [undefined, "2027-01-04"],
+    ["", "2027-01-04"],
+    ["2027-01-05", "2027-01-05"],
+  ]) {
+    const calls = installTripForReplacement();
+    assert.equal(await updateTrip(42, "9", { startDate, stops: replacementStops }), true);
+    const tripUpdate = calls.find(({ sql }) => /UPDATE trips\s+SET\s+title/.test(sql));
+    const dayUpdate = calls.find(({ sql }) => /UPDATE trip_days/.test(sql));
+    assert.equal(tripUpdate.params[2], expectedDate);
+    assert.equal(dayUpdate.params[0], expectedDate);
+    assert.deepEqual(calls.filter(({ sql }) => /^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)).map(({ sql }) => sql), [
+      "BEGIN", "COMMIT",
+    ]);
+    const begin = calls.findIndex(({ sql }) => sql === "BEGIN");
+    const commit = calls.findIndex(({ sql }) => sql === "COMMIT");
+    const writes = calls.slice(begin + 1, commit);
+    assert.ok(writes.some(({ sql }) => /DELETE.*\b(?:trip_stops|ts)\b/.test(sql)));
+    assert.deepEqual(writes.filter(({ sql }) => /INSERT INTO places/.test(sql)).map(({ params }) => params[1]), [
+      "Museum", "Cafe",
+    ]);
+    assert.deepEqual(writes.filter(({ sql }) => /INSERT INTO trip_stops/.test(sql)).map(({ params }) => params[3]), [1, 2]);
+  }
+});
+
+test("trip update rolls back the metadata and place replacement if a later stop fails", async () => {
+  const calls = installTripForReplacement({ failSecondInsert: true });
+  await assert.rejects(updateTrip(42, "9", { title: "Changed", stops: replacementStops }), /second stop insert failed/);
+  assert.deepEqual(calls.filter(({ sql }) => /^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)).map(({ sql }) => sql), [
+    "BEGIN", "ROLLBACK",
+  ]);
+  assert.ok(calls.some(({ sql }) => /UPDATE trips\s+SET\s+title/.test(sql)));
+  assert.equal(calls.filter(({ sql }) => /INSERT INTO trip_stops/.test(sql)).length, 2);
+});
+
+test("trip replacement retains the place record for an unchanged location", async () => {
+  const calls = installFakeDb((sql) => {
+    if (/FROM trips\s+WHERE/.test(sql)) return [[tripRow]];
+    if (/FROM trip_days\s+WHERE/.test(sql)) return [[{ id: 11, day_number: 1 }]];
+    if (/SELECT ts.id AS stopId/.test(sql)) {
+      return [[{
+        stopId: 300, id: 555, name: "Museum", categoryKey: "attraction", lat: "37.5", lng: "127.0",
+        openingHours: '["Monday 10:00-12:00"]',
+      }]];
+    }
+    if (/AS usage_count/.test(sql)) return [[{ usage_count: 1 }]];
+  });
+
+  assert.equal(await updateTrip(42, "9", { startDate: "2027-01-04", stops: [{
+    id: "300", name: "Museum", categoryKey: "attraction", lat: 37.5, lng: 127,
+    openingHours: ["Monday 10:00-12:00"], stayMinutes: 30,
+  }] }), true);
+  assert.equal(calls.find(({ sql }) => /INSERT INTO trip_stops/.test(sql)).params[2], 555);
+  assert.ok(!calls.some(({ sql }) => /INSERT INTO places|DELETE FROM places/.test(sql)));
 });

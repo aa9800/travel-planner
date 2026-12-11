@@ -11,7 +11,7 @@ type TimelineStopCardProps = {
   index: number | string;
   last: boolean;
   moveModeLabel?: string | null;
-  moveMinutes?: number;
+  moveMinutes: number | null;
   freeTime?: TimelineFreeTime | null;
   parkingHint?: string | null;
   dayLocked?: boolean;
@@ -36,7 +36,7 @@ export function TimelineStopCard({
   index,
   last,
   moveModeLabel = null,
-  moveMinutes = stop.travelMinutes,
+  moveMinutes,
   freeTime = null,
   parkingHint = null,
   dayLocked = false,
@@ -147,7 +147,7 @@ export function TimelineStopCard({
         ) : null}
       </article>
 
-      {!last ? (
+      {!last && moveMinutes !== null ? (
         <div className="timeline-stop__move">
           <Navigation size={12} />
           {moveModeLabel ? `${moveModeLabel} · ` : ""}

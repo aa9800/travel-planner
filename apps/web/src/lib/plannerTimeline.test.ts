@@ -59,3 +59,14 @@ test("uses the stored meal label for a legacy meal wait and keeps an opening wai
   assert.deepEqual(legacy.freeTime, { minutes: 270, meal: "dinner" });
   assert.deepEqual(opening.freeTime, { minutes: 270 });
 });
+
+test("places incoming travel times between the correct visit cards, skipping unplaced stops", () => {
+  const stops = [
+    stop("a", "10:00", { travelMinutes: 0 }),
+    stop("b", "11:08", { travelMinutes: 8 }),
+    stop("unplaced", "10:00"),
+    stop("c", "12:23", { travelMinutes: 15 }),
+  ];
+  const legs = buildTimelineLegs(stops, [], [], ["unplaced"]);
+  assert.deepEqual(legs.slice(0, 3).map(({ travelMinutes }) => travelMinutes), [8, 15, null]);
+});

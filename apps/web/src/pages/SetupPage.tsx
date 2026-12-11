@@ -1,5 +1,5 @@
 import { translate, useT } from "@/i18n/LanguageProvider";
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, MapPin, Plus, Search } from "lucide-react";
 import type { PlaceCategoryKey, PlaceProvider, PlannerStop, TravelRegion } from "@travel/shared";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -19,27 +19,18 @@ import {
   normalizePlaceCategoryKey,
   placeCategoryLabels,
 } from "@/lib/placeCategories";
+import { buildTimelineLegs } from "@/lib/plannerTimeline";
+import { buildSetupTripPayload, createSetupTripForm, type TripFormState } from "@/lib/setupTripForm";
 import { getMapProvider, getTravelRegionLabel, travelRegionOptions } from "@/lib/travelRegion";
 import { getStopDisplayDay, selectStopDay, toStopDayPayload } from "@/lib/stopDaySelection";
 import {
   createTrip,
-  createTripStop,
-  deleteTripStop,
   fetchTripDetail,
   optimizeTrip,
   type TripLocationPoint,
+  type PlannerRouteSegment,
   updateTrip,
 } from "@/lib/tripsApi";
-
-type TripFormState = {
-  title: string;
-  days: number;
-  lunchTime: string;
-  dinnerTime: string;
-  transportType: string;
-  travelRegion: TravelRegion;
-  startPoint: TripLocationPoint | null;
-};
 
 type StopFormState = {
   placeId: string;
@@ -109,18 +100,6 @@ function isBroadRegionQuery(value: string) {
 
 function shouldShowBroadRegionHint(region: TravelRegion, query: string) {
   return getMapProvider(region) === "kakao" && isBroadRegionQuery(query);
-}
-
-function createDefaultTripForm(): TripFormState {
-  return {
-    title: translate("setup.defaultTitle"),
-    days: 1,
-    lunchTime: "12:00",
-    dinnerTime: "18:30",
-    transportType: "walk",
-    travelRegion: "korea",
-    startPoint: null,
-  };
 }
 
 function createDefaultStopForm(): StopFormState {
@@ -292,14 +271,16 @@ export function SetupPage() {
   const communityPlaceLat = searchParams.get("communityPlaceLat");
   const communityPlaceLng = searchParams.get("communityPlaceLng");
   const communityPlaceDayNumber = searchParams.get("communityPlaceDayNumber");
-  const [tripForm, setTripForm] = useState<TripFormState>(createDefaultTripForm());
+  const [tripForm, setTripForm] = useState(() => createSetupTripForm(translate("setup.defaultTitle")));
   const [stopForm, setStopForm] = useState<StopFormState>(createDefaultStopForm());
   const [plannedStops, setPlannedStops] = useState<SetupPlannerStop[]>([]);
-  const [originalStops, setOriginalStops] = useState<Pick<PlannerStop, "id" | "dayNumber">[]>([]);
+  const [savedSegments, setSavedSegments] = useState<PlannerRouteSegment[]>([]);
+  const [unscheduledIds, setUnscheduledIds] = useState<string[]>([]);
   const [editingStopId, setEditingStopId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingTrip, setLoadingTrip] = useState(false);
   const [loadedTripId, setLoadedTripId] = useState<string | null>(null);
+  const createdDraftId = useRef<string | null>(null);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [journeyPointField, setJourneyPointField] = useState<JourneyPointField | null>(null);
@@ -337,11 +318,14 @@ export function SetupPage() {
     let isMounted = true;
 
     async function loadTripForEdit() {
+      createdDraftId.current = null;
       if (!editingTripId) {
-        setTripForm(createDefaultTripForm());
+        setTripForm(createSetupTripForm(translate("setup.defaultTitle")));
         setStopForm(createDefaultStopForm());
         setPlannedStops([]);
-        setOriginalStops([]);
+        setSavedSegments([]);
+        setUnscheduledIds([]);
+        setLoadingTrip(false);
         setLoadedTripId(null);
         setJourneyPointQuery("");
         return;
@@ -361,17 +345,12 @@ export function SetupPage() {
 
         if (!isMounted) return;
 
-        setTripForm({
-          title: firstDay.tripConfig.title,
-          days: firstDay.tripConfig.days,
-          lunchTime: firstDay.tripConfig.lunchTime,
-          dinnerTime: firstDay.tripConfig.dinnerTime,
-          transportType: allStops[0]?.transportType ?? "walk",
-          travelRegion: firstDay.tripConfig.travelRegion ?? "korea",
-          startPoint: firstDay.tripConfig.startPoint,
-        });
+        setTripForm(createSetupTripForm(
+          translate("setup.defaultTitle"), firstDay.tripConfig, allStops[0]?.transportType,
+        ));
         setPlannedStops(allStops.map((stop) => ({ ...stop, visitTimeMode: "auto" })));
-        setOriginalStops(allStops.map(({ id, dayNumber }) => ({ id, dayNumber })));
+        setSavedSegments(allDetails.flatMap(({ routeSegments }) => routeSegments));
+        setUnscheduledIds(firstDay.unscheduled?.stopIds ?? []);
         setLoadedTripId(editingTripId);
         setStopForm(createDefaultStopForm());
         setJourneyPointQuery(firstDay.tripConfig.startPoint?.name ?? "");
@@ -674,6 +653,11 @@ export function SetupPage() {
   }
 
   async function handleOptimize() {
+    if (submitting || loadingTrip || (editingTripId && editingTripId !== loadedTripId)) return;
+    if (!tripForm.startDate) {
+      setOptimizeError(t("setup.needStartDate"));
+      return;
+    }
     if (editingStopId || stopForm.name.trim()) {
       setOptimizeError(t(editingStopId ? "setup.pendingStopEdit" : "setup.pendingNewStop"));
       return;
@@ -692,48 +676,11 @@ export function SetupPage() {
     setOptimizeError("");
 
     try {
-      let tripId = editingTripId;
       const destination = deriveTripDestination(tripForm, sortedStops);
-
-      if (tripId) {
-        await updateTrip(tripId, {
-          title: tripForm.title.trim(),
-          destination,
-          startDate: new Date().toISOString().slice(0, 10),
-          days: tripForm.days,
-          lunchTime: tripForm.lunchTime,
-          dinnerTime: tripForm.dinnerTime,
-          tags: [],
-          travelRegion: tripForm.travelRegion,
-          startPoint: tripForm.startPoint,
-          endPoint: null,
-        });
-
-        for (const stop of originalStops) {
-          // Removing a trip day already cascades to its stops.
-          if ((stop.dayNumber ?? 1) <= tripForm.days) {
-            await deleteTripStop(tripId, stop.id, 1);
-          }
-        }
-      } else {
-        const created = await createTrip({
-          title: tripForm.title.trim(),
-          destination,
-          startDate: new Date().toISOString().slice(0, 10),
-          days: tripForm.days,
-          lunchTime: tripForm.lunchTime,
-          dinnerTime: tripForm.dinnerTime,
-          tags: [],
-          travelRegion: tripForm.travelRegion,
-          startPoint: tripForm.startPoint,
-          endPoint: null,
-        });
-
-        tripId = created.trip.trip.id;
-      }
-
-      for (const [index, stop] of sortedStops.entries()) {
-        await createTripStop(tripId, {
+      const payload = {
+        ...buildSetupTripPayload(tripForm, destination),
+        stops: sortedStops.map((stop, index) => ({
+          id: stop.id,
           ...toStopDayPayload(stop, tripForm.days),
           name: stop.name,
           categoryKey: stop.categoryKey,
@@ -754,8 +701,14 @@ export function SetupPage() {
           websiteUrl: stop.websiteUrl,
           providerUrl: stop.providerUrl,
           openingHours: stop.openingHours,
-        });
-      }
+        })),
+      };
+      const existingTripId = editingTripId ?? createdDraftId.current;
+      const saved = existingTripId
+        ? await updateTrip(existingTripId, payload)
+        : await createTrip(payload);
+      const tripId = saved.trip.trip.id;
+      if (!editingTripId) createdDraftId.current = tripId;
 
       await optimizeTrip(tripId, 1);
       navigate(`/planner?tripId=${tripId}&day=1`);
@@ -767,7 +720,7 @@ export function SetupPage() {
   }
 
   return (
-    <div className="single-column-page">
+    <div className="single-column-page setup-page">
       <PageHeader
         eyebrow={isEditMode ? t("setup.eyebrowEdit") : t("setup.eyebrowNew")}
         title={isEditMode ? t("setup.titleEdit") : t("setup.titleNew")}
@@ -819,12 +772,24 @@ export function SetupPage() {
           </div>
 
           <div className="planner-form planner-form--two-column">
-            <label className="planner-field">
+            <label className="planner-field setup-page__title-field">
               <span>{t("setup.tripTitle")}</span>
               <input
                 value={tripForm.title}
                 onChange={(event) =>
                   setTripForm((current) => ({ ...current, title: event.target.value }))
+                }
+              />
+            </label>
+
+            <label className="planner-field">
+              <span>{t("setup.startDate")}</span>
+              <input
+                type="date"
+                required
+                value={tripForm.startDate}
+                onChange={(event) =>
+                  setTripForm((current) => ({ ...current, startDate: event.target.value }))
                 }
               />
             </label>
@@ -1146,34 +1111,44 @@ export function SetupPage() {
               </div>
             ) : (
               <div className="setup-day-groups">
-                {[...stopsByDay].map(([day, stops]) => (
-                  <section key={day ?? "auto"} className="setup-day-group">
-                    <div className="planner-section-title">
-                      <h3>{day === undefined ? t("setup.automaticDayGroup") : t("setup.dayN", { day })}</h3>
-                      <span className="planner-muted">{t("planner.placeCount", { count: stops.length })}</span>
-                    </div>
-                    {stops.map((stop, index) => (
-                      <TimelineStopCard
-                        key={stop.id}
-                        stop={stop}
-                        index={index + 1}
-                        last={index === stops.length - 1}
-                        editing={editingStopId === stop.id}
-                        onEdit={handleEditStop}
-                        onDelete={handleDeleteStop}
-                      >
-                        <StopDayChips stop={stop} days={dayNumbers} onChange={(day) => handleStopDayChange(stop.id, day)} />
-                      </TimelineStopCard>
-                    ))}
-                  </section>
-                ))}
+                {[...stopsByDay].map(([day, stops]) => {
+                  const legs = buildTimelineLegs(stops, savedSegments, [], unscheduledIds);
+                  return (
+                    <section key={day ?? "auto"} className="setup-day-group">
+                      <div className="planner-section-title">
+                        <h3>{day === undefined ? t("setup.automaticDayGroup") : t("setup.dayN", { day })}</h3>
+                        <span className="planner-muted">{t("planner.placeCount", { count: stops.length })}</span>
+                      </div>
+                      {stops.map((stop, index) => (
+                        <TimelineStopCard
+                          key={stop.id}
+                          stop={stop}
+                          index={index + 1}
+                          last={index === stops.length - 1}
+                          moveMinutes={legs[index].travelMinutes}
+                          unscheduled={unscheduledIds.includes(stop.id)}
+                          editing={editingStopId === stop.id}
+                          onEdit={handleEditStop}
+                          onDelete={handleDeleteStop}
+                        >
+                          <StopDayChips stop={stop} days={dayNumbers} onChange={(day) => handleStopDayChange(stop.id, day)} />
+                        </TimelineStopCard>
+                      ))}
+                    </section>
+                  );
+                })}
               </div>
             )}
 
-            {optimizeError ? <p className="form-feedback form-feedback--error" role="alert">{optimizeError}</p> : null}
             <div className="setup-builder__footer">
-              <button className="button button--primary" onClick={handleOptimize} disabled={submitting || loadingTrip}>
-                {t("setup.optimize")}
+              {optimizeError ? <p className="form-feedback form-feedback--error" role="alert">{optimizeError}</p> : null}
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={handleOptimize}
+                disabled={submitting || loadingTrip || Boolean(editingTripId && editingTripId !== loadedTripId)}
+              >
+                {t(submitting ? "setup.optimizing" : "setup.optimize")}
                 <ArrowRight size={16} />
               </button>
             </div>

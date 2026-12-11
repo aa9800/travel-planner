@@ -34,17 +34,20 @@ export function buildTimelineLegs(
     note.noteKind === "wait" && note.stopId ? [[note.stopId, note] as const] : [],
   ));
   const unscheduled = new Set(unscheduledIds);
+  const visits = stops.filter((stop) => !unscheduled.has(stop.id));
+  const visitIndices = new Map(visits.map((stop, index) => [stop.id, index]));
 
-  return stops.map((stop, index) => {
-    const previous = stops[index - 1];
-    const next = stops[index + 1];
-    const incoming = segmentsById.get(`${previous?.id ?? "start"}-${stop.id}`);
+  return stops.map((stop) => {
+    const visitIndex = visitIndices.get(stop.id);
+    const previous = visitIndex === undefined ? undefined : visits[visitIndex - 1];
+    const next = visitIndex === undefined ? undefined : visits[visitIndex + 1];
+    const incoming = visitIndex === undefined ? undefined : segmentsById.get(`${previous?.id ?? "start"}-${stop.id}`);
     const segment = next ? segmentsById.get(`${stop.id}-${next.id}`) : undefined;
     const parkAndWalk = incoming?.mode === "car" && segment?.mode === "walk";
-    const travelMinutes = segment?.travelMinutes ?? next?.travelMinutes ?? 0;
+    const travelMinutes = segment?.travelMinutes ?? next?.travelMinutes ?? null;
     let freeTime: TimelineFreeTime | null = null;
 
-    if (next && !unscheduled.has(stop.id) && !unscheduled.has(next.id) && travelMinutes >= 0) {
+    if (next && travelMinutes !== null && travelMinutes >= 0) {
       const departure = stop.departureTime
         ? parseTimeToMinutes(stop.departureTime)
         : parseTimeToMinutes(stop.time) + stop.stayMinutes;

@@ -1,5 +1,5 @@
 import { buildInitialState } from "./construct.js";
-import { anneal, descend, repairFeasibility } from "./localSearch.js";
+import { anneal, descend, removeInfeasibleVisits, repairFeasibility } from "./localSearch.js";
 import { buildMealSlots } from "./meals.js";
 import { buildModel } from "./model.js";
 import { buildNotes } from "./notes.js";
@@ -37,7 +37,21 @@ export function scheduleTrip(input) {
   state = anneal(model, evaluator, state, random);
   state = descend(model, evaluator, state);
   state = repairFeasibility(model, evaluator, state);
+  return buildSchedule(model, state);
+}
 
+export function scheduleOrderedTrip(input, orderedStopIdsByDay) {
+  const model = buildModel(input);
+  const indexById = new Map(model.places.map(({ id, index }) => [id, index]));
+  const days = orderedStopIdsByDay.map((ids) => ids.map((id) => indexById.get(id)));
+  const scheduled = new Set(days.flat());
+  const pool = model.places.filter(({ index }) => !scheduled.has(index)).map(({ index }) => index);
+  const evaluator = createEvaluator(model, buildMealSlots(model));
+  const state = evaluator.createState(days, pool);
+  return buildSchedule(model, removeInfeasibleVisits(model, evaluator, state));
+}
+
+function buildSchedule(model, state) {
   const score = {
     travelMinutes: 0,
     walkKm: 0,

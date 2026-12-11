@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAuth } from "../auth/auth.middleware.js";
+import { reorderTripRoute } from "./realisticPipeline.js";
 import { optimizeTripRoute } from "./trips.optimizer.js";
 import {
   createTrip,
@@ -50,13 +51,9 @@ tripsRouter.post("/:tripId/reorder", async (req, res, next) => {
     const dayNumber = Number(req.body?.dayNumber ?? 1);
     const stopIds = Array.isArray(req.body?.stopIds)
       ? req.body.stopIds.map((id) => String(id))
-      : [];
+      : null;
 
-    const optimized = await optimizeTripRoute(req.auth.userId, req.params.tripId, {
-      manualOrderByDay: {
-        [String(dayNumber)]: stopIds,
-      },
-    });
+    const optimized = await reorderTripRoute(req.auth.userId, req.params.tripId, dayNumber, stopIds);
 
     if (!optimized) {
       res.status(404).json({ message: "재정렬할 일정을 찾을 수 없습니다." });
