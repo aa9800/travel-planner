@@ -1,0 +1,221 @@
+{
+ "gate": {
+  "planned": 306,
+  "valid": 306,
+  "invalidOld": 0,
+  "invalidNew": 0,
+  "ok": true
+ },
+ "invalid": {
+  "old": [],
+  "new": []
+ },
+ "controls": {
+  "aaMismatch": 0,
+  "randomInput": {
+   "n": 153,
+   "oldLongerThanInput": 0,
+   "newLongerThanInput": 0
+  },
+  "arrangedInput": {
+   "n": 153,
+   "oldLongerThanInput": 59,
+   "newLongerThanInput": 0,
+   "medianOldVsInput": 0,
+   "medianNewVsInput": 0
+  }
+ },
+ "A1": {
+  "medianRel": 0,
+  "oneSided95Upper": 0,
+  "ci95": [
+   0,
+   0
+  ],
+  "wilcoxon": {
+   "n": 179,
+   "Wplus": 3414.5,
+   "p": 1.1692737280392185e-11,
+   "exact": false
+  },
+  "pass": false
+ },
+ "A2": {
+  "shareWithin1pctOfPlanned": 0.8496732026143791,
+  "p95Rel": 0.14125460699418638,
+  "maxRel": 0.6629838258479528,
+  "pass": false
+ },
+ "A3": {
+  "n": 198,
+  "medianDiff": 0,
+  "worseShare": 0,
+  "betterShare": 0.4696969696969697,
+  "pass": true
+ },
+ "wtl": {
+  "newShorter": 131,
+  "tie": 127,
+  "newLonger": 48
+ },
+ "kept": {
+  "newKeptInput": 66,
+  "oldKeptInput": 31,
+  "newKeptInputRandom": 0
+ },
+ "totalsKm": {
+  "input": 15300.7,
+  "old": 7981.2,
+  "new": 7599.2
+ },
+ "runtimeMs": {
+  "old": {
+   "median": 4.0949235,
+   "p95": 5.86679
+  },
+  "new": {
+   "median": 3.8180674999999997,
+   "p95": 5.409095
+  }
+ },
+ "byFactor": {
+  "stops=4": {
+   "n": 36,
+   "medianRel": 0,
+   "newShorter": 8,
+   "newLonger": 3
+  },
+  "days=1": {
+   "n": 108,
+   "medianRel": 0,
+   "newShorter": 8,
+   "newLonger": 5
+  },
+  "mode=car": {
+   "n": 102,
+   "medianRel": 0,
+   "newShorter": 49,
+   "newLonger": 20
+  },
+  "input=random": {
+   "n": 153,
+   "medianRel": 0,
+   "newShorter": 56,
+   "newLonger": 36
+  },
+  "start=false": {
+   "n": 156,
+   "medianRel": 0,
+   "newShorter": 75,
+   "newLonger": 24
+  },
+  "input=arranged": {
+   "n": 153,
+   "medianRel": 0,
+   "newShorter": 75,
+   "newLonger": 12
+  },
+  "mode=subway": {
+   "n": 102,
+   "medianRel": 0,
+   "newShorter": 41,
+   "newLonger": 14
+  },
+  "mode=walk": {
+   "n": 102,
+   "medianRel": 0,
+   "newShorter": 41,
+   "newLonger": 14
+  },
+  "start=true": {
+   "n": 150,
+   "medianRel": 0,
+   "newShorter": 56,
+   "newLonger": 24
+  },
+  "days=2": {
+   "n": 108,
+   "medianRel": 0,
+   "newShorter": 39,
+   "newLonger": 37
+  },
+  "stops=6": {
+   "n": 54,
+   "medianRel": 0,
+   "newShorter": 20,
+   "newLonger": 5
+  },
+  "days=3": {
+   "n": 90,
+   "medianRel": -0.1505,
+   "newShorter": 84,
+   "newLonger": 6
+  },
+  "stops=9": {
+   "n": 54,
+   "medianRel": -0.0059,
+   "newShorter": 28,
+   "newLonger": 6
+  },
+  "stops=12": {
+   "n": 54,
+   "medianRel": 0,
+   "newShorter": 22,
+   "newLonger": 10
+  },
+  "stops=16": {
+   "n": 54,
+   "medianRel": -0.007,
+   "newShorter": 27,
+   "newLonger": 10
+  },
+  "stops=20": {
+   "n": 54,
+   "medianRel": 0,
+   "newShorter": 26,
+   "newLonger": 14
+  }
+ },
+ "worst": [
+  {
+   "id": 800229,
+   "stops": 16,
+   "days": 2,
+   "mode": "car",
+   "input": "random",
+   "rel": 0.663
+  },
+  {
+   "id": 800231,
+   "stops": 16,
+   "days": 2,
+   "mode": "subway",
+   "input": "random",
+   "rel": 0.648
+  },
+  {
+   "id": 800233,
+   "stops": 16,
+   "days": 2,
+   "mode": "walk",
+   "input": "random",
+   "rel": 0.648
+  },
+  {
+   "id": 800121,
+   "stops": 9,
+   "days": 2,
+   "mode": "car",
+   "input": "random",
+   "rel": 0.464
+  },
+  {
+   "id": 800123,
+   "stops": 9,
+   "days": 2,
+   "mode": "subway",
+   "input": "random",
+   "rel": 0.46
+  }
+ ]
+}

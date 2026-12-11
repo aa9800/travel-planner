@@ -1,0 +1,119 @@
+{
+ "64F5JuWBVis": {
+  "A": 63,
+  "B": 66,
+  "both": 62,
+  "singleKept": [
+   "A:로얄호텔 라운지",
+   "B:돈가스 거리",
+   "B:로얄호텔",
+   "B:명동",
+   "B:마포"
+  ],
+  "singleDropped": [],
+  "agreement": 0.961
+ },
+ "AgrgPlmfmyw": {
+  "A": 8,
+  "B": 10,
+  "both": 6,
+  "singleKept": [
+   "A:새로운 어린 왕자 전망대",
+   "A:울롱고",
+   "B:스카이 캡슐",
+   "B:비치 트레인",
+   "B:Songdo cable car",
+   "B:어린 왕자 전망대"
+  ],
+  "singleDropped": [],
+  "agreement": 0.667
+ },
+ "bGHQrPGEi5c": {
+  "A": 19,
+  "B": 15,
+  "both": 15,
+  "singleKept": [
+   "A:투티에",
+   "A:지하상가 1번 출구",
+   "A:조계사",
+   "A:명동"
+  ],
+  "singleDropped": [],
+  "agreement": 0.882
+ },
+ "FHymFD5HC9s": {
+  "A": 24,
+  "B": 23,
+  "both": 22,
+  "singleKept": [
+   "A:도쿄 모노레일",
+   "A:니니",
+   "B:니니로"
+  ],
+  "singleDropped": [],
+  "agreement": 0.936
+ },
+ "TLTEw_DzmlE": {
+  "A": 13,
+  "B": 13,
+  "both": 12,
+  "singleKept": [
+   "A:한국 전통 음악 박물관",
+   "B:세븐일레븐"
+  ],
+  "singleDropped": [],
+  "agreement": 0.923
+ },
+ "OQrux86ZnwY": {
+  "A": 9,
+  "B": 9,
+  "both": 9,
+  "singleKept": [],
+  "singleDropped": [],
+  "agreement": 1
+ },
+ "qixDTptkwvg": {
+  "A": 9,
+  "B": 8,
+  "both": 8,
+  "singleKept": [
+   "A:أونيتسوكا تايجر"
+  ],
+  "singleDropped": [],
+  "agreement": 0.941
+ },
+ "_N3stlPih4U": {
+  "A": 43,
+  "B": 42,
+  "both": 42,
+  "singleKept": [
+   "A:광안리"
+  ],
+  "singleDropped": [],
+  "agreement": 0.988
+ },
+ "nXgT5av9wXI": {
+  "A": 12,
+  "B": 17,
+  "both": 11,
+  "singleKept": [
+   "A:전포거리",
+   "B:AtoZ",
+   "B:광안리",
+   "B:이태원",
+   "B:해방촌",
+   "B:명동",
+   "B:고더샵"
+  ],
+  "singleDropped": [],
+  "agreement": 0.759
+ },
+ "_uaLI7-UzJg": {
+  "A": 26,
+  "B": 26,
+  "both": 26,
+  "singleKept": [],
+  "singleDropped": [],
+  "agreement": 1
+ }
+}
