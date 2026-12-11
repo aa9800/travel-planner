@@ -1,5 +1,6 @@
 // Normalises scheduleTrip input into index-based arrays used by simulation and search.
 import { DEFAULT_MAX_WALK_KM, DEFAULT_PREFS, DEFAULT_STAY_MINUTES } from "./constants.js";
+import { mealFitFor } from "./meals.js";
 import { buildWeekdayIntervals } from "./openingHours.js";
 
 const CATEGORY_MEAL_FIT = {
@@ -7,8 +8,6 @@ const CATEGORY_MEAL_FIT = {
   cafe: ["dessert"],
 };
 
-const LUNCH_FITS = new Set(["lunch", "brunch"]);
-const DINNER_FITS = new Set(["dinner"]);
 const MEAL_ONLY_FITS = new Set(["breakfast", "brunch", "lunch", "dinner"]);
 
 function resolveMealFit(stop) {
@@ -31,6 +30,7 @@ function resolveStayMinutes(stop) {
 
 function buildPlace(stop, index, days) {
   const mealFit = resolveMealFit(stop);
+  const canWaitForLunch = mealFitFor(mealFit, stop.categoryKey, "lunch");
   const fixedDay = Number(stop.fixedDay);
   const hasFixedDay = Number.isInteger(fixedDay) && fixedDay >= 1 && fixedDay <= days.length;
   const stay = resolveStayMinutes(stop);
@@ -55,9 +55,11 @@ function buildPlace(stop, index, days) {
     intervals,
     allowedDays,
     allowedDayCount: allowedDays.filter(Boolean).length,
-    fitsLunch: mealFit.some((fit) => LUNCH_FITS.has(fit)),
-    fitsDinner: mealFit.some((fit) => DINNER_FITS.has(fit)),
+    canWaitForLunch,
+    fitsLunch: canWaitForLunch || mealFit.includes("brunch"),
+    fitsDinner: mealFitFor(mealFit, stop.categoryKey, "dinner"),
     fitsBreakfast: mealFit.includes("breakfast"),
+    isBar: mealFit.includes("bar"),
     isRest: stop.categoryKey === "cafe" || mealFit.includes("dessert"),
     isRestaurant: stop.categoryKey === "restaurant",
     // Restaurant-like places that only make sense as a meal.

@@ -1,20 +1,23 @@
 // Timeline simulation of one day: arrival, departure, travel and walking for an ordered stop list.
-import { MAX_WAIT_FOR_OPENING_MINUTES } from "./constants.js";
+import { LUNCH_WINDOW, MAX_WAIT_FOR_OPENING_MINUTES } from "./constants.js";
+import { inWindow, mealWaitStart, mealWindow } from "./meals.js";
 import { earliestVisitStart } from "./openingHours.js";
 
 // order: place indices; anchor: matrix index the day starts from, or -1 (start at the first stop).
-// Visits wait for opening time when early; a visit that cannot fit opening hours is marked closed.
+// Visits can wait for a meal window or opening time. A visit outside opening hours is marked closed.
 export function simulateDay(model, dayIndex, order, anchor) {
   const day = model.days[dayIndex];
-  const { places, minutes, km, walkKm: walkTable } = model;
+  const { places, minutes, km, walkKm: walkTable, prefs } = model;
   const count = order.length;
   const visits = new Array(count);
+  const lunchWindow = mealWindow(prefs.lunchMinute, LUNCH_WINDOW);
   let clock = day.startMinute;
   let previous = anchor;
   let travelMinutes = 0;
   let walkKm = 0;
   let waitMinutes = 0;
   let closedVisits = 0;
+  let hasLunch = false;
 
   for (let position = 0; position < count; position += 1) {
     const place = places[order[position]];
@@ -29,12 +32,21 @@ export function simulateDay(model, dayIndex, order, anchor) {
     }
     const reached = clock + legMinutes;
     const intervals = place.intervals === null ? null : place.intervals[day.weekday];
-    const { start, closed } = earliestVisitStart(
-      intervals,
+    const canTakeDinnerBreak =
+      position > 0 && position === count - 1 && (hasLunch || reached >= lunchWindow.end);
+    const mealStart = mealWaitStart(
       reached,
       place.stay,
-      MAX_WAIT_FOR_OPENING_MINUTES,
+      intervals,
+      day.endMinute,
+      place.canWaitForLunch ? prefs.lunchMinute : null,
+      place.fitsDinner ? prefs.dinnerMinute : null,
+      canTakeDinnerBreak,
     );
+    const { start, closed } =
+      mealStart === null
+        ? earliestVisitStart(intervals, reached, place.stay, MAX_WAIT_FOR_OPENING_MINUTES)
+        : { start: mealStart, closed: false };
     const wait = start - reached;
     visits[position] = {
       placeIndex: order[position],
@@ -43,12 +55,14 @@ export function simulateDay(model, dayIndex, order, anchor) {
       travelMinutes: legMinutes,
       km: legKm,
       wait,
+      isMealWait: mealStart !== null,
       closed,
     };
     travelMinutes += legMinutes;
     walkKm += legWalkKm;
     waitMinutes += wait;
     if (closed) closedVisits += 1;
+    if (!closed && place.fitsLunch && inWindow(start, lunchWindow)) hasLunch = true;
     clock = start + place.stay;
     previous = target;
   }

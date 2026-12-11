@@ -63,6 +63,8 @@ export const serverMessagesEn: Record<string, string> = {
   "저장할 일정을 찾을 수 없습니다.": "Couldn't find the trip to save.",
   "저장할 커뮤니티 루트를 찾을 수 없습니다.": "Couldn't find the community route to save.",
   "최적화할 일정을 찾을 수 없습니다.": "Couldn't find the trip to optimize.",
+  "방문 시간을 배정하지 못한 장소를 원래 일차 끝에 보관했습니다.":
+    "Places that couldn't be scheduled were kept at the end of their original day.",
   "커뮤니티 루트를 찾을 수 없습니다.": "Couldn't find that community route.",
   "사용자 정보를 찾지 못했습니다.": "Couldn't find your account.",
 
