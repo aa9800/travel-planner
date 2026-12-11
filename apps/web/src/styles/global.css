@@ -1667,6 +1667,23 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.timeline-stop__free-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0 0 8px;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.timeline-stop__free-time svg {
+  flex: none;
+  align-self: start;
+  margin-top: 3px;
+}
+
 .planner-canvas {
   position: relative;
   height: clamp(480px, calc(100vh - 220px), 680px);

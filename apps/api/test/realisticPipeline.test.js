@@ -182,6 +182,14 @@ test("realistic pipeline saves reassigned dates, visits, unplaced stops and brie
   const detail = await getTripDetail(5, 99, 2);
   assert.equal(detail.tripConfig.startPoint.name, sundayStop.name);
   assert.deepEqual(detail.insights, []);
+  assert.ok(detail.briefingNotes.every(({ kind, day }) => kind === "briefing" && day === 2));
+  assert.deepEqual(detail.briefingNotes.find(({ noteKind }) => noteKind === "meal")?.details, {
+    placeName: "장소 205", meal: "lunch", time: "12:15",
+  });
+  assert.deepEqual(detail.briefingNotes.find(({ noteKind }) => noteKind === "closed_day")?.details, {
+    placeName: "장소 201", closedWeekdays: [6],
+  });
+  assert.deepEqual(detail.unscheduled.stopNames, ["장소 203", "장소 204"]);
   assert.deepEqual(calls.find(({ sql }) => /td.day_number < \?/.test(sql)).params, [99, 2, "203", "204"]);
 });
 

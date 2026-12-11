@@ -469,6 +469,9 @@ test("waits 90 minutes for a dinner window, including when the restaurant opens 
     result.notes.find(({ kind }) => kind === "wait")?.message,
     "dinner 식사 시간(17:30)까지 90분 대기",
   );
+  assert.deepEqual(result.notes.find(({ kind }) => kind === "wait")?.details, {
+    placeName: "dinner", time: "17:30", minutes: 90, reason: "dinner",
+  });
 });
 
 test("meal waiting uses the scorecard tags, the raw arrival and the available visit interval", () => {

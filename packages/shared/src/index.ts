@@ -56,6 +56,7 @@ export type PlannerStop = {
   providerUrl?: string;
   openingHours?: string[];
   time: string;
+  departureTime?: string;
   congestion: number;
   stayMinutes: number;
   travelMinutes: number;

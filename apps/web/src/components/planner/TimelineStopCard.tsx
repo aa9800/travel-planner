@@ -1,9 +1,10 @@
 import { useLanguage, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties } from "react";
-import { Navigation, PencilLine, Trash2 } from "lucide-react";
+import { Clock3, Navigation, PencilLine, Trash2 } from "lucide-react";
 import type { PlannerStop } from "@travel/shared";
 import type { DayAccent } from "@/lib/dayAccent";
 import { formatDuration } from "@/lib/duration";
+import type { TimelineFreeTime } from "@/lib/plannerTimeline";
 
 type TimelineStopCardProps = {
   stop: PlannerStop;
@@ -11,6 +12,7 @@ type TimelineStopCardProps = {
   last: boolean;
   moveModeLabel?: string | null;
   moveMinutes?: number;
+  freeTime?: TimelineFreeTime | null;
   parkingHint?: string | null;
   accent?: DayAccent | null;
   onEdit?: (stop: PlannerStop) => void;
@@ -32,6 +34,7 @@ export function TimelineStopCard({
   last,
   moveModeLabel = null,
   moveMinutes = stop.travelMinutes,
+  freeTime = null,
   parkingHint = null,
   accent = null,
   onEdit,
@@ -140,6 +143,14 @@ export function TimelineStopCard({
           <Navigation size={12} />
           {moveModeLabel ? `${moveModeLabel} · ` : ""}
           {t("planner.move", { duration: formatDuration(moveMinutes, lang) })}
+        </div>
+      ) : null}
+      {!last && freeTime ? (
+        <div className="timeline-stop__free-time">
+          <Clock3 size={12} aria-hidden="true" />
+          <span>{t(freeTime.meal ? `planner.freeTime.${freeTime.meal}` : "planner.freeTime", {
+            duration: formatDuration(freeTime.minutes, lang),
+          })}</span>
         </div>
       ) : null}
     </div>

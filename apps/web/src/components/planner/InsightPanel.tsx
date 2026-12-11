@@ -1,20 +1,21 @@
 import { useLanguage, useT } from "@/i18n/LanguageProvider";
-import type { MessageKey } from "@/i18n/ko";
 import type { ReactNode } from "react";
-import { Flag, MapPin, Route, Timer } from "lucide-react";
+import { Flag, MapPin, Route, Timer, Info } from "lucide-react";
 import { formatDuration } from "@/lib/duration";
-import type { RouteBriefing } from "@/lib/routeBriefing";
+import { buildServerBriefingLines, type BriefingLineContent, type RouteBriefing } from "@/lib/routeBriefing";
+import type { PlannerBriefingNote, PlannerUnscheduled } from "@/lib/tripsApi";
 
 type InsightPanelProps = {
   briefing: RouteBriefing;
   dayNumber: number;
+  notes?: PlannerBriefingNote[];
+  unscheduled?: PlannerUnscheduled | null;
 };
 
 type BriefingLine = {
   key: string;
   icon: ReactNode;
-  message: MessageKey;
-  params: Record<string, string | number>;
+  content: BriefingLineContent;
 };
 
 /** Fill a message template, wrapping each filled-in value in <strong> so the numbers stand out. */
@@ -24,7 +25,7 @@ function emphasize(template: string, params: Record<string, string | number>) {
   );
 }
 
-export function InsightPanel({ briefing, dayNumber }: InsightPanelProps) {
+export function InsightPanel({ briefing, dayNumber, notes = [], unscheduled }: InsightPanelProps) {
   const t = useT();
   const [lang] = useLanguage();
   const lines: BriefingLine[] = [];
@@ -33,26 +34,29 @@ export function InsightPanel({ briefing, dayNumber }: InsightPanelProps) {
     lines.push({
       key: "start",
       icon: <Flag size={15} />,
-      message: briefing.start.carriedOver ? "planner.briefing.carryOver" : "planner.briefing.start",
-      params: { name: briefing.start.name },
+      content: {
+        key: briefing.start.carriedOver ? "planner.briefing.carryOver" : "planner.briefing.start",
+        params: { name: briefing.start.name },
+      },
     });
   }
 
   lines.push({
     key: "stops",
     icon: <MapPin size={15} />,
-    message: "planner.briefing.stops",
-    params: { count: briefing.stopCount },
+    content: { key: "planner.briefing.stops", params: { count: briefing.stopCount } },
   });
 
   if (briefing.travel) {
     lines.push({
       key: "travel",
       icon: <Route size={15} />,
-      message: "planner.briefing.travel",
-      params: {
-        km: briefing.travel.distanceKm.toFixed(1),
-        duration: formatDuration(briefing.travel.minutes, lang),
+      content: {
+        key: "planner.briefing.travel",
+        params: {
+          km: briefing.travel.distanceKm.toFixed(1),
+          duration: formatDuration(briefing.travel.minutes, lang),
+        },
       },
     });
   }
@@ -61,23 +65,29 @@ export function InsightPanel({ briefing, dayNumber }: InsightPanelProps) {
     lines.push({
       key: "longest",
       icon: <Timer size={15} />,
-      message: "planner.briefing.longest",
-      params: {
-        label: briefing.longestLeg.label,
-        km: briefing.longestLeg.distanceKm.toFixed(1),
-        duration: formatDuration(briefing.longestLeg.minutes, lang),
+      content: {
+        key: "planner.briefing.longest",
+        params: {
+          label: briefing.longestLeg.label,
+          km: briefing.longestLeg.distanceKm.toFixed(1),
+          duration: formatDuration(briefing.longestLeg.minutes, lang),
+        },
       },
     });
+  }
+
+  for (const [index, content] of buildServerBriefingLines(notes, unscheduled, lang).entries()) {
+    lines.push({ key: `note-${index}`, icon: <Info size={15} />, content });
   }
 
   return (
     <section className="insight-panel" aria-labelledby="route-briefing-title">
       <h3 id="route-briefing-title">{t("planner.insight.title", { day: dayNumber })}</h3>
       <ul className="insight-panel__list">
-        {lines.map((line) => (
-          <li key={line.key} className="insight-card">
-            <span className="insight-card__icon" aria-hidden="true">{line.icon}</span>
-            <p>{emphasize(t(line.message), line.params)}</p>
+        {lines.map(({ key, icon, content }) => (
+          <li key={key} className="insight-card">
+            <span className="insight-card__icon" aria-hidden="true">{icon}</span>
+            <p>{"text" in content ? content.text : emphasize(t(content.key), content.params)}</p>
           </li>
         ))}
       </ul>

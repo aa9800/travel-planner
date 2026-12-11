@@ -1,5 +1,11 @@
+/// <reference lib="es2021.intl" />
+
 import type { PlannerStop } from "@travel/shared";
-import type { PlannerRouteSegment, TripLocationPoint } from "@/lib/tripsApi";
+import type { Language, TranslateParams } from "@/i18n/LanguageProvider";
+import type { PlannerBriefingNote, PlannerRouteSegment, PlannerUnscheduled, TripLocationPoint } from "@/lib/tripsApi";
+import { en } from "../i18n/en.ts";
+import { ko, type MessageKey } from "../i18n/ko.ts";
+import { formatDuration } from "./duration.ts";
 
 export type RouteBriefing = {
   stopCount: number;
@@ -18,6 +24,8 @@ type RouteBriefingInput = {
 };
 
 const toNumber = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const MONDAY_UTC = Date.UTC(2024, 0, 1);
+const DAY_MS = 86_400_000;
 
 /** Facts about one day's route, computed only from data the planner already has. */
 export function buildRouteBriefing({
@@ -58,4 +66,65 @@ export function buildRouteBriefing({
     longestLeg,
     start: startPoint?.name ? { name: startPoint.name, carriedOver } : null,
   };
+}
+
+export type BriefingLineContent = { key: MessageKey; params: TranslateParams } | { text: string };
+
+export function buildServerBriefingLines(
+  notes: readonly PlannerBriefingNote[],
+  unscheduled: PlannerUnscheduled | null | undefined,
+  lang: Language,
+): BriefingLineContent[] {
+  const dictionary = lang === "ko" ? ko : en;
+  const list = new Intl.ListFormat(lang);
+  const weekday = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" });
+  const lines = notes.map((note): BriefingLineContent => {
+    const { details, noteKind, message } = note;
+    if (!details) return { text: message };
+
+    switch (noteKind) {
+      case "meal":
+        return {
+          key: "planner.briefing.meal",
+          params: {
+            name: details.placeName,
+            time: details.time,
+            meal: dictionary[`planner.briefing.${details.meal}`],
+          },
+        };
+      case "meal_missing":
+        return { key: "planner.briefing.mealMissing", params: { count: details.count } };
+      case "wait": {
+        const { placeName: name, time, minutes, reason } = details;
+        const params = { name, time, duration: formatDuration(minutes, lang) };
+        return reason === "opening"
+          ? { key: "planner.briefing.waitOpening", params }
+          : {
+              key: "planner.briefing.waitMeal",
+              params: { ...params, meal: dictionary[`planner.briefing.${reason}`].toLowerCase() },
+            };
+      }
+      case "closed_day":
+        return {
+          key: "planner.briefing.closedDay",
+          params: {
+            name: details.placeName,
+            day: note.day,
+            weekdays: list.format(details.closedWeekdays.map((day) => weekday.format(MONDAY_UTC + day * DAY_MS))),
+          },
+        };
+      case "walk":
+        return { key: "planner.briefing.walk", params: { km: details.km.toFixed(1) } };
+      default:
+        return { text: message };
+    }
+  });
+
+  if (unscheduled?.stopIds.length) {
+    lines.push(unscheduled.stopNames?.length === unscheduled.stopIds.length
+      ? { key: "planner.briefing.unscheduled", params: { names: list.format(unscheduled.stopNames) } }
+      : { key: "planner.briefing.unscheduledCount", params: { count: unscheduled.stopIds.length } });
+  }
+
+  return lines;
 }
