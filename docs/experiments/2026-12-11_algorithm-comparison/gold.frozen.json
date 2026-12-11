@@ -51,13 +51,6 @@
    "both": true
   },
   {
-   "name": "서울타워",
-   "variants": [
-    "Namsan Seoul Tower"
-   ],
-   "both": true
-  },
-  {
    "name": "성수동",
    "variants": [
     "성수"
@@ -244,20 +237,6 @@
    "both": true
   },
   {
-   "name": "nez",
-   "variants": [
-    "네즈"
-   ],
-   "both": true
-  },
-  {
-   "name": "onlaeng",
-   "variants": [
-    "온랭"
-   ],
-   "both": true
-  },
-  {
    "name": "ettorah",
    "variants": [],
    "both": true
@@ -338,6 +317,27 @@
    "both": true
   },
   {
+   "name": "서울타워",
+   "variants": [
+    "Namsan Seoul Tower"
+   ],
+   "both": true
+  },
+  {
+   "name": "nez",
+   "variants": [
+    "네즈"
+   ],
+   "both": true
+  },
+  {
+   "name": "onlaeng",
+   "variants": [
+    "온랭"
+   ],
+   "both": true
+  },
+  {
    "name": "돈가스 거리",
    "variants": [],
    "both": false,
@@ -383,13 +383,6 @@
    "both": true
   },
   {
-   "name": "홍용아",
-   "variants": [
-    "Haedong Yonggungsa Temple"
-   ],
-   "both": true
-  },
-  {
    "name": "송도",
    "variants": [
     "Songdo Beach",
@@ -406,6 +399,13 @@
    "name": "가몬",
    "variants": [
     "Gamcheon Culture Village"
+   ],
+   "both": true
+  },
+  {
+   "name": "홍용아",
+   "variants": [
+    "Haedong Yonggungsa Temple"
    ],
    "both": true
   },
@@ -589,14 +589,6 @@
    "both": true
   },
   {
-   "name": "램버트 말차",
-   "variants": [
-    "lambert matcha",
-    "램버트"
-   ],
-   "both": true
-  },
-  {
    "name": "굿굿낫배드",
    "variants": [],
    "both": true
@@ -659,6 +651,14 @@
   {
    "name": "하코쿠",
    "variants": [],
+   "both": true
+  },
+  {
+   "name": "램버트 말차",
+   "variants": [
+    "lambert matcha",
+    "램버트"
+   ],
    "both": true
   },
   {
@@ -772,9 +772,7 @@
   },
   {
    "name": "북촌 한옥마을",
-   "variants": [
-    "Hanok village photo booth"
-   ],
+   "variants": [],
    "both": true
   },
   {
@@ -969,18 +967,6 @@
    "both": true
   },
   {
-   "name": "이재모",
-   "variants": [
-    "이재모피자"
-   ],
-   "both": true
-  },
-  {
-   "name": "광안역",
-   "variants": [],
-   "both": true
-  },
-  {
    "name": "파니에 광안점",
    "variants": [],
    "both": true
@@ -997,6 +983,11 @@
   },
   {
    "name": "나가하마만게츠 광안리점",
+   "variants": [],
+   "both": true
+  },
+  {
+   "name": "광안리",
    "variants": [],
    "both": true
   },
@@ -1081,7 +1072,14 @@
    "both": true
   },
   {
-   "name": "광안리",
+   "name": "이재모",
+   "variants": [
+    "이재모피자"
+   ],
+   "both": true
+  },
+  {
+   "name": "광안역",
    "variants": [],
    "both": false,
    "from": "A"
@@ -1118,7 +1116,7 @@
    "both": true
   },
   {
-   "name": "전포",
+   "name": "전포거리",
    "variants": [],
    "both": true
   },
@@ -1148,7 +1146,7 @@
    "both": true
   },
   {
-   "name": "전포거리",
+   "name": "전포",
    "variants": [],
    "both": false,
    "from": "A"
