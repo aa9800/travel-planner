@@ -8,10 +8,12 @@ export const W_CLOSED_VISIT = 100000;
 export const W_MEAL_MISS = 90;
 // Per minute the matched meal place arrival is away from the preferred meal minute.
 export const W_MEAL_DEVIATION_PER_MINUTE = 0.8;
-// A meal-only place (restaurant) visited when it does not serve as lunch or dinner.
-export const W_MEAL_OFF_TIME = 120;
+// A meal stop visited when it does not serve as lunch or dinner.
+export const W_MEAL_OFF_TIME = 750;
 // Two restaurants back to back on the same day.
 export const W_CONSECUTIVE_MEAL = 150;
+// Another meal stop starts less than four hours after lunch starts.
+export const W_MEAL_TOO_SOON = 250;
 // Cafe/dessert directly after a meal place.
 export const W_CAFE_AFTER_MEAL = 40;
 // Per minute a cafe/dessert stop is away from the mid-afternoon target.
@@ -23,7 +25,9 @@ export const W_OVERTIME_PER_MINUTE = 20;
 // Per minute past day.endMinute beyond OVERTIME_SOFT_LIMIT_MINUTES.
 export const W_OVERTIME_EXCESS_PER_MINUTE = 500;
 // Per minute spent waiting for opening or the start of a meal window.
-export const W_WAIT_PER_MINUTE = 0.5;
+export const W_WAIT_PER_MINUTE = 1.5;
+// Rate for the part of the first wait that exceeds FIRST_WAIT_GRACE_MINUTES.
+export const W_FIRST_WAIT_EXCESS_PER_MINUTE = 5;
 // Per bar visit before BAR_EVENING_START_MINUTE.
 export const W_BAR_BEFORE_EVENING = 400;
 // Per squared difference from the mean stop count. Moving one stop from a 7-stop day
@@ -33,10 +37,14 @@ export const W_DAY_IMBALANCE = 45;
 export const W_UNSCHEDULED = 2500;
 
 export const OVERTIME_SOFT_LIMIT_MINUTES = 30;
+export const FIRST_WAIT_GRACE_MINUTES = 30;
+export const MIN_MINUTES_AFTER_LUNCH = 240;
 // Tolerance for floating-point noise when adding fractional walking distances.
 export const WALK_LIMIT_EPSILON_KM = 1e-9;
-// Arrival within this many minutes of the meal minute counts as serving that meal.
-export const MEAL_WINDOW_MINUTES = 75;
+// Default meal windows and the radius used for preferences outside them.
+export const LUNCH_WINDOW = Object.freeze({ start: 11 * 60 + 30, end: 13 * 60 + 30 });
+export const DINNER_WINDOW = Object.freeze({ start: 17 * 60 + 30, end: 19 * 60 + 30 });
+export const CUSTOM_MEAL_WINDOW_MINUTES = 75;
 // Minimum minutes a meal slot must overlap the day window to be active.
 export const MEAL_SLOT_MIN_OVERLAP_MINUTES = 45;
 // Breakfast-fit places visited before this minute are not "off-time".
