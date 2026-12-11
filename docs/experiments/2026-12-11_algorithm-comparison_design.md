@@ -1,159 +1,184 @@
 # Experiment design: old vs new route optimizer and subtitle place extraction
 
-Status: design, frozen when the first run starts. Date: 2026-12-11.
+Status: design, revised after the Codex design review (verdict table
+`docs/reviews/2026-12-11_algorithm-comparison_design-review.md`). Frozen when the first run starts.
+Date: 2026-12-11.
 
 ## Question
 
 The route optimizer (`apps/api/src/modules/trips/trips.optimizer.js`) and the rule-based subtitle place
 extractor (`apps/api/src/modules/ai-lab/aiLab.service.js`) were reworked on 2026-12-06/07 (commits
-`e33e5be`, `07e9cd1` and later fixes). Does the current code (`HEAD` of `feat/tripflow-ui`) do measurably
-better than the code just before the rework (commit `3888e7d` = `e33e5be^`)?
+`e33e5be`, `07e9cd1` and later fixes). Does the current code do measurably better than the code just
+before the rework?
 
-- Old: `3888e7d`. New: current `HEAD` (the commit is recorded in the result file).
-- Each version runs from its own checkout (`git worktree` of the old commit, with the shared
-  `node_modules`), so imports and helpers match what shipped at that commit.
+- Old: `3888e7d` (= `e33e5be^`). New: `357c288` (the design commit; the code under test is unchanged since
+  `fb0f12b`).
+- Each version runs from its own throwaway checkout (`git worktree`, shared `node_modules`), so imports and
+  helpers match what shipped at that commit.
 
-## Part A: route optimizer
+## Part A: route optimizer (end to end)
+
+### What is and is not claimed
+
+- Claimed: whole-trip **straight-line (Haversine) route length** of what each version saves when called the
+  way the app calls it (`optimizeTripRoute(userId, tripId)`, no manual order, so both take their automatic
+  day redistribution path).
+- Not claimed: real road or transit time, or which part of the rework (ordering search, day redistribution,
+  keeping the original plan) causes a difference. Both versions optimise their own time-based cost models,
+  which changed between versions, and the new version compares candidates with a distance-like estimate
+  when no keys are set, so this metric is close to the new version's own selection criterion. The report
+  states this.
+- Reported but not decomposed: how often the new version kept the input plan unchanged (day assignment and
+  order identical to the input).
 
 ### Hypotheses (pre-registered)
 
-- A1 (main): over all generated trips, the new optimizer's total route length is shorter than the old one's.
-  Pass: median paired relative change (new - old) / old <= -3% **and** one-sided Wilcoxon signed-rank
-  p < 0.05.
-- A2 (no regressions): the new route is no more than 1% longer than the old route in at least 90% of trips.
-- A3 (day balance): the standard deviation of stops per day is not worse with the new code in the median trip
-  (median paired difference <= 0).
-- Runtime is reported (median, p95 per trip). There is no pass bar for it.
+- A1 (main): median paired relative change r = (new - old) / old over valid pairs is <= -3% (sample
+  criterion) **and** the upper end of the one-sided 95% bootstrap interval of the median r is < 0
+  **and** the one-sided Wilcoxon signed-rank p < 0.05.
+- A2 (no harm): counted over **all planned trips** (a failed trip counts as not passing): r <= +1% in at
+  least 90% of trips, **and** the 95th percentile of r is <= +5%.
+- A3 (day balance, multi-day trips only): median paired difference of stops-per-day standard deviation
+  (new - old) <= 0 **and** the share of multi-day trips where the new balance is worse is <= 25%.
+- Runtime per trip (median, p95) is reported with no pass bar.
+- Validity gate: if fewer than 95% of planned trips are valid pairs, or either version fails more than 5% of
+  trips, A1 to A3 are "undecidable" and only the failures are reported. Zero valid pairs is undecidable.
 
 ### Data
 
-The local database has only 17 trips with 4 to 9 stops each, which is too small to separate the two
-versions. So trips are generated with a fixed seed (`seed = 20261211`):
-
-- Place pool: the 45 Seoul places with coordinates that are already in the local `places` table.
-- Grid: stops per trip in {6, 9, 12, 16, 20} x days in {1, 2, 3} x transport in {car, subway, walk}
-  = 45 cells, 5 trips per cell = **225 trips**. Cells where stops < 2 x days are not generated (none
-  here).
-- In each trip the stops are sampled without replacement from the pool and put in a random order
-  (seeded shuffle), spread round-robin over the days. Half of the trips (alternating) get a start point
-  (lodging) taken from the pool and stored in `theme_json.startPoint`. Region is `korea`.
-- No manual order is passed, so both versions take their automatic day redistribution path
-  (`shouldAutoDistribute`).
+- Place pool: the 45 Seoul places with coordinates in the local `places` table (the app's own demo data).
+- Grid: stops per trip {4, 6, 9, 12, 16, 20} x days {1, 2, 3} x transport {car, subway, walk} x input
+  type {random, arranged}, 3 trips per cell; cells with stops < 2 x days are skipped (4 stops x 3 days).
+  The same sampled stop set is reused across the three transport types and both input types, so those
+  factors are compared on identical places. Total planned trips are recorded by the generator.
+- random input: stops in a seeded random order, spread round-robin over days.
+- arranged input: stops split into day groups by sorting on longitude (contiguous chunks), then each day
+  ordered by nearest neighbour from the day's anchor. This represents an already sensible plan.
+- Half of the stop sets (alternating) get a start point (lodging) taken from the pool and not among the
+  stops, stored as `theme_json.startPoint = {lat, lng, name}`. Region `korea`.
+- Every stop gets the same transport type within a trip, category `sight`, arrival 10:00, leave 11:00,
+  stay 60 minutes. Mixed transport is out of scope.
+- Seed 20261211.
 
 ### Procedure
 
-1. Create a separate database `travel_bench` in the local MySQL (the app database `travel` is not
-   touched) with the current schema (the same SQL files that compose applies). Insert one benchmark user,
-   the pool places and the 225 trips. Dump this as the snapshot.
-2. For each version, restore the snapshot, then call that version's exported
-   `optimizeTripRoute(userId, tripId)` for every trip, in the same order, in one Node process with
-   `TRIPFLOW_SKIP_DOTENV=1`, `MYSQL_DATABASE=travel_bench`, and no map or Gemini keys set, so no external
-   API is called and route legs use each version's built-in straight-line estimates.
-3. After each version's run, read back every trip's stops (day number, stop order, place coordinates) from
-   the database.
-4. Score both outputs with one evaluator that belongs to neither version: route length = sum over days of
-   Haversine distances between consecutive stops, starting from the start point when there is one (the
-   start point is also the day's end when the version returns to it; the evaluator uses the same rule for
-   both versions: start -> stops, no return leg).
-5. If the old schema lacks a column the old code needs, or a version throws, the trip is recorded as a
-   failure for that version and reported; it is not silently dropped. Trips that fail in either version are
-   excluded from the paired statistics and counted separately.
-
-### Secondary check: ordering quality given the day assignment
-
-For days with at most 9 stops, compute the exact shortest open path (brute force over permutations, start
-point fixed when present) for the stops that the version itself put on that day, and report each version's
-gap to that optimum (median, p90). This separates "better ordering inside a day" from "different day
-assignment".
+1. Create database `travel_bench` in the local MySQL (the app database is not touched) with the current
+   schema copied from the app database (`mysqldump --no-data`); both versions read the same columns.
+   Insert one benchmark user, the pool places and the trips; dump this as the snapshot.
+2. For each run (old, new, new again for the A/A control), restore the snapshot and call that version's
+   `optimizeTripRoute` for every trip in the same order in one Node process with
+   `TRIPFLOW_SKIP_DOTENV=1`, the `MYSQL_*` connection variables pointing at `travel_bench` (values not
+   recorded), and no `GOOGLE_*`, `KAKAO_*` or `GEMINI_*` keys, so no external API is called.
+3. A trip is a **valid result** for a version only if the call returns `true`, does not throw, writes an
+   analysis row during that call (`trip_analyses` row count for the trip increases), keeps exactly the same
+   set of stop ids, and leaves each day's `stop_order` as 1..n without gaps. Anything else is a failure,
+   recorded with its reason.
+4. Scoring (one evaluator, belongs to neither version): day 1 starts at the start point when there is
+   one; each later day starts at the last stop of the previous non-empty day; no return leg; sum of
+   Haversine legs. The same rule scores the input plan.
 
 ### Controls (Part A)
 
-- Input-order control: the route length of the generated input order (before any optimizer runs) is scored
-  with the same evaluator. Both versions should beat it; if either does not, the harness or the call is
-  suspected before any comparison is reported.
-- A/A control: the new version is run a second time on a fresh restore of the snapshot. Route lengths must
-  be identical (the optimizer has no randomness); any difference means the comparison is not reproducible
-  and is reported before results.
-- Margins: minimum meaningful difference 3% median route length (A1); non-inferiority margin 1% per trip
-  (A2).
+- Input control: the input plan's length is reported for every trip. Expected: both versions are shorter
+  than random input in most trips; for arranged input, being equal or slightly longer is not an error.
+  If a version is longer than the random input in more than 10% of random-input trips, the harness is
+  checked before results are reported.
+- A/A control: the second new run must give identical lengths in every trip; any difference is reported
+  before results.
+- Known small case: a 4-stop, 1-day walk trip on a straight line given in reversed order must come back
+  in line order from both versions (call sanity check, run first).
 
-## Part B: subtitle place extraction (rule-based path only)
+## Part B: subtitle place extraction (rule-based path, fixed input)
+
+### What is and is not claimed
+
+- Claimed: extraction quality of each version's rule-based extractor on the same fixed caption input
+  (`json3` caption file, title, chapter titles), with the app's post-processing (`dedupeCandidates` then the
+  first 24, as in `analyzeYoutubeVideo` without Gemini).
+- Not claimed: the effect of the new WebVTT parser, Gemini extraction, or map verification. Caption track
+  choice follows the app (manual captions before automatic, Korean track first), but the format is forced
+  to `json3`, which both versions parse with identical code.
 
 ### Hypotheses (pre-registered)
 
-- B1 (main): macro-averaged F1 of extracted place candidates against a reference list is higher with the
-  new code by at least 0.05.
-- B2: recall improves (new - old > 0) on at least 7 of the 10 videos.
-- Precision is reported per video with no pass bar.
+- B1 (main): mean paired difference of per-video F1 (new - old) >= 0.05 **and** the lower end of its 95%
+  bootstrap interval > 0.
+- B2 (technical target, not a significance test): recall is higher with the new code on at least 7 of the
+  10 videos; ties count as not higher.
+- Precision per video is reported with no pass bar.
+- Validity gate: if fewer than 8 of 10 videos are valid, B1 and B2 are undecidable.
 
 ### Data
 
-- 10 videos, chosen by a fixed rule before any extraction is run: for each of the queries
-  "서울 여행 브이로그", "부산 여행 브이로그", "제주도 여행 브이로그" (Korean captions) and
-  "Tokyo travel vlog", "Osaka travel guide" (English captions), the first 2 search results that are 5 to 40
-  minutes long, have captions in the query's language (manual or automatic), and are not the two videos
-  already used in the README screenshots (`dH9dGpSD8kQ`, `0nTO4zSEpOs`). Video ids and titles are recorded.
-- Captions are fetched once with `yt-dlp` as `json3` (the format both versions prefer and both can parse)
-  and stored outside the repo. Each version parses the same file with its own `parseJson3Transcript` and
-  runs its own `extractPlaceCandidates(transcript, title, chapters)` (chapters from the same `yt-dlp`
-  metadata). Old functions that are not exported are reached by appending an `export` line to a copy of the
-  old file in the old checkout; nothing else in it changes.
-- Gemini and map verification are **not** used (no keys). The comparison covers the rule-based extractor and
-  its transcript parsing only, not the place verification step of the app.
+- Selection, recorded before extraction: search date, query, and the original rank. Queries (search done
+  with `yt-dlp "ytsearch20:<query>"`): "서울 여행 브이로그", "부산 여행 브이로그", "Seoul travel vlog",
+  "Busan travel vlog", "Tokyo travel vlog". From each query take the first 2 results in rank order that
+  are 5 to 40 minutes long, have a caption track in the query's language (manual or automatic), come from
+  a channel not already chosen, and are not `dH9dGpSD8kQ` or `0nTO4zSEpOs`. Video ids, titles, channels
+  and SHA-256 of each caption file are recorded.
+- A video is **valid** if its caption file downloads, parses to at least 500 characters in both versions,
+  and has at least 3 reference places. If a chosen video fails this, the next result of the same query is
+  taken (the replacement and the reason are recorded); this check uses only the caption length and the
+  reference list, never extractor output.
+- Each version gets the same arguments as in the app: the version's own `parseJson3Transcript(data)`, the
+  title, and chapter titles normalised the same way as the app (`chapter.title`, whitespace collapsed,
+  empty removed). In both throwaway checkouts a copy of `aiLab.service.js` gets one appended line that
+  exports the needed internal functions; nothing else changes.
+- Input-ablation (exploratory): each version also runs with transcript only (title "" and no chapters).
 
 ### Reference list
 
-- For each video, a separate subagent (Claude Sonnet, which never sees either version's output) reads the
-  title, chapters and full transcript and lists every specific, mappable place mentioned: attractions,
-  shops, restaurants, cafés, markets, stations, parks, beaches, named streets and neighbourhoods.
-  City, province and country names are excluded. The labeling prompt is saved with the results.
-- I spot-check 2 videos' lists against the transcript before scoring and record any corrections; the list
-  is frozen before scoring.
+- Two separate subagents (Claude Sonnet), which never see either version's output, each read the title,
+  chapter titles and the transcript as parsed by the **old** parser (identical code in both versions),
+  limited to the first 20,000 characters of `title + " " + transcript` (the window both extractors read).
+  Each lists every specific, mappable place mentioned (attractions, shops, restaurants, cafés, markets,
+  stations, parks, beaches, named streets and neighbourhoods; not city, province or country names), with
+  the exact quoted text where it appears and any spelled variants used in the text.
+- I merge the two lists: an item both list is kept; an item only one lists is kept only if its quote is
+  found verbatim in the transcript window and it fits the definition. The merged list and the
+  agreement rate between the two annotators are recorded and frozen before scoring.
+- Gold names that appear as literal strings in the new code or its tests (development exposure) are
+  flagged; recall on unflagged items is reported separately.
 
 ### Scoring
 
-- Normalise names: lowercase, remove spaces and punctuation, strip a trailing Korean particle
-  (은/는/이/가/을/를/에/에서/으로/로/도/의).
-- A candidate matches a reference item when the normalised strings are equal, or when one contains the
-  other and the shorter one has at least 3 characters (Korean) or 4 characters (Latin). Each reference
-  item can be matched once; each candidate counts once.
-- Precision = matched candidates / candidates; recall = matched reference items / reference items; F1 per
-  video, then macro average. Both the lenient rule above and exact-match-only are reported; the hypotheses
-  use the lenient rule.
+- Normalisation for matching: lowercase (Latin), remove spaces and punctuation. No particle stripping.
+- Primary rule: a candidate matches a reference item if its normalised form equals the item's normalised
+  name or one of its recorded variants. Matching is one-to-one, computed as a maximum bipartite matching;
+  among equal-size matchings the one found by processing reference items in list order and candidates in
+  output order is used (deterministic).
+- Sensitivity rule (reported, not used for the hypotheses): additionally allow containment when the shorter
+  string has at least 3 Korean or 4 Latin characters.
+- Per video: precision = matched / candidates (0 if there are no candidates), recall = matched / reference
+  items, F1 = 0 if precision + recall = 0.
 
 ### Controls (Part B)
 
-- A/A control: each version is run twice on the same files; candidate lists must be identical.
-- Sensitivity: exact-match scoring (no containment rule) is reported next to the lenient rule, so a gain that
-  exists only under the lenient rule is visible.
-- Margin: minimum meaningful difference 0.05 macro F1 (B1).
+- A/A control: each version runs twice on the same files; outputs must be identical.
+- Exact-only and sensitivity scoring are both reported.
 
 ## Analysis
 
-- Paired comparisons per trip / per video. Wilcoxon signed-rank (one-sided, normal approximation with tie
-  correction for n >= 20; exact for the 10 videos) implemented in the harness. Effect sizes: median paired
-  difference with a bootstrap 95% CI (2,000 resamples, seed fixed).
-- Results by cell (stops x days x transport) are reported to show where any difference comes from.
+- Paired per trip / per video. Wilcoxon signed-rank one-sided, zero differences dropped, ties ranked by
+  average, normal approximation with tie correction for n >= 20. Bootstrap intervals: 2,000 resamples, fixed
+  seed; for medians (A1) and means (B1).
+- Per-factor results (stops, days, transport, start point, input type) are exploratory, with no pass bar.
 
 ## Threats and limits
 
-- Synthetic trips from one city's 45 places; real trips may be smaller or clustered differently.
-- Haversine distance is not road or transit distance; both versions are scored the same way, but a version
-  that models transit time better may look worse on pure distance. Days with walk clustering or
-  mode-specific speeds may optimise travel time rather than distance; the result report states this.
-- The new code may keep the existing (input) order when its own result is longer; the old code may not. This
-  is part of the behaviour under test, not a confound.
-- The old extractor truncates title + transcript at 20,000 characters; this is part of its behaviour and is
-  counted as such.
-- Reference lists come from one model annotator plus a spot check, not several human annotators; the match
-  rule is lenient and could favour longer candidate lists, which is why precision is reported alongside.
-- 10 videos is a small sample; B results are reported as indicative.
-- The new code's author (agy) may have tuned the extractor on the Seoul and Tokyo screenshot videos; those
-  two are excluded.
+- One city's 45 places; synthetic trips. Results describe this generator's trips, not all real trips.
+- Straight-line distance only (see Part A claim). A version that models transit time better may look worse.
+- The new version may keep the input plan when its candidate is longer by its own estimate; this is part of
+  the behaviour under test.
+- Reference lists come from two model annotators and my merge, not human annotators; results are reported as
+  indicative. 10 videos is a small sample.
+- The new extractor contains literal place names from development (for example in exception lists and tests);
+  the flagged-item analysis shows how much this matters.
+- The old and new extractors both cap and truncate inputs; places beyond the 20,000-character window are out of
+  scope for the primary scores.
 
 ## Outputs
 
-- Scripts and raw results: outside the repo under the session scratchpad, plus a copy of the harness and the
-  summary table committed under `docs/experiments/` with the result report.
-- Result report: `docs/experiments/2026-12-11_algorithm-comparison_result.md`, final only after the result
-  review.
+- Harness and raw results are kept outside the repo during the run; the harness and summary tables are
+  committed under `docs/experiments/` with the result report
+  `docs/experiments/2026-12-11_algorithm-comparison_result.md`, which is final only after the result review.
