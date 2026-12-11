@@ -76,10 +76,12 @@ async function buildRealisticPlan(connection, { dayRows, stopRows, theme, startP
   const stopsById = new Map(validStops.map((stop) => [String(stop.id), stop]));
   const matrixIndexById = new Map(ids.map((id, index) => [id, index]));
   const unscheduledIds = new Set([...scheduled.unscheduled, ...invalidStops.map((stop) => String(stop.id))]);
+  const unscheduledNamesById = new Map();
   const result = dayRows.map((dayRow) => ({ dayRow, unroutedStops: [] }));
   for (const stop of stopRows) {
     if (unscheduledIds.has(String(stop.id))) {
       result[dayIndexById.get(String(stop.trip_day_id))].unroutedStops.push(stop);
+      unscheduledNamesById.set(String(stop.id), stop.name);
     }
   }
 
@@ -118,6 +120,7 @@ async function buildRealisticPlan(connection, { dayRows, stopRows, theme, startP
     extraWarnings.push({
       kind: "unscheduled",
       stopIds: [...unscheduledIds],
+      stopNames: [...unscheduledIds].map((id) => unscheduledNamesById.get(id)),
       message: "방문 시간을 배정하지 못한 장소를 원래 일차 끝에 보관했습니다.",
     });
   }

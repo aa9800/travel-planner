@@ -183,6 +183,7 @@ export function buildPreviewTripDetail(
         distanceKm: 0,
         travelMinutes: 0,
         time: arrivalTime,
+        departureTime: formatMinutesToTime(currentMinutes),
       };
     }
 
@@ -195,6 +196,7 @@ export function buildPreviewTripDetail(
       distanceKm,
       travelMinutes,
       time: formatMinutesToTime(currentMinutes),
+      departureTime: formatMinutesToTime(currentMinutes + stop.stayMinutes),
     };
 
     routeSegments.push(
@@ -218,6 +220,7 @@ export function buildPreviewTripDetail(
     ...tripDetail,
     stops: remappedStops,
     routeSegments,
+    briefingNotes: [],
     summary: {
       ...tripDetail.summary,
       totalDistanceKm: roundTo(totalDistanceKm, 1),

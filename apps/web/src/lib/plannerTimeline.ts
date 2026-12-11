@@ -1,0 +1,60 @@
+import type { PlannerStop } from "@travel/shared";
+import type { MealSlot, PlannerBriefingNote, PlannerRouteSegment } from "@/lib/tripsApi";
+
+export type TimelineFreeTime = { minutes: number; meal?: MealSlot | "meal" };
+
+function parseTimeToMinutes(time: string) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(time);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
+}
+
+function getMealWait(
+  wait: Extract<PlannerBriefingNote, { noteKind: "wait" }> | undefined,
+  notes: readonly PlannerBriefingNote[],
+): TimelineFreeTime["meal"] {
+  if (wait?.details) {
+    return wait.details.reason === "opening" ? undefined : wait.details.reason;
+  }
+  // Older analyses stored the wait reason and meal label only in the Korean messages.
+  if (!wait || !/ 식사 시간\(\d{2}:\d{2}\)까지 \d+분 대기$/.test(wait.message)) return;
+  const meal = notes.find((note) => note.noteKind === "meal" && note.stopId === wait.stopId);
+  if (meal?.noteKind === "meal" && meal.details) return meal.details.meal;
+  const label = /^\d+일차 (점심|저녁):/.exec(meal?.message ?? "")?.[1];
+  return label === "저녁" ? "dinner" : label === "점심" ? "lunch" : "meal";
+}
+
+export function buildTimelineLegs(
+  stops: PlannerStop[],
+  segments: PlannerRouteSegment[],
+  notes: readonly PlannerBriefingNote[] = [],
+  unscheduledIds: string[] = [],
+) {
+  const segmentsById = new Map(segments.map((segment) => [segment.id, segment]));
+  const waitsByStopId = new Map(notes.flatMap((note) =>
+    note.noteKind === "wait" && note.stopId ? [[note.stopId, note] as const] : [],
+  ));
+  const unscheduled = new Set(unscheduledIds);
+
+  return stops.map((stop, index) => {
+    const previous = stops[index - 1];
+    const next = stops[index + 1];
+    const incoming = segmentsById.get(`${previous?.id ?? "start"}-${stop.id}`);
+    const segment = next ? segmentsById.get(`${stop.id}-${next.id}`) : undefined;
+    const parkAndWalk = incoming?.mode === "car" && segment?.mode === "walk";
+    const travelMinutes = segment?.travelMinutes ?? next?.travelMinutes ?? 0;
+    let freeTime: TimelineFreeTime | null = null;
+
+    if (next && !unscheduled.has(stop.id) && !unscheduled.has(next.id) && travelMinutes >= 0) {
+      const departure = stop.departureTime
+        ? parseTimeToMinutes(stop.departureTime)
+        : parseTimeToMinutes(stop.time) + stop.stayMinutes;
+      const minutes = parseTimeToMinutes(next.time) - departure - travelMinutes;
+      if (minutes > 30) {
+        const meal = getMealWait(waitsByStopId.get(next.id), notes);
+        freeTime = meal ? { minutes, meal } : { minutes };
+      }
+    }
+
+    return { segment, parkAndWalk, travelMinutes, freeTime };
+  });
+}

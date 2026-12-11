@@ -254,6 +254,7 @@ function mapStop(row) {
     providerUrl: toSafeHttpUrl(row.provider_url) ?? undefined,
     openingHours: parseJsonValue(row.opening_hours_json, []),
     time: String(row.arrival_time).slice(0, 5),
+    departureTime: row.leave_time == null ? undefined : String(row.leave_time).slice(0, 5),
     congestion: row.congestion_score,
     stayMinutes: row.stay_minutes,
     travelMinutes: row.travel_minutes_from_prev,
@@ -637,6 +638,7 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
         p.name,
         ts.stop_order,
         ts.arrival_time,
+        ts.leave_time,
         ts.transport_type,
         ts.travel_minutes_from_prev,
         ts.distance_km_from_prev,
@@ -714,6 +716,12 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
     stops: stopRows.map(mapStop),
     summary,
     insights,
+    briefingNotes: warnings.filter((warning) =>
+      warning?.kind === "briefing" && Number(warning.day) === selectedDayNumber,
+    ),
+    unscheduled: warnings.find((warning) =>
+      warning?.kind === "unscheduled" && Array.isArray(warning.stopIds),
+    ) ?? null,
     routeSegments: getRouteSegmentsForDay(analysis, selectedDayNumber),
   };
 }

@@ -66,6 +66,34 @@ export type PlannerRouteSegment = {
   }>;
 };
 
+export type MealSlot = "lunch" | "dinner";
+
+type BriefingNoteDetails = {
+  meal: { placeName: string; meal: MealSlot; time: string };
+  meal_missing: { count: number };
+  wait: { placeName: string; reason: MealSlot | "opening"; time: string; minutes: number };
+  closed_day: { placeName: string; closedWeekdays: readonly number[] };
+  walk: { km: number };
+};
+
+export type PlannerBriefingNote = {
+  [Kind in keyof BriefingNoteDetails]: {
+    kind: "briefing";
+    day: number;
+    stopId?: string;
+    message: string;
+    noteKind: Kind;
+    details?: BriefingNoteDetails[Kind];
+  };
+}[keyof BriefingNoteDetails];
+
+export type PlannerUnscheduled = {
+  kind: "unscheduled";
+  stopIds: string[];
+  stopNames?: string[];
+  message: string;
+};
+
 export type PlannerTripDetail = {
   trip: TripListItem;
   tripConfig: PlannerTripConfig;
@@ -74,6 +102,8 @@ export type PlannerTripDetail = {
   stops: PlannerStop[];
   summary: PlannerSummary;
   insights: PlannerInsight[];
+  briefingNotes?: PlannerBriefingNote[];
+  unscheduled?: PlannerUnscheduled | null;
   routeSegments: PlannerRouteSegment[];
 };
 

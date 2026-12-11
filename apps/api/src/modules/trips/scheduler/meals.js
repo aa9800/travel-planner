@@ -44,8 +44,8 @@ function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute, st
 // Use the raw arrival after travel and the visit day's opening intervals (null if unknown).
 // Pass null for a meal the place does not fit.
 // A final dinner can follow a longer afternoon break. Other visits use the normal wait cap.
-// Return the earliest eligible window start, or null to use the ordinary opening rule.
-export function mealWaitStart(
+// Return the earliest eligible start and its meal, or null to use the ordinary opening rule.
+export function findMealWait(
   reached,
   stay,
   intervals,
@@ -54,11 +54,16 @@ export function mealWaitStart(
   dinnerMinute,
   canTakeDinnerBreak = false,
 ) {
-  const start = Math.min(
-    eligibleWindowStart(reached, stay, intervals, endMinute, lunchMinute, LUNCH_WINDOW),
-    eligibleWindowStart(reached, stay, intervals, endMinute, dinnerMinute, DINNER_WINDOW, canTakeDinnerBreak),
+  const lunch = eligibleWindowStart(reached, stay, intervals, endMinute, lunchMinute, LUNCH_WINDOW);
+  const dinner = eligibleWindowStart(
+    reached, stay, intervals, endMinute, dinnerMinute, DINNER_WINDOW, canTakeDinnerBreak,
   );
-  return start === Infinity ? null : start;
+  if (lunch === Infinity && dinner === Infinity) return null;
+  return lunch <= dinner ? { start: lunch, meal: "lunch" } : { start: dinner, meal: "dinner" };
+}
+
+export function mealWaitStart(...args) {
+  return findMealWait(...args)?.start ?? null;
 }
 
 function slotIsActive({ start, end }, day) {

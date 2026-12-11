@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PlannerStop } from "@travel/shared";
 import type { PlannerRouteSegment } from "@/lib/tripsApi";
-import { buildRouteBriefing } from "./routeBriefing.ts";
+import { buildRouteBriefing, buildServerBriefingLines } from "./routeBriefing.ts";
 
 const stop = (id: string, travelMinutes: number, distanceKm: number) =>
   ({ id, name: id, travelMinutes, distanceKm }) as PlannerStop;
@@ -58,4 +58,41 @@ test("reports no travel when every leg is zero", () => {
   });
 
   assert.equal(briefing.travel, null);
+});
+
+test("builds localized briefing lines from scheduler fields", () => {
+  const line = { kind: "briefing" as const, day: 2, message: "기존 설명" };
+  const notes = [
+    { ...line, noteKind: "meal", details: { placeName: "Bistro", meal: "dinner", time: "17:30" } },
+    { ...line, noteKind: "meal_missing", details: { count: 1 } },
+    { ...line, noteKind: "wait", details: { placeName: "Bistro", reason: "dinner", time: "17:30", minutes: 169 } },
+    { ...line, noteKind: "closed_day", details: { placeName: "Museum", closedWeekdays: [0, 6] } },
+    { ...line, noteKind: "walk", details: { km: 2.56 } },
+    { ...line, noteKind: "wait", details: { placeName: "Gallery", reason: "opening", time: "12:00", minutes: 32 } },
+  ] as const;
+  const unscheduled = { kind: "unscheduled" as const, stopIds: ["a", "b"], stopNames: ["A", "B"], message: "미배정" };
+
+  assert.deepEqual(buildServerBriefingLines(notes, unscheduled, "en"), [
+    { key: "planner.briefing.meal", params: { name: "Bistro", meal: "Dinner", time: "17:30" } },
+    { key: "planner.briefing.mealMissing", params: { count: 1 } },
+    { key: "planner.briefing.waitMeal", params: { name: "Bistro", meal: "dinner", time: "17:30", duration: "2 h 49 min" } },
+    { key: "planner.briefing.closedDay", params: { name: "Museum", weekdays: "Monday and Sunday", day: 2 } },
+    { key: "planner.briefing.walk", params: { km: "2.6" } },
+    { key: "planner.briefing.waitOpening", params: { name: "Gallery", time: "12:00", duration: "32 min" } },
+    { key: "planner.briefing.unscheduled", params: { names: "A and B" } },
+  ]);
+  const korean = buildServerBriefingLines(notes, unscheduled, "ko");
+  assert.deepEqual(korean[2], { key: "planner.briefing.waitMeal", params: { name: "Bistro", meal: "저녁", time: "17:30", duration: "2시간 49분" } });
+  assert.deepEqual(korean[3], { key: "planner.briefing.closedDay", params: { name: "Museum", weekdays: "월요일 및 일요일", day: 2 } });
+});
+
+test("retains a legacy briefing message and gives a count when unscheduled names are absent", () => {
+  assert.deepEqual(buildServerBriefingLines(
+    [{ kind: "briefing", day: 1, noteKind: "walk", message: "1일차 도보 합계 1.0km" }],
+    { kind: "unscheduled", stopIds: ["a"], message: "미배정" },
+    "ko",
+  ), [
+    { text: "1일차 도보 합계 1.0km" },
+    { key: "planner.briefing.unscheduledCount", params: { count: 1 } },
+  ]);
 });

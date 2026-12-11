@@ -21,18 +21,19 @@ export function buildNotes(model, dayResults, unscheduled) {
 
   dayResults.forEach(({ sim, evaluation }, dayIndex) => {
     const day = dayIndex + 1;
-    for (const [label, position] of [
-      ["점심", evaluation.meals.lunch],
-      ["저녁", evaluation.meals.dinner],
-    ]) {
+    for (const meal of ["lunch", "dinner"]) {
+      const position = evaluation.meals[meal];
       if (position < 0) continue;
       const visit = sim.visits[position];
       const place = places[visit.placeIndex];
+      const label = meal === "lunch" ? "점심" : "저녁";
+      const time = formatMinute(visit.arrive);
       notes.push({
         kind: "meal",
         stopId: place.id,
         day,
-        message: `${day}일차 ${label}: ${place.name} ${formatMinute(visit.arrive)}`,
+        message: `${day}일차 ${label}: ${place.name} ${time}`,
+        details: { placeName: place.name, meal, time },
       });
     }
     if (evaluation.mealMisses > 0) {
@@ -40,18 +41,22 @@ export function buildNotes(model, dayResults, unscheduled) {
         kind: "meal_missing",
         day,
         message: `${day}일차에 식사 장소가 배치되지 않은 시간대가 ${evaluation.mealMisses}개 있음`,
+        details: { count: evaluation.mealMisses },
       });
     }
 
     for (const visit of sim.visits) {
       const place = places[visit.placeIndex];
       if (visit.wait >= MIN_WAIT_NOTE_MINUTES) {
-        const reason = visit.isMealWait ? "식사 시간" : "개점";
+        const label = visit.waitReason === "opening" ? "개점" : "식사 시간";
+        const time = formatMinute(visit.arrive);
+        const minutes = Math.round(visit.wait);
         notes.push({
           kind: "wait",
           stopId: place.id,
           day,
-          message: `${place.name} ${reason}(${formatMinute(visit.arrive)})까지 ${Math.round(visit.wait)}분 대기`,
+          message: `${place.name} ${label}(${time})까지 ${minutes}분 대기`,
+          details: { placeName: place.name, reason: visit.waitReason, time, minutes },
         });
       }
       if (place.intervals !== null && place.fixedDay === null) {
@@ -69,6 +74,7 @@ export function buildNotes(model, dayResults, unscheduled) {
             stopId: place.id,
             day,
             message: `${place.name}은(는) ${names} 휴무이며 여행 ${day}일차에 방문`,
+            details: { placeName: place.name, closedWeekdays },
           });
         }
       }
@@ -79,6 +85,7 @@ export function buildNotes(model, dayResults, unscheduled) {
         kind: "walk",
         day,
         message: `${day}일차 도보 합계 ${formatKm(sim.walkKm)}`,
+        details: { km: sim.walkKm },
       });
     }
   });

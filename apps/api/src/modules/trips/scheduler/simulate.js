@@ -1,6 +1,6 @@
 // Timeline simulation of one day: arrival, departure, travel and walking for an ordered stop list.
 import { LUNCH_WINDOW, MAX_WAIT_FOR_OPENING_MINUTES } from "./constants.js";
-import { inWindow, mealWaitStart, mealWindow } from "./meals.js";
+import { findMealWait, inWindow, mealWindow } from "./meals.js";
 import { earliestVisitStart } from "./openingHours.js";
 
 // order: place indices; anchor: matrix index the day starts from, or -1 (start at the first stop).
@@ -34,7 +34,7 @@ export function simulateDay(model, dayIndex, order, anchor) {
     const intervals = place.intervals === null ? null : place.intervals[day.weekday];
     const canTakeDinnerBreak =
       position > 0 && position === count - 1 && (hasLunch || reached >= lunchWindow.end);
-    const mealStart = mealWaitStart(
+    const mealWait = findMealWait(
       reached,
       place.stay,
       intervals,
@@ -44,9 +44,9 @@ export function simulateDay(model, dayIndex, order, anchor) {
       canTakeDinnerBreak,
     );
     const { start, closed } =
-      mealStart === null
+      mealWait === null
         ? earliestVisitStart(intervals, reached, place.stay, MAX_WAIT_FOR_OPENING_MINUTES)
-        : { start: mealStart, closed: false };
+        : { start: mealWait.start, closed: false };
     const wait = start - reached;
     visits[position] = {
       placeIndex: order[position],
@@ -55,7 +55,7 @@ export function simulateDay(model, dayIndex, order, anchor) {
       travelMinutes: legMinutes,
       km: legKm,
       wait,
-      isMealWait: mealStart !== null,
+      waitReason: mealWait?.meal ?? "opening",
       closed,
     };
     travelMinutes += legMinutes;

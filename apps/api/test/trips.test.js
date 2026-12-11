@@ -39,6 +39,9 @@ test("review8: getTripDetail returns each stop's placeId", async () => {
       if (/\bts\.place_id\b/.test(selectList)) {
         row.place_id = 555;
       }
+      if (/\bts\.leave_time\b/.test(selectList)) {
+        row.leave_time = "11:10:00";
+      }
       return [[row]];
     }
     return [[]];
@@ -48,6 +51,7 @@ test("review8: getTripDetail returns each stop's placeId", async () => {
 
   assert.equal(detail.stops.length, 1);
   assert.equal(detail.stops[0].placeId, "555");
+  assert.equal(detail.stops[0].departureTime, "11:10");
 });
 
 function installTripForNewStop() {
