@@ -46,11 +46,12 @@ export function buildNotes(model, dayResults, unscheduled) {
     for (const visit of sim.visits) {
       const place = places[visit.placeIndex];
       if (visit.wait >= MIN_WAIT_NOTE_MINUTES) {
+        const reason = visit.isMealWait ? "식사 시간" : "개점";
         notes.push({
           kind: "wait",
           stopId: place.id,
           day,
-          message: `${place.name} 개점(${formatMinute(visit.arrive)})까지 ${Math.round(visit.wait)}분 대기`,
+          message: `${place.name} ${reason}(${formatMinute(visit.arrive)})까지 ${Math.round(visit.wait)}분 대기`,
         });
       }
       if (place.intervals !== null && place.fixedDay === null) {

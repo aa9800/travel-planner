@@ -1,7 +1,9 @@
 // Objective: cost of one simulated day plus trip-level terms. Lower is better.
 import {
+  BAR_EVENING_START_MINUTE,
   BREAKFAST_LATEST_MINUTE,
   OVERTIME_SOFT_LIMIT_MINUTES,
+  W_BAR_BEFORE_EVENING,
   W_CAFE_AFTER_MEAL,
   W_CAFE_DEVIATION_PER_MINUTE,
   W_CLOSED_VISIT,
@@ -53,6 +55,9 @@ export function evaluateDay(model, sim, slots) {
     if (place.isMealOnly && !servesMeal) {
       const isBreakfast = place.fitsBreakfast && visit.arrive <= BREAKFAST_LATEST_MINUTE;
       if (!isBreakfast) offTimeMeals += 1;
+    }
+    if (place.isBar && visit.arrive < BAR_EVENING_START_MINUTE) {
+      cost += W_BAR_BEFORE_EVENING;
     }
     if (place.isRestaurant && previous?.isRestaurant) {
       consecutiveMeals += 1;

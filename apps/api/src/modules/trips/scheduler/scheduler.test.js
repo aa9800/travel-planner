@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scheduleTrip } from "./index.js";
+import { DEFAULT_PREFS } from "./constants.js";
+import { W_BAR_BEFORE_EVENING, mealFitFor, mealWaitStart, scheduleTrip } from "./index.js";
 import { createRandom } from "./random.js";
 
 function day(weekday = 0, startMinute = 600, endMinute = 1260) {
@@ -55,6 +56,7 @@ function assertPartition(input, result) {
 
 function assertReplay(input, result) {
   const { matrix } = input;
+  const { lunchMinute, dinnerMinute } = { ...DEFAULT_PREFS, ...input.prefs };
   const walked = matrix.walkKm ?? (input.mode === "walk" ? matrix.km : null);
   const byId = new Map(input.stops.map((stop) => [stop.id, stop]));
   let previous = input.startPoint ? matrix.ids.indexOf("start") : -1;
@@ -72,22 +74,34 @@ function assertReplay(input, result) {
       const stay = stop.stayMinutes ?? 60;
       const reach = clock + travel;
       const possibleStarts = [];
+      const intervals = stop.profile?.hoursKnown ? [] : null;
       if (stop.profile?.hoursKnown) {
         for (const hours of stop.profile.openingHours) {
           const previousWeekday = (weekday + 6) % 7;
           if (hours.weekday !== weekday && hours.weekday !== previousWeekday) continue;
           const offset = hours.weekday === previousWeekday ? -1440 : 0;
-          const start = Math.max(reach, hours.open + offset);
+          const open = hours.open + offset;
+          const start = Math.max(reach, open);
           const close = hours.close + offset;
+          intervals.push({ open, close });
           if (start < close && start + stay <= close && start - reach <= 60)
             possibleStarts.push(start);
         }
       } else {
         possibleStarts.push(reach);
       }
+      const canServe = (meal) => mealFitFor(stop.profile?.mealFit, stop.categoryKey, meal);
+      const mealStart = mealWaitStart(
+        reach,
+        stay,
+        intervals,
+        endMinute,
+        canServe("lunch") ? lunchMinute : null,
+        canServe("dinner") ? dinnerMinute : null,
+      );
       assert.equal(visit.travelMinutesFromPrev, travel);
       assert.equal(visit.kmFromPrev, km);
-      assert.equal(visit.arrive, Math.min(...possibleStarts));
+      assert.equal(visit.arrive, mealStart ?? Math.min(...possibleStarts));
       assert.equal(visit.depart, visit.arrive + stay);
       assert.ok(visit.depart <= endMinute);
       if (stop.fixedDay) assert.equal(dayIndex + 1, stop.fixedDay);
@@ -257,6 +271,116 @@ test("overlapping meal windows match a flexible stop to dinner when another only
     result.notes.filter(({ kind }) => kind === "meal").map(({ stopId }) => stopId),
     ["lunch-only", "flexible"],
   );
+});
+
+test("balances two walking days with lunches, a dinner and an evening bar", (t) => {
+  const weekdays = [0, 1];
+  const hours = (open, close, openDays = weekdays) =>
+    openDays.map((weekday) => ({ weekday, open, close }));
+  const attractions = ["museum", "gallery", "palace", "park", "shrine", "market"];
+  const stops = [
+    ...attractions.map((id) => ({ id, stayMinutes: 72, profile: profile(hours(600, 1080)) })),
+    ...[
+      ["noodles", hours(660, 900), ["lunch"]],
+      ["tuesday-lunch", hours(660, 900, [1]), ["lunch"]],
+      ["dinner", hours(720, 1260), ["dinner"]],
+      ["brewery", hours(720, 1260), ["dinner", "bar"]],
+    ].map(([id, openingHours, mealFit]) => ({
+      id,
+      categoryKey: "restaurant",
+      stayMinutes: 60,
+      profile: profile(openingHours, mealFit),
+    })),
+  ];
+  // Local coordinates in walking minutes at a constant speed.
+  const points = new Map([
+    ["museum", [0, 0]],
+    ["gallery", [3, 2]],
+    ["palace", [8, 1]],
+    ["park", [8, 12]],
+    ["shrine", [12, 8]],
+    ["market", [15, 12]],
+    ["noodles", [2, 5]],
+    ["tuesday-lunch", [11, 11]],
+    ["dinner", [5, 4]],
+    ["brewery", [14, 9]],
+  ]);
+  const input = inputFor(stops, {
+    days: weekdays.map((weekday) => day(weekday)),
+    prefs: { lunchMinute: 720, dinnerMinute: 1080 },
+    leg(from, to) {
+      const [x1, y1] = points.get(from);
+      const [x2, y2] = points.get(to);
+      return Math.round(Math.hypot(x1 - x2, y1 - y2));
+    },
+  });
+  const result = scheduleTrip(input);
+  const [monday, tuesday] = result.days.map(({ stops }) => stops);
+  const visits = [...monday, ...tuesday];
+  assert.deepEqual(result.unscheduled, []);
+  assertPartition(input, result);
+  assertReplay(input, result);
+  const dinner = visits.find(({ id }) => id === "dinner").arrive;
+  const bar = visits.find(({ id }) => id === "brewery").arrive;
+  const lunches = result.notes
+    .filter(({ kind, message }) => kind === "meal" && message.includes("일차 점심:"))
+    .map(({ day, stopId }) => [day, stopId]);
+  assert.deepEqual(
+    {
+      lunches,
+      balanced: Math.abs(monday.length - tuesday.length) <= 2,
+      dinnerInWindow: dinner >= 1050 && dinner <= 1170,
+      barAfterFive: bar >= 1020,
+    },
+    {
+      lunches: [[1, "noodles"], [2, "tuesday-lunch"]],
+      balanced: true,
+      dinnerInWindow: true,
+      barAfterFive: true,
+    },
+    `visits per day: ${monday.length}/${tuesday.length}, dinner: ${dinner}, bar: ${bar}`,
+  );
+  for (const [, id] of lunches) {
+    const { arrive } = visits.find((visit) => visit.id === id);
+    assert.ok(arrive >= 690 && arrive <= 810, `${id} starts at minute ${arrive}`);
+  }
+  t.diagnostic(`visits per day: ${monday.length}/${tuesday.length}, dinner: ${dinner}, bar: ${bar}`);
+});
+
+test("waits 90 minutes for a dinner window, including when the restaurant opens at its start", () => {
+  const input = inputFor(
+    [{ id: "dinner", profile: profile([{ weekday: 0, open: 1050, close: 1140 }], ["dinner"]) }],
+    { days: [day(0, 960)], prefs: { dinnerMinute: 1080 } },
+  );
+  const result = scheduleTrip(input);
+  assert.deepEqual(result.days[0].stops.map(({ arrive, depart }) => [arrive, depart]), [
+    [1050, 1080],
+  ]);
+  assert.equal(
+    result.notes.find(({ kind }) => kind === "wait")?.message,
+    "dinner 식사 시간(17:30)까지 90분 대기",
+  );
+});
+
+test("meal waiting uses the scorecard tags, the raw arrival and the available visit interval", () => {
+  assert.equal(mealFitFor([], "restaurant", "lunch"), true);
+  assert.equal(mealFitFor(["brunch"], "restaurant", "lunch"), false);
+  assert.equal(mealFitFor(["bar"], "restaurant", "dinner"), false);
+  assert.equal(mealFitFor(["dinner", "bar"], "restaurant", "dinner"), true);
+  assert.equal(mealWaitStart(600, 30, null, 1260, 720, null), 690);
+  assert.equal(mealWaitStart(959, 30, null, 1260, null, 1080), null);
+  assert.equal(mealWaitStart(1050, 30, null, 1260, null, 1080), null);
+  assert.equal(mealWaitStart(960, 30, null, 1079, null, 1080), null);
+  assert.equal(mealWaitStart(960, 30, [{ open: 1000, close: 1079 }], 1260, null, 1080), null);
+});
+
+test("charges the daytime bar penalty up to but excluding 17:00", () => {
+  const stops = [{ id: "bar", profile: { mealFit: ["bar"] } }];
+  const before = scheduleTrip(inputFor(stops, { days: [day(0, 1019)] }));
+  const at = scheduleTrip(inputFor(stops, { days: [day(0, 1020)] }));
+  assert.deepEqual(before.unscheduled, []);
+  assert.deepEqual(at.unscheduled, []);
+  assert.equal(before.score.total - at.score.total, W_BAR_BEFORE_EVENING);
 });
 
 test("uses walkKm for transit, rejects routes above the cap and falls back by mode", () => {

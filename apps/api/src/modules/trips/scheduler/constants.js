@@ -22,10 +22,13 @@ export const W_WALK_OVER_PER_KM = 400;
 export const W_OVERTIME_PER_MINUTE = 20;
 // Per minute past day.endMinute beyond OVERTIME_SOFT_LIMIT_MINUTES.
 export const W_OVERTIME_EXCESS_PER_MINUTE = 500;
-// Per minute spent waiting for a place to open.
+// Per minute spent waiting for opening or the start of a meal window.
 export const W_WAIT_PER_MINUTE = 0.5;
-// Per squared difference between a day's stop count and the mean count.
-export const W_DAY_IMBALANCE = 10;
+// Per bar visit before BAR_EVENING_START_MINUTE.
+export const W_BAR_BEFORE_EVENING = 400;
+// Per squared difference from the mean stop count. Moving one stop from a 7-stop day
+// to a 3-stop day saves 270 points, enough to outweigh a meal miss or a modest detour.
+export const W_DAY_IMBALANCE = 45;
 // Per stop left out of the schedule.
 export const W_UNSCHEDULED = 2500;
 
@@ -42,6 +45,9 @@ export const BREAKFAST_LATEST_MINUTE = 630;
 // Known-hours places: arriving at most this many minutes before opening means waiting to enter;
 // earlier arrival is treated as a closed visit (matches the evaluation replay rule).
 export const MAX_WAIT_FOR_OPENING_MINUTES = 60;
+export const MAX_WAIT_FOR_MEAL_MINUTES = 90;
+export const MEAL_WAIT_WINDOW_LEAD_MINUTES = 30;
+export const BAR_EVENING_START_MINUTE = 17 * 60;
 
 export const DEFAULT_STAY_MINUTES = 60;
 export const DEFAULT_PREFS = Object.freeze({

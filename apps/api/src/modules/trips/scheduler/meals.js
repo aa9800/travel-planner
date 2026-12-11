@@ -1,5 +1,35 @@
 // Meal slots per day and matching of meal places to those slots.
-import { MEAL_SLOT_MIN_OVERLAP_MINUTES, MEAL_WINDOW_MINUTES } from "./constants.js";
+import {
+  MAX_WAIT_FOR_MEAL_MINUTES,
+  MEAL_SLOT_MIN_OVERLAP_MINUTES,
+  MEAL_WAIT_WINDOW_LEAD_MINUTES,
+  MEAL_WINDOW_MINUTES,
+} from "./constants.js";
+import { earliestVisitStart } from "./openingHours.js";
+
+// Match the scorecard's meal fit: an explicit tag, or a restaurant with no tags.
+export function mealFitFor(mealFit, categoryKey, meal) {
+  return mealFit?.length > 0 ? mealFit.includes(meal) : categoryKey === "restaurant";
+}
+
+function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute) {
+  if (mealMinute === null) return Infinity;
+  const start = mealMinute - MEAL_WAIT_WINDOW_LEAD_MINUTES;
+  const wait = start - reached;
+  if (wait <= 0 || wait > MAX_WAIT_FOR_MEAL_MINUTES || start + stay > endMinute) return Infinity;
+  return earliestVisitStart(intervals, start, stay, 0).closed ? Infinity : start;
+}
+
+// Use the raw arrival after travel and the visit day's opening intervals (null if unknown).
+// Pass null for a meal the place does not fit.
+// Return the earliest eligible window start, or null to use the ordinary opening rule.
+export function mealWaitStart(reached, stay, intervals, endMinute, lunchMinute, dinnerMinute) {
+  const start = Math.min(
+    eligibleWindowStart(reached, stay, intervals, endMinute, lunchMinute),
+    eligibleWindowStart(reached, stay, intervals, endMinute, dinnerMinute),
+  );
+  return start === Infinity ? null : start;
+}
 
 function slotIsActive(minute, day) {
   const overlap =

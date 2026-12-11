@@ -7,6 +7,10 @@ import { createRandom } from "./random.js";
 import { createEvaluator } from "./solution.js";
 
 export {
+  BAR_EVENING_START_MINUTE,
+  MAX_WAIT_FOR_MEAL_MINUTES,
+  MEAL_WAIT_WINDOW_LEAD_MINUTES,
+  W_BAR_BEFORE_EVENING,
   W_CAFE_AFTER_MEAL,
   W_CAFE_DEVIATION_PER_MINUTE,
   W_CLOSED_VISIT,
@@ -22,6 +26,7 @@ export {
   W_WAIT_PER_MINUTE,
   W_WALK_OVER_PER_KM,
 } from "./constants.js";
+export { mealFitFor, mealWaitStart } from "./meals.js";
 
 export function scheduleTrip(input) {
   const model = buildModel(input);
