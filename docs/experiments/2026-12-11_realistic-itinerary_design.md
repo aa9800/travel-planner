@@ -1,81 +1,131 @@
 # Design: current vs realistic itinerary optimiser, scored on a traveller's scorecard (2026-12-11)
 
-Status: draft for the Codex design review. Frozen when the first evaluation run starts.
-Replaces `2026-12-11_route-optimality-gap_design.md` (superseded: a straight-line gap does not measure
-what the app optimises or what a traveller feels; see its review verdict).
-Interfaces: `docs/design/2026-12-11_realistic-itinerary_contract.md`.
+Status: revised after the Codex design review (verdicts in
+`docs/reviews/2026-12-11_realistic-itinerary_design-review.md`). Frozen when the first evaluation run
+starts; the frozen commit SHA of the systems, the evaluator and this file is recorded in the result.
+Replaces `2026-12-11_route-optimality-gap_design.md` (withdrawn).
+Interfaces: `docs/design/2026-12-11_realistic-itinerary_contract.md` (revision 2).
 
-## Question
+## Question and the claim allowed
 
-Does the new pipeline (place profiles + road-network travel times + `scheduleTrip`) give day plans that a
-traveller can follow better than the current optimiser (`d3be10c` pipeline), without making travel worse?
+Does the new pipeline give day plans that pass a pre-registered traveller's scorecard better than the
+current optimiser, on fixed synthetic Seoul trips, without making travel worse?
 
-## Systems compared
+The scorecard partly overlaps with what NEW optimises (opening hours, meals, walking), and CUR never
+received opening hours. A pass therefore supports only: "on these synthetic Seoul trips, with this
+place data, NEW meets the pre-registered scorecard criteria and CUR does not (or does less)". It does not
+show that real travellers find NEW easier to follow, and any gain includes the effect of the added data.
+No user study is planned.
 
-- CUR: current `optimizeTripRoute` at the integration base commit (unchanged optimiser code).
-- NEW: `optimizeTripRoute` after integration (profiles + `getTravelMatrix` + `scheduleTrip`).
-- ABL (ablation, reported, not part of the verdict): NEW with `getTravelMatrix` forced to the estimate
-  fallback, to separate the effect of the scheduler from that of the travel-time data.
+## Systems
 
-Each system runs from its own throwaway worktree against a separate DB `travel_bench2` restored from one
-snapshot before every system run (restore checked by row counts, as in the previous experiment).
+- CUR: `optimizeTripRoute` at the integration base commit (optimiser code as in `d3be10c`). Mode
+  mapping into the app's `transport_type`: walk -> `walk`, transit -> `subway`, car -> `car`.
+  External route APIs disabled (no map keys in the run environment), as in the previous experiment.
+- NEW: `optimizeTripRoute` after integration (place profiles + `getTravelMatrix` + `scheduleTrip`).
+- ABL: NEW with only the matrix handed to `scheduleTrip` replaced by the estimate fallback (same profiles,
+  same scheduler, same mode rules). NEW vs ABL is attributed only to the travel model; ABL vs CUR mixes
+  data and scheduler and is not interpreted causally.
 
-## Trips (generated once, before any run; seeds fixed here)
+Each system runs from its own throwaway worktree against DB `travel_bench2`, restored from one snapshot
+before every run; restore is checked by row counts and by a checksum of `places`, `place_profiles`,
+`place_opening_hours`, `trip_stops` and `travel_time_cache` (`CHECKSUM TABLE`).
 
-- Place pool: all places in the enriched DB at freeze time, Seoul only, with coordinates. Pool hash and
-  counts by category, hours coverage and meal-fit coverage are recorded at freeze.
-- Generator seed 7300; evaluation trips use stop-set seeds 7301-7360 (60 sets). Development of the
-  scheduler used seeds 1-50 only; no evaluation seed is used before the frozen run.
-- Each set: 1 or 2 neighbourhoods (a realistic trip), 6 to 16 stops, 1 to 3 days (at least 2 stops per
-  day), 25-40% restaurants (at least as many lunch-fit and dinner-fit places as days when the pool allows,
-  otherwise as many as exist; recorded), 10-20% cafes, rest attractions/views/shopping. Start point: a
-  lodging or station-like point for half the sets, none for the other half. Start date weekday cycles
-  Mon..Sun across sets so closures matter.
-- Each set in 3 modes (walk, transit, car) = 180 trips. Input order: random round-robin by day.
-- Day window 10:00-21:00, stay minutes from the place profile default (same for both systems).
+## Trips (generated once before any run)
 
-## Scorecard (independent evaluator, not the scheduler's objective)
+- Pool: Seoul places in the enriched DB at freeze, with coordinates. Recorded: pool hash, counts by
+  category, share with known hours, share with meal fit.
+- Seeds: generator 7300; sets 7301-7360. Scheduler development used seeds 1-50 of its own generator. The
+  report records the overlap between development and evaluation (share of shared places and identical
+  stop sets).
+- 60 sets in fixed strata: days {1, 2, 3} x start point {yes, no} = 6 strata x 10 sets. Within a stratum,
+  start weekday cycles Mon..Sun, then Mon..Wed; the primary neighbourhood cycles over the 9 neighbourhoods
+  of the data track; a second neighbourhood is added for every third set.
+- Stop count: 1 day 5-8, 2 days 8-12, 3 days 10-16 (uniform within range). Composition, applied in this
+  priority when constraints conflict: (1) at least 2 stops per day; (2) at least `days` lunch-fit and
+  `days` dinner-fit places, a place fit for both counting for one of them only, raising the stop count up
+  to the range maximum if needed, otherwise as many as the neighbourhood has (recorded); (3) 10-20% cafes;
+  (4) the rest attractions, views, shopping.
+- Start point: for "yes" strata, a lodging place of the neighbourhood, else the neighbourhood centroid.
+- Each set in 3 modes = 180 trips. Input: random round-robin by day (primary). Secondary, reported only:
+  the same sets with an arranged input (nearest neighbour by day) to see whether CUR's preservation of good
+  input is lost.
+- Initial stored times: stops of a day get consecutive times from 10:00 with their stay minutes and 0
+  travel; stay minutes = profile `typicalStayMinutes`, else 60. Same for all systems.
+- Day window 10:00-21:00.
 
-The evaluator re-simulates every output with the same physics for all systems: day start 10:00,
-stay minutes as above, travel minutes from `getTravelMatrix` with OSRM (walk/car) or the transit
-estimate, both read from a frozen cache table copied after generation so all systems see identical
-times. Stored arrival times of the systems are ignored. Per trip:
+## Travel times (frozen)
+
+Before any run, `getTravelMatrix` is called for every trip and mode over all ordered pairs of the trip's
+stops plus the start point, filling `travel_time_cache`. The cache is snapshotted and hashed with the
+OSRM data version (Geofabrik file date and SHA-256). Walk and car legs must all have source `osrm` or
+`cache` of an `osrm` row; transit legs are `estimate` by design. If any walk/car leg is `estimate`, the
+run is undecidable. During runs and scoring the cache is read only (the evaluator never calls OSRM; a
+cache miss is an error).
+
+## Scorecard
+
+Primary basis: REPLAY, i.e. every output's day orders re-simulated with one rule for all systems.
+Secondary (reported): the schedule as stored by each system (arrival/leave times in `trip_stops`).
+
+Replay rules:
+- Day 1 starts at the start point at 10:00 (travel to the first stop counted); without a start point, at
+  the first stop at 10:00 with 0 travel. Day k > 1 starts at the last stop of the most recent non-empty
+  day at 10:00; empty days are skipped and keep the anchor.
+- Arrival = previous departure + matrix minutes. If the place has known hours, is closed at arrival and
+  an interval opens within 60 min, wait until it opens. Departure = start of visit + stay minutes.
+- Times are continuous minutes from the day's local midnight (Asia/Seoul); a visit past 24:00 is checked
+  against the previous weekday's interval that runs past midnight.
+
+Per trip:
 
 | Metric | Definition |
 |---|---|
-| M1 closed visits | visits where [arrive, depart] is not inside an opening interval of a place with `hours_known` |
-| M2 meal hit rate | hits / opportunities. Opportunity: each day x {lunch, dinner} where the trip contains at least one place fit for that meal not used by another meal hit. Hit: a fit place arrived at in 11:30-13:30 (lunch) or 17:30-19:30 (dinner) |
-| M3 travel minutes | sum over the trip, anchored like the app (start point, then previous day's last stop) |
-| M4 walk-over days | days whose walking km exceed 8 (walk mode) or 5 (transit, car; walked legs only) |
-| M5 overtime | minutes past 21:00, summed |
-| M6 dropped | stops missing from the output or listed as unscheduled |
+| M1 closed visits | visits of places with known hours whose [start, departure] is not fully inside one opening interval (break times count as closed) |
+| M2 meal hit rate | hits / opportunities. Opportunities: size of a maximum one-to-one matching between meal slots (each day x {lunch, dinner}) and the trip's input places fit for that meal (`bar`-only places are not fit for either), computed from the input, so identical for all systems. Hits: maximum one-to-one matching between slots and visits that start in [11:30, 13:30] (lunch) or [17:30, 19:30] (dinner), both ends inclusive, at a place fit for that meal, with stay >= 30 min, not a closed visit, on that slot's day. Trips with 0 opportunities are excluded from M2 |
+| M3 travel minutes | sum of replayed leg minutes |
+| M4 walk-over days | days with walked km (from `walkKm`) > 8.0 (walk) or > 5.0 (transit, car) |
+| M5 overtime | per day max(0, last departure - 21:00), summed; also count of days with > 30 min |
+| M6 dropped | input stops neither scheduled nor in an explicit unscheduled list = validity failure; stops in an explicit unscheduled list = dropped |
 | M7 food in a row | consecutive restaurant visits within a day |
 
-## Controls (all must pass, otherwise "undecidable")
+## Controls (any failure makes the verdict "undecidable")
 
-1. Evaluator unit cases with known answers (a closed visit, a lunch hit, an overtime day, a walk-over
-   day) pass.
-2. A/A: each system run twice gives identical orders.
-3. Validity: every output keeps the same set of stop ids (dropped ones counted in M6), stop_order 1..n.
-4. Frozen travel cache: no evaluator call misses the cache.
+1. Evaluator unit cases with known answers: closed visit, break time, past-midnight interval, unknown
+   hours, wait within and beyond 60 min, lunch hit at both window ends, meal on a closed place, bar-only
+   place, overtime day, walk-over day at exactly 5.0 and 8.0 km, empty day anchor, no start point, and one
+   case on each side of every decision threshold below.
+2. Validity per trip: the call returns success, a new analysis row exists, scheduled ids plus explicitly
+   unscheduled ids form a partition of the input ids (no duplicates, no unknown ids), stop_order is 1..n
+   per day. At least 171 of 180 trips (95%) valid for each of CUR and NEW, else undecidable.
+3. A/A: each system run twice; per-day orders, stored times, unscheduled lists and validity identical.
+4. Frozen cache: no miss; walk/car sources as above.
+5. Coverage for M1: at least 30 sets and 100 input visits with known hours; else M1 is "undecidable" and
+   so is the overall verdict.
+
+Precedence: undecidable > fail > pass.
 
 ## Decision rule (fixed now)
 
-NEW is "better for travellers" only if all hold over the 180 trips:
-1. M1: total closed visits NEW <= 25% of CUR's, and NEW has 0 closed visits in >= 95% of trips.
-   (If CUR has fewer than 20 closed visits in total, M1 is reported but not used.)
-2. M2: mean meal hit rate NEW - CUR >= +0.20, with the 95% bootstrap CI over the 60 sets above 0.
-3. M3: median per-trip ratio NEW/CUR travel minutes <= 1.05 and p90 <= 1.25.
-4. M5: total overtime NEW <= CUR.
-5. M6: dropped stops NEW <= 2% of all stops.
-M4 and M7 are reported, not used in the verdict. p-values: paired Wilcoxon on M3 for information.
-Bootstrap: 10000 resamples of sets, seed 7399, percentile interval (2.5% and 97.5% order statistics,
-indices floor(0.025B) and ceil(0.975B)-1, as in the previous experiment).
+Computed over valid trips; bootstrap resamples the 60 sets keeping each set's three modes together,
+B = 10000, seed 7399, interval from sorted values at indices floor(0.025B) - 1 and ceil(0.975B) - 1
+(the indices used in the previous experiment's final code).
 
-## Other explanations to check in the report
+NEW is "better on the scorecard" only if all hold:
+1. M1 (trips with >= 1 known-hours input visit): NEW total <= CUR total (always); NEW total <= 0.25 x CUR
+   total when CUR total >= 20; NEW has 0 closed visits in >= 95% of those trips.
+2. M2: mean over trips of NEW - CUR hit rate >= +0.20 (point estimate) and the bootstrap lower bound > 0.
+3. M3: per-trip ratio NEW/CUR (both 0 -> 1; CUR 0 and NEW > 0 -> infinity); median <= 1.05 and p90
+   <= 1.25, p90 = sorted value at index floor(0.9 (n - 1)).
+4. M4: walk-over days NEW <= CUR, in each mode.
+5. M5: total overtime NEW <= CUR, and days with > 30 min overtime NEW <= CUR.
+6. M6: dropped NEW <= 2% of all stops and no trip drops more than 1 stop.
+Sensitivity (reported): M1, M3, M5 recomputed on the visits both systems scheduled. Information only:
+Wilcoxon signed-rank on per-set mean M3 difference (60 pairs). M7 reported only.
 
-- Data effect vs scheduler effect: ABL vs NEW.
-- Coverage: M1 can only count places with known hours; report the share of visits with known hours.
-- Pool composition: restaurant share and meal-fit coverage limit M2; report by mode and by days.
-- Synthetic trips and one city: no claim beyond Seoul synthetic trips of 6-16 stops.
-- Transit times are estimates in both systems' scoring, not real timetables.
+## Other explanations and limits to address in the report
+
+- Data effect vs scheduler effect (ABL), coverage of known hours and meal fit, composition by stratum.
+- Synthetic sets, Seoul only, 5-16 stops, random input primary; transit times are estimates in both
+  systems' scoring; OSM hours may be outdated or wrong (a sample of 20 places is checked by hand against
+  the place's own website where one is listed, and the agreement is reported).
