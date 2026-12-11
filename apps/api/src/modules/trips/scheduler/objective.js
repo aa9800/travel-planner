@@ -3,6 +3,7 @@ import {
   BAR_EVENING_START_MINUTE,
   BREAKFAST_LATEST_MINUTE,
   FIRST_WAIT_GRACE_MINUTES,
+  MAX_WAIT_FOR_MEAL_MINUTES,
   MIN_MINUTES_AFTER_LUNCH,
   OVERTIME_SOFT_LIMIT_MINUTES,
   W_BAR_BEFORE_EVENING,
@@ -11,7 +12,9 @@ import {
   W_CLOSED_VISIT,
   W_CONSECUTIVE_MEAL,
   W_DAY_IMBALANCE,
+  W_EXTENDED_MEAL_BREAK,
   W_FIRST_WAIT_EXCESS_PER_MINUTE,
+  W_MEAL_BREAK_PER_MINUTE,
   W_MEAL_DEVIATION_PER_MINUTE,
   W_MEAL_MISS,
   W_MEAL_OFF_TIME,
@@ -48,6 +51,7 @@ export function evaluateDay(model, sim, slots) {
 
   let offTimeMeals = 0;
   let consecutiveMeals = 0;
+  let mealBreakMinutes = 0;
   const lunchStart = sim.visits[meals.lunch]?.arrive;
   for (let position = 0; position < sim.visits.length; position += 1) {
     const visit = sim.visits[position];
@@ -58,6 +62,11 @@ export function evaluateDay(model, sim, slots) {
     const previous = position > 0 ? places[sim.visits[position - 1].placeIndex] : null;
     const isMealStop = place.isMealOnly || (place.isBar ? place.fitsDinner : place.isRestaurant);
 
+    if (position > 0 && servesMeal && visit.isMealWait) {
+      mealBreakMinutes += visit.wait;
+      cost += Math.min(visit.wait, MAX_WAIT_FOR_MEAL_MINUTES) * W_MEAL_BREAK_PER_MINUTE;
+      if (visit.wait > MAX_WAIT_FOR_MEAL_MINUTES) cost += W_EXTENDED_MEAL_BREAK;
+    }
     if (isMealStop) {
       if (!servesMeal && !(place.fitsBreakfast && visit.arrive <= BREAKFAST_LATEST_MINUTE)) {
         offTimeMeals += 1;
@@ -98,7 +107,7 @@ export function evaluateDay(model, sim, slots) {
     walkOverKm * W_WALK_OVER_PER_KM +
     softOvertime * W_OVERTIME_PER_MINUTE +
     excessOvertime * W_OVERTIME_EXCESS_PER_MINUTE +
-    (sim.waitMinutes - excessFirstWait) * W_WAIT_PER_MINUTE +
+    (sim.waitMinutes - excessFirstWait - mealBreakMinutes) * W_WAIT_PER_MINUTE +
     excessFirstWait * W_FIRST_WAIT_EXCESS_PER_MINUTE;
 
   return { cost, meals, mealHits, mealMisses, offTimeMeals, consecutiveMeals, walkOverKm };

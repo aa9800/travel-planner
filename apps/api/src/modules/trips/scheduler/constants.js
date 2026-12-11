@@ -4,35 +4,37 @@
 export const W_TRAVEL_PER_MINUTE = 1;
 // A visit that cannot start and finish inside opening hours. Effectively forbidden.
 export const W_CLOSED_VISIT = 100000;
-// Active lunch/dinner slot with no place suited to that meal near the slot time.
-export const W_MEAL_MISS = 90;
-// Per minute the matched meal place arrival is away from the preferred meal minute.
-export const W_MEAL_DEVIATION_PER_MINUTE = 0.8;
-// A meal stop visited when it does not serve as lunch or dinner.
-export const W_MEAL_OFF_TIME = 750;
-// Two restaurants back to back on the same day.
-export const W_CONSECUTIVE_MEAL = 150;
-// Another meal stop starts less than four hours after lunch starts.
-export const W_MEAL_TOO_SOON = 250;
-// Cafe/dessert directly after a meal place.
-export const W_CAFE_AFTER_MEAL = 40;
-// Per minute a cafe/dessert stop is away from the mid-afternoon target.
-export const W_CAFE_DEVIATION_PER_MINUTE = 0.2;
+// Matching a restaurant can fill a slot and remove an off-time visit. Cap their
+// combined reward at 30 travel minutes before any other itinerary changes.
+export const W_MEAL_MISS = 10;
+export const W_MEAL_OFF_TIME = 20;
+// An hour from the preferred time within a valid meal window costs six minutes.
+export const W_MEAL_DEVIATION_PER_MINUTE = 0.1;
+// Give a modest preference to breaking up restaurant visits and spacing meals.
+export const W_CONSECUTIVE_MEAL = 28;
+export const W_MEAL_TOO_SOON = 20;
+// Cafe timing is a secondary preference. An hour from its target costs three minutes.
+export const W_CAFE_AFTER_MEAL = 8;
+export const W_CAFE_DEVIATION_PER_MINUTE = 0.05;
 // Per km walked above prefs.maxWalkKmPerDay on a day.
 export const W_WALK_OVER_PER_KM = 400;
 // Per minute the last departure is past day.endMinute, up to OVERTIME_SOFT_LIMIT_MINUTES.
 export const W_OVERTIME_PER_MINUTE = 20;
 // Per minute past day.endMinute beyond OVERTIME_SOFT_LIMIT_MINUTES.
 export const W_OVERTIME_EXCESS_PER_MINUTE = 500;
-// Per minute spent waiting for opening or the start of a meal window.
-export const W_WAIT_PER_MINUTE = 1.5;
-// Rate for the part of the first wait that exceeds FIRST_WAIT_GRACE_MINUTES.
-export const W_FIRST_WAIT_EXCESS_PER_MINUTE = 5;
-// Per bar visit before BAR_EVENING_START_MINUTE.
-export const W_BAR_BEFORE_EVENING = 400;
-// Per squared difference from the mean stop count. Moving one stop from a 7-stop day
-// to a 3-stop day saves 270 points, enough to outweigh a meal miss or a modest detour.
-export const W_DAY_IMBALANCE = 45;
+// Waiting for a nearby place costs less than spending that time in transit.
+export const W_WAIT_PER_MINUTE = 0.2;
+// A meal break between visits can be spent at leisure once the day is under way.
+export const W_MEAL_BREAK_PER_MINUTE = 0.075;
+// Prefer a meal reached within the usual wait cap. A longer free period still
+// makes sense on a sparse day, so charge a fixed cost for going beyond the cap.
+export const W_EXTENDED_MEAL_BREAK = 18;
+// A long wait at the first stop costs more than other waits.
+export const W_FIRST_WAIT_EXCESS_PER_MINUTE = 0.75;
+// A daytime bar visit can justify a short detour to reach it after 17:00.
+export const W_BAR_BEFORE_EVENING = 30;
+// Moving one stop from a 7-stop day to a 3-stop day saves 30 travel minutes.
+export const W_DAY_IMBALANCE = 5;
 // Per stop left out of the schedule.
 export const W_UNSCHEDULED = 2500;
 

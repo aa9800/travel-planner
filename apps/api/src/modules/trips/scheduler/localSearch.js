@@ -1,5 +1,5 @@
 // Local search on the full simulated schedule: relocate (across days and to/from the pool),
-// swap, 2-opt, or-opt; first-improvement descent plus a short seeded simulated annealing.
+// swap, 2-opt, or-opt and cross-day tail exchange; descent plus seeded simulated annealing.
 import {
   ANNEAL_END_TEMPERATURE,
   ANNEAL_ITERATIONS_PER_STOP,
@@ -97,6 +97,23 @@ function orOpt(model, state, fromDay, start, length, toDay, toPos, reversed) {
   ]);
 }
 
+// Exchange two tails together so nearby stops can move without splitting either group.
+function exchangeTails(model, state, dayA, cutA, dayB, cutB) {
+  const a = state.days[dayA];
+  const b = state.days[dayB];
+  if (a.length - cutA === 1 && b.length - cutB === 1) return null; // Covered by swap.
+  const tailA = a.slice(cutA);
+  const tailB = b.slice(cutB);
+  if (
+    tailA.some((index) => !allowedOnDay(model.places[index], dayB)) ||
+    tailB.some((index) => !allowedOnDay(model.places[index], dayA))
+  ) return null;
+  return finish(state, [
+    [dayA, [...a.slice(0, cutA), ...tailB]],
+    [dayB, [...b.slice(0, cutB), ...tailA]],
+  ]);
+}
+
 function tryMove(evaluator, state, move, feasibleOnly) {
   if (!move) return null;
   const proposal = evaluator.propose(state, move.changes, move.pool);
@@ -177,7 +194,22 @@ function orOptPass(model, evaluator, state, feasibleOnly) {
   return null;
 }
 
-const neighbourhoods = [relocatePass, swapPass, twoOptPass, orOptPass];
+function exchangeTailsPass(model, evaluator, state, feasibleOnly) {
+  for (let dayA = 0; dayA < state.days.length - 1; dayA += 1) {
+    for (let dayB = dayA + 1; dayB < state.days.length; dayB += 1) {
+      for (let cutA = 0; cutA < state.days[dayA].length; cutA += 1) {
+        for (let cutB = 0; cutB < state.days[dayB].length; cutB += 1) {
+          const move = exchangeTails(model, state, dayA, cutA, dayB, cutB);
+          const next = tryMove(evaluator, state, move, feasibleOnly);
+          if (next) return next;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+const neighbourhoods = [relocatePass, swapPass, twoOptPass, orOptPass, exchangeTailsPass];
 
 export function descend(model, evaluator, state, feasibleOnly = false) {
   for (let pass = 0; pass < DESCENT_MAX_PASSES; pass += 1) {
@@ -202,7 +234,7 @@ function randomLocation(model, state, random) {
 
 function randomMove(model, state, random) {
   const dayCount = state.days.length;
-  const kind = random.int(4);
+  const kind = random.int(dayCount > 1 ? 5 : 4);
   if (kind === 0 || kind === 1) {
     const [fromDay, fromPos] = randomLocation(model, state, random);
     if (kind === 0) {
@@ -226,6 +258,12 @@ function randomMove(model, state, random) {
     const i = random.int(size - 1);
     const j = i + 1 + random.int(size - i - 1);
     return twoOpt(state, dayIndex, i, j);
+  }
+  if (kind === 4) {
+    const otherDay = random.int(dayCount);
+    const otherSize = state.days[otherDay].length;
+    if (otherDay === dayIndex || size === 0 || otherSize === 0) return null;
+    return exchangeTails(model, state, dayIndex, random.int(size), otherDay, random.int(otherSize));
   }
   const length = 2 + random.int(2);
   if (size < length) return null;
