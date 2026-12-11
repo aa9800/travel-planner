@@ -40,7 +40,7 @@ export function JourneyAnchorCard({
   } as CSSProperties;
 
   return (
-    <div className="timeline-stop" style={style}>
+    <div className="timeline-stop timeline-stop--compact" style={style}>
       <div className="timeline-stop__index timeline-stop__index--anchor">{index}</div>
       {showConnector ? <div className="timeline-stop__line" /> : null}
 

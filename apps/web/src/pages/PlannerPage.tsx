@@ -496,14 +496,6 @@ export function PlannerPage() {
               </span>
             </div>
 
-            {tripDetail && hasBriefing ? (
-              <InsightPanel
-                briefing={routeBriefing}
-                dayNumber={tripDetail.selectedDayNumber}
-                notes={tripDetail.briefingNotes}
-                unscheduled={tripDetail.unscheduled}
-              />
-            ) : null}
             {displayStopsCount === 0 && !loading ? (
               <div className="planner-empty">
                 <strong>{t("planner.noStops")}</strong>
@@ -570,6 +562,15 @@ export function PlannerPage() {
                 })}
               </>
             )}
+            {tripDetail && hasBriefing ? (
+              <InsightPanel
+                key={`${tripDetail.trip.id}-${tripDetail.selectedDayNumber}`}
+                briefing={routeBriefing}
+                dayNumber={tripDetail.selectedDayNumber}
+                notes={tripDetail.briefingNotes}
+                unscheduled={tripDetail.unscheduled}
+              />
+            ) : null}
           </article>
 
           <WeatherPanel

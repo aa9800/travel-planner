@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import { useLanguage, useT } from "@/i18n/LanguageProvider";
 import type { ReactNode } from "react";
 import { Flag, MapPin, Route, Timer, Info } from "lucide-react";
@@ -28,6 +29,8 @@ function emphasize(template: string, params: Record<string, string | number>) {
 export function InsightPanel({ briefing, dayNumber, notes = [], unscheduled }: InsightPanelProps) {
   const t = useT();
   const [lang] = useLanguage();
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
   const lines: BriefingLine[] = [];
 
   if (briefing.start) {
@@ -81,9 +84,20 @@ export function InsightPanel({ briefing, dayNumber, notes = [], unscheduled }: I
   }
 
   return (
-    <section className="insight-panel" aria-labelledby="route-briefing-title">
-      <h3 id="route-briefing-title">{t("planner.insight.title", { day: dayNumber })}</h3>
-      <ul className="insight-panel__list">
+    <section className={`insight-panel${expanded ? " is-expanded" : ""}`} aria-labelledby="route-briefing-title">
+      <div className="insight-panel__heading">
+        <h3 id="route-briefing-title">{t("planner.insight.title", { day: dayNumber })}</h3>
+        <button
+          type="button"
+          className="insight-panel__toggle"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {t(expanded ? "common.collapse" : "common.showMore")}
+        </button>
+      </div>
+      <ul id={listId} className="insight-panel__list">
         {lines.map(({ key, icon, content }) => (
           <li key={key} className="insight-card">
             <span className="insight-card__icon" aria-hidden="true">{icon}</span>
