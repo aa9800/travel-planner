@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
 import { JourneyAnchorCard } from "@/components/planner/JourneyAnchorCard";
+import { StopDayChips } from "@/components/planner/StopDayChips";
 import { TimelineStopCard } from "@/components/planner/TimelineStopCard";
 import type { PlaceDetail } from "@/lib/placesApi";
 import {
@@ -19,6 +20,7 @@ import {
   placeCategoryLabels,
 } from "@/lib/placeCategories";
 import { getMapProvider, getTravelRegionLabel, travelRegionOptions } from "@/lib/travelRegion";
+import { getStopDisplayDay, selectStopDay, toStopDayPayload } from "@/lib/stopDaySelection";
 import {
   createTrip,
   createTripStop,
@@ -47,7 +49,8 @@ type StopFormState = {
   time: string;
   stayMinutes: number;
   forked: boolean;
-  dayNumber: number;
+  dayNumber?: number;
+  dayLocked?: PlannerStop["dayLocked"];
   address: string;
   lat: number | null;
   lng: number | null;
@@ -120,7 +123,7 @@ function createDefaultTripForm(): TripFormState {
   };
 }
 
-function createDefaultStopForm(dayNumber = 1): StopFormState {
+function createDefaultStopForm(): StopFormState {
   return {
     placeId: "",
     name: "",
@@ -129,7 +132,7 @@ function createDefaultStopForm(dayNumber = 1): StopFormState {
     time: "10:00",
     stayMinutes: 60,
     forked: false,
-    dayNumber,
+    ...selectStopDay(null),
     address: "",
     lat: null,
     lng: null,
@@ -236,6 +239,7 @@ function mapStopPreview(
     transportType,
     stopOrder: index + 1,
     dayNumber: form.dayNumber,
+    dayLocked: form.dayLocked,
     distanceKm: 0,
     forked: form.forked,
     visitTimeMode: form.visitTimeMode,
@@ -252,7 +256,8 @@ function mapFormFromStop(stop: SetupPlannerStop): StopFormState {
     time: stop.time && stop.time !== "자동 배정" ? stop.time : "10:00",
     stayMinutes: stop.stayMinutes,
     forked: Boolean(stop.forked),
-    dayNumber: stop.dayNumber ?? 1,
+    dayNumber: stop.dayNumber,
+    dayLocked: stop.dayLocked,
     address: stop.address ?? "",
     lat: stop.lat ?? null,
     lng: stop.lng ?? null,
@@ -290,10 +295,11 @@ export function SetupPage() {
   const [tripForm, setTripForm] = useState<TripFormState>(createDefaultTripForm());
   const [stopForm, setStopForm] = useState<StopFormState>(createDefaultStopForm());
   const [plannedStops, setPlannedStops] = useState<SetupPlannerStop[]>([]);
-  const [originalStopIds, setOriginalStopIds] = useState<string[]>([]);
+  const [originalStops, setOriginalStops] = useState<Pick<PlannerStop, "id" | "dayNumber">[]>([]);
   const [editingStopId, setEditingStopId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingTrip, setLoadingTrip] = useState(false);
+  const [loadedTripId, setLoadedTripId] = useState<string | null>(null);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [journeyPointField, setJourneyPointField] = useState<JourneyPointField | null>(null);
@@ -303,19 +309,28 @@ export function SetupPage() {
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [selectedPlaceDetail, setSelectedPlaceDetail] = useState<PlaceDetail | null>(null);
   const [error, setError] = useState("");
+  const [optimizeError, setOptimizeError] = useState("");
   const [injectedCommunityPlaceId, setInjectedCommunityPlaceId] = useState<string | null>(null);
   const isEditMode = Boolean(editingTripId);
 
+  const dayNumbers = Array.from({ length: tripForm.days }, (_, index) => index + 1);
   const sortedStops = useMemo(
     () =>
       [...plannedStops].sort((a, b) => {
-        const dayDiff = (a.dayNumber ?? 1) - (b.dayNumber ?? 1);
+        const dayDiff = (getStopDisplayDay(a, tripForm.days) ?? Number.MAX_SAFE_INTEGER) -
+          (getStopDisplayDay(b, tripForm.days) ?? Number.MAX_SAFE_INTEGER);
         if (dayDiff !== 0) return dayDiff;
         return (a.stopOrder ?? 1) - (b.stopOrder ?? 1);
       }),
-    [plannedStops],
+    [plannedStops, tripForm.days],
   );
-  const previewStopCount = sortedStops.length + (tripForm.startPoint ? 1 : 0);
+  const stopsByDay = new Map<number | undefined, SetupPlannerStop[]>(dayNumbers.map((day) => [day, []]));
+  for (const stop of sortedStops) {
+    const day = getStopDisplayDay(stop, tripForm.days);
+    const stops = stopsByDay.get(day) ?? [];
+    stops.push(stop);
+    stopsByDay.set(day, stops);
+  }
   const activeProvider = getMapProvider(tripForm.travelRegion);
 
   useEffect(() => {
@@ -326,7 +341,8 @@ export function SetupPage() {
         setTripForm(createDefaultTripForm());
         setStopForm(createDefaultStopForm());
         setPlannedStops([]);
-        setOriginalStopIds([]);
+        setOriginalStops([]);
+        setLoadedTripId(null);
         setJourneyPointQuery("");
         return;
       }
@@ -355,7 +371,8 @@ export function SetupPage() {
           startPoint: firstDay.tripConfig.startPoint,
         });
         setPlannedStops(allStops.map((stop) => ({ ...stop, visitTimeMode: "auto" })));
-        setOriginalStopIds(allStops.map((stop) => stop.id));
+        setOriginalStops(allStops.map(({ id, dayNumber }) => ({ id, dayNumber })));
+        setLoadedTripId(editingTripId);
         setStopForm(createDefaultStopForm());
         setJourneyPointQuery(firstDay.tripConfig.startPoint?.name ?? "");
       } catch (loadError) {
@@ -382,19 +399,15 @@ export function SetupPage() {
       return;
     }
 
-    if (editingTripId && loadingTrip) {
+    if (editingTripId && loadedTripId !== editingTripId) {
       return;
     }
 
     setPlannedStops((current) => {
       const injectedId = `community-${communityPlaceId}`;
-      const lastDayNumber =
-        current.length > 0
-          ? current.reduce((maxDay, stop) => Math.max(maxDay, stop.dayNumber ?? 1), 1)
-          : 1;
       const requestedDayNumber = communityPlaceDayNumber
         ? Math.max(1, Math.min(tripForm.days, Number(communityPlaceDayNumber) || 1))
-        : lastDayNumber;
+        : null;
 
       if (
         current.some(
@@ -413,7 +426,7 @@ export function SetupPage() {
             name: communityPlaceName.trim(),
             address: communityPlaceAddress,
             categoryKey: normalizeCategoryKeyForCommunity(communityPlaceCategoryKey),
-            dayNumber: requestedDayNumber,
+            ...selectStopDay(requestedDayNumber),
             lat: communityPlaceLat ? Number(communityPlaceLat) : null,
             lng: communityPlaceLng ? Number(communityPlaceLng) : null,
           },
@@ -446,7 +459,7 @@ export function SetupPage() {
     communityPlaceName,
     editingTripId,
     injectedCommunityPlaceId,
-    loadingTrip,
+    loadedTripId,
     setSearchParams,
     tripForm.transportType,
   ]);
@@ -570,7 +583,8 @@ export function SetupPage() {
       ]);
     }
 
-    setStopForm(createDefaultStopForm(stopForm.dayNumber));
+    setStopForm(createDefaultStopForm());
+    setOptimizeError("");
     setSuggestions([]);
   }
 
@@ -639,24 +653,43 @@ export function SetupPage() {
 
     if (editingStopId === stop.id) {
       setEditingStopId(null);
-      setStopForm(createDefaultStopForm(stop.dayNumber ?? 1));
+      setStopForm(createDefaultStopForm());
     }
   }
 
   function handleResetStopForm() {
     setEditingStopId(null);
-    setStopForm(createDefaultStopForm(stopForm.dayNumber));
+    setStopForm(createDefaultStopForm());
     setSuggestions([]);
+    setOptimizeError("");
+  }
+
+  function handleStopDayChange(stopId: string, day: number | null) {
+    const selection = selectStopDay(day);
+    setPlannedStops((current) => current.map((stop) => stop.id === stopId ? { ...stop, ...selection } : stop));
+    if (editingStopId === stopId) {
+      setStopForm((current) => ({ ...current, ...selection }));
+    }
+    setOptimizeError("");
   }
 
   async function handleOptimize() {
+    if (editingStopId || stopForm.name.trim()) {
+      setOptimizeError(t(editingStopId ? "setup.pendingStopEdit" : "setup.pendingNewStop"));
+      return;
+    }
     if (plannedStops.length === 0) {
-      setError(t("setup.needStop"));
+      setOptimizeError(t("setup.needStop"));
+      return;
+    }
+    const outOfRangeStop = sortedStops.find((stop) => (getStopDisplayDay(stop, tripForm.days) ?? 1) > tripForm.days);
+    if (outOfRangeStop) {
+      setOptimizeError(t("setup.lockedDayOutOfRange", { name: outOfRangeStop.name }));
       return;
     }
 
     setSubmitting(true);
-    setError("");
+    setOptimizeError("");
 
     try {
       let tripId = editingTripId;
@@ -676,8 +709,11 @@ export function SetupPage() {
           endPoint: null,
         });
 
-        for (const stopId of originalStopIds) {
-          await deleteTripStop(tripId, stopId, 1);
+        for (const stop of originalStops) {
+          // Removing a trip day already cascades to its stops.
+          if ((stop.dayNumber ?? 1) <= tripForm.days) {
+            await deleteTripStop(tripId, stop.id, 1);
+          }
         }
       } else {
         const created = await createTrip({
@@ -698,7 +734,7 @@ export function SetupPage() {
 
       for (const [index, stop] of sortedStops.entries()) {
         await createTripStop(tripId, {
-          dayNumber: stop.dayNumber ?? 1,
+          ...toStopDayPayload(stop, tripForm.days),
           name: stop.name,
           categoryKey: stop.categoryKey,
           time: stop.visitTimeMode === "manual" ? stop.time : "10:00",
@@ -723,8 +759,8 @@ export function SetupPage() {
 
       await optimizeTrip(tripId, 1);
       navigate(`/planner?tripId=${tripId}&day=1`);
-    } catch (optimizeError) {
-      setError(optimizeError instanceof Error ? optimizeError.message : t("setup.saveError"));
+    } catch (saveError) {
+      setOptimizeError(saveError instanceof Error ? saveError.message : t("setup.saveError"));
     } finally {
       setSubmitting(false);
     }
@@ -803,7 +839,7 @@ export function SetupPage() {
                 onChange={(event) =>
                   setTripForm((current) => ({
                     ...current,
-                    days: Math.max(1, Math.min(14, Number(event.target.value) || 1)),
+                    days: Math.max(1, Math.min(14, Math.floor(Number(event.target.value) || 1))),
                   }))
                 }
               />
@@ -1022,21 +1058,14 @@ export function SetupPage() {
             </div>
 
             <div className="planner-form planner-form--two-column">
-              <label className="planner-field">
+              <div className="planner-field">
                 <span>{t("setup.day")}</span>
-                <select
-                  value={stopForm.dayNumber}
-                  onChange={(event) =>
-                    setStopForm((current) => ({ ...current, dayNumber: Number(event.target.value) }))
-                  }
-                >
-                  {Array.from({ length: tripForm.days }, (_, index) => index + 1).map((day) => (
-                    <option key={day} value={day}>
-                      {t("setup.dayN", { day })}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <StopDayChips
+                  stop={stopForm}
+                  days={dayNumbers}
+                  onChange={(day) => setStopForm((current) => ({ ...current, ...selectStopDay(day) }))}
+                />
+              </div>
 
               <label className="planner-field">
                 <span>{t("setup.visitTime")}</span>
@@ -1104,37 +1133,44 @@ export function SetupPage() {
           <section className="planner-editor-card">
             <div className="planner-section-title">
               <h2>{t("setup.tripPlaces")}</h2>
-              <span className="planner-muted">{loadingTrip ? t("common.loading") : t("setup.registered", { count: previewStopCount })}</span>
+              <span className="planner-muted">{loadingTrip ? t("common.loading") : t("setup.registered", { count: sortedStops.length })}</span>
             </div>
 
-            {previewStopCount === 0 ? (
+            {tripForm.startPoint ? (
+              <JourneyAnchorCard title={tripForm.startPoint.name} address={tripForm.startPoint.address} />
+            ) : null}
+            {loadingTrip ? null : sortedStops.length === 0 ? (
               <div className="planner-empty">
                 <strong>{t("setup.noPlaces")}</strong>
                 <p>{t("setup.noPlacesHint")}</p>
               </div>
             ) : (
-              <>
-                {tripForm.startPoint ? (
-                  <JourneyAnchorCard
-                    title={tripForm.startPoint.name}
-                    address={tripForm.startPoint.address}
-                    showConnector={sortedStops.length > 0}
-                  />
-                ) : null}
-                {sortedStops.map((stop, index) => (
-                  <TimelineStopCard
-                    key={stop.id}
-                    stop={stop}
-                    index={index + (tripForm.startPoint ? 1 : 0)}
-                    last={index === sortedStops.length - 1}
-                    editing={editingStopId === stop.id}
-                    onEdit={handleEditStop}
-                    onDelete={handleDeleteStop}
-                  />
+              <div className="setup-day-groups">
+                {[...stopsByDay].map(([day, stops]) => (
+                  <section key={day ?? "auto"} className="setup-day-group">
+                    <div className="planner-section-title">
+                      <h3>{day === undefined ? t("setup.automaticDayGroup") : t("setup.dayN", { day })}</h3>
+                      <span className="planner-muted">{t("planner.placeCount", { count: stops.length })}</span>
+                    </div>
+                    {stops.map((stop, index) => (
+                      <TimelineStopCard
+                        key={stop.id}
+                        stop={stop}
+                        index={index + 1}
+                        last={index === stops.length - 1}
+                        editing={editingStopId === stop.id}
+                        onEdit={handleEditStop}
+                        onDelete={handleDeleteStop}
+                      >
+                        <StopDayChips stop={stop} days={dayNumbers} onChange={(day) => handleStopDayChange(stop.id, day)} />
+                      </TimelineStopCard>
+                    ))}
+                  </section>
                 ))}
-              </>
+              </div>
             )}
 
+            {optimizeError ? <p className="form-feedback form-feedback--error" role="alert">{optimizeError}</p> : null}
             <div className="setup-builder__footer">
               <button className="button button--primary" onClick={handleOptimize} disabled={submitting || loadingTrip}>
                 {t("setup.optimize")}

@@ -6,6 +6,7 @@ import {
   getDominantTransportType,
   hasValidCoordinates,
   isFixedDayStop,
+  isLodgingStop,
   parseTimeToMinutes,
   splitDayStopsForRouting,
   toRouteAnchor,
@@ -1756,9 +1757,9 @@ function extractOriginalDayLodgingLayout(dayRows, originalStopsMap) {
   for (const dayRow of dayRows) {
     const rawStops = originalStopsMap.get(dayRow.day_number) ?? [];
     const validStops = rawStops.filter(hasValidCoordinates);
-    const lodgings = validStops.filter(isFixedDayStop);
+    const lodgings = validStops.filter(isLodgingStop);
     const startLodging =
-      validStops.length > 1 && isFixedDayStop(validStops[0]) ? validStops[0] : null;
+      validStops.length > 1 && isLodgingStop(validStops[0]) ? validStops[0] : null;
     const endLodging =
       validStops.length > 1
         ? [...lodgings]
@@ -1819,7 +1820,7 @@ function planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint = n
   for (const bucket of buckets) {
     const dayNum = bucket.dayRow.day_number;
     const layout = fixedPinsByDay.get(dayNum);
-    const fixedLodgings = fixedValidByDayNumber.get(dayNum) ?? [];
+    const fixedStops = fixedValidByDayNumber.get(dayNum) ?? [];
     const invalidStops = invalidByDayNumber.get(dayNum) ?? [];
 
     if (layout) {
@@ -1828,17 +1829,17 @@ function planRedistributedStopsByDay(dayRows, stopRows, startPoint, endPoint = n
           .filter(Boolean)
           .map((stop) => String(stop.id)),
       );
-      const extraLodgings = fixedLodgings.filter((stop) => !assignedIds.has(String(stop.id)));
+      const extraFixedStops = fixedStops.filter((stop) => !assignedIds.has(String(stop.id)));
       result.set(dayNum, [
         ...(layout.startLodging ? [layout.startLodging] : []),
         ...bucket.stops,
         ...layout.middleLodgings,
-        ...extraLodgings,
+        ...extraFixedStops,
         ...(layout.endLodging ? [layout.endLodging] : []),
         ...invalidStops,
       ]);
     } else {
-      result.set(dayNum, [...bucket.stops, ...fixedLodgings, ...invalidStops]);
+      result.set(dayNum, [...bucket.stops, ...fixedStops, ...invalidStops]);
     }
   }
 

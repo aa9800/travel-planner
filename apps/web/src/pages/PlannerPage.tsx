@@ -23,6 +23,7 @@ import type { PlaceDetail } from "@/lib/placesApi";
 import { buildPreviewTripDetail, reorderStops } from "@/lib/plannerPreview";
 import { buildTimelineLegs } from "@/lib/plannerTimeline";
 import { buildRouteBriefing } from "@/lib/routeBriefing";
+import { isStopDayFixed } from "@/lib/stopDaySelection";
 import { fetchSession } from "@/lib/authApi";
 import {
   fetchTripDetail,
@@ -380,9 +381,10 @@ export function PlannerPage() {
   }
 
   const currentStops: PlannerStop[] = tripDetail?.stops ?? [];
+  const unscheduledIds = tripDetail?.unscheduled?.stopIds;
   const currentRouteSegments: PlannerRouteSegment[] = tripDetail?.routeSegments ?? [];
   const timelineLegs = buildTimelineLegs(
-    currentStops, currentRouteSegments, tripDetail?.briefingNotes, tripDetail?.unscheduled?.stopIds,
+    currentStops, currentRouteSegments, tripDetail?.briefingNotes, unscheduledIds,
   );
   const startPoint = tripDetail?.tripConfig.startPoint ?? null;
   const startSegment = currentRouteSegments.find(({ id }) => id === `start-${currentStops[0]?.id}`);
@@ -536,6 +538,8 @@ export function PlannerPage() {
                       moveMinutes={travelMinutes}
                       freeTime={freeTime}
                       parkingHint={parkAndWalk ? t("planner.parkAndWalk") : null}
+                      dayLocked={isStopDayFixed(stop)}
+                      unscheduled={unscheduledIds?.includes(stop.id)}
                       accent={getDayAccent(stop.dayNumber ?? tripDetail?.selectedDayNumber ?? 1)}
                       onOpenDetail={() => {
                         setSelectedPlaceId(stop.placeId ?? stop.providerPlaceId ?? stop.id);

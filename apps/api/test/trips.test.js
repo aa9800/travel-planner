@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { installFakeDb } from "./helpers/fakeDb.js";
 
-const { getTripDetail, createTripStop } = await import("../src/modules/trips/trips.repository.js");
+const { getTripDetail, createTripStop, updateTripStop } = await import("../src/modules/trips/trips.repository.js");
 
 const tripRow = {
   id: 9,
@@ -84,4 +84,35 @@ test("review5: createTripStop keeps a URL of exactly 255 chars", async () => {
 
   const insert = calls.find((c) => /INSERT INTO places/.test(c.sql));
   assert.ok(insert.params.includes(url));
+});
+
+test("stop creation stores explicit locks and defaults older requests to automatic", async () => {
+  const calls = installTripForNewStop();
+  await createTripStop(42, "9", { name: "Cafe", dayNumber: 1, dayLocked: 1 });
+  await createTripStop(42, "9", { name: "Museum", dayNumber: 1 });
+
+  const inserts = calls.filter(({ sql }) => /INSERT INTO trip_stops/.test(sql));
+  assert.ok(inserts.every(({ sql }) => /day_locked\s*\)/.test(sql)));
+  assert.deepEqual(inserts.map(({ params }) => params.at(-1)), [1, 0]);
+});
+
+test("stop updates and detail reads round-trip the day lock", async () => {
+  let dayLocked = 0;
+  const day = { id: 11, day_number: 1, date: "2026-01-01" };
+  const stop = { id: 300, trip_day_id: 11, place_id: 555, day_number: 1, name: "Cafe", stop_order: 1 };
+  installFakeDb((sql, params) => {
+    if (/FROM trips\s+WHERE id = \? AND user_id = \?/.test(sql)) return [[tripRow]];
+    if (/FROM trip_days\s+WHERE trip_id = \?/.test(sql)) return [[day]];
+    if (/WHERE ts.id = \? AND td.trip_id = \?/.test(sql)) return [[stop]];
+    if (/UPDATE trip_stops/.test(sql) && /day_locked = \?/.test(sql)) dayLocked = params.at(-2);
+    if (/FROM trip_stops ts/.test(sql) && /td\.day_number = \?/.test(sql)) {
+      return [[{ ...stop, day_locked: /ts\.day_locked/.test(sql) ? dayLocked : undefined }]];
+    }
+  });
+
+  for (const [payload, expected] of [[{ dayLocked: 1 }, 1], [{ dayLocked: 0 }, 0], [{ dayLocked: 1 }, 1], [{}, 0]]) {
+    assert.equal(await updateTripStop(42, "9", "300", payload), true);
+    const detail = await getTripDetail(42, "9", 1);
+    assert.equal(detail.stops[0].dayLocked, expected);
+  }
 });

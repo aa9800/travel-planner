@@ -84,6 +84,7 @@ export async function loadTripOptimization(connection, userId, tripIdNumber) {
         ts.category_key,
         ts.category_label,
         ts.is_forked,
+        ts.day_locked,
         p.name,
         p.address,
         p.lat,

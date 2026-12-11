@@ -1,7 +1,7 @@
 import { addDaysToDate, toDateOnly, todayLocal } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
 import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
-import { mapPositionForIndex, parseJsonValue } from "./tripRouteInputs.js";
+import { mapPositionForIndex, normalizeDayLocked, parseJsonValue } from "./tripRouteInputs.js";
 
 const CATEGORY_LABELS = {
   restaurant: "restaurant",
@@ -261,6 +261,7 @@ function mapStop(row) {
     transportType: row.transport_type,
     stopOrder: row.stop_order,
     dayNumber: row.day_number,
+    dayLocked: normalizeDayLocked(row.day_locked),
     distanceKm: Number(row.distance_km_from_prev),
     forked: Boolean(row.is_forked),
     position: {
@@ -649,6 +650,7 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
         ts.map_x,
         ts.map_y,
         ts.is_forked,
+        ts.day_locked,
         p.address,
         p.lat,
         p.lng,
@@ -1071,9 +1073,10 @@ export async function createTripStop(userId, tripId, payload) {
           stay_minutes,
           map_x,
           map_y,
-          is_forked
+          is_forked,
+          day_locked
         )
-        VALUES (?, ?, ?, ?, ?, ADDTIME(?, SEC_TO_TIME(? * 60)), ?, ?, ?, ?, NULL, ?, ?, ?, 0, 0, ?)
+        VALUES (?, ?, ?, ?, ?, ADDTIME(?, SEC_TO_TIME(? * 60)), ?, ?, ?, ?, NULL, ?, ?, ?, 0, 0, ?, ?)
       `,
       [
         stopId,
@@ -1091,6 +1094,7 @@ export async function createTripStop(userId, tripId, payload) {
         categoryKey,
         stayMinutes,
         Boolean(payload.forked),
+        normalizeDayLocked(payload.dayLocked),
       ],
     );
 
@@ -1364,7 +1368,8 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
           category_label = ?,
           category_key = ?,
           stay_minutes = ?,
-          is_forked = ?
+          is_forked = ?,
+          day_locked = ?
         WHERE id = ?
       `,
       [
@@ -1381,6 +1386,7 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
         categoryKey,
         stayMinutes,
         Boolean(payload.forked ?? stop.is_forked),
+        normalizeDayLocked(payload.dayLocked),
         stopIdNumber,
       ],
     );

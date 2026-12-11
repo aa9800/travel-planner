@@ -1,5 +1,5 @@
 import { useLanguage, useT } from "@/i18n/LanguageProvider";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Clock3, Navigation, PencilLine, Trash2 } from "lucide-react";
 import type { PlannerStop } from "@travel/shared";
 import type { DayAccent } from "@/lib/dayAccent";
@@ -14,6 +14,9 @@ type TimelineStopCardProps = {
   moveMinutes?: number;
   freeTime?: TimelineFreeTime | null;
   parkingHint?: string | null;
+  dayLocked?: boolean;
+  unscheduled?: boolean;
+  children?: ReactNode;
   accent?: DayAccent | null;
   onEdit?: (stop: PlannerStop) => void;
   onDelete?: (stop: PlannerStop) => void;
@@ -36,6 +39,9 @@ export function TimelineStopCard({
   moveMinutes = stop.travelMinutes,
   freeTime = null,
   parkingHint = null,
+  dayLocked = false,
+  unscheduled = false,
+  children,
   accent = null,
   onEdit,
   onDelete,
@@ -108,7 +114,7 @@ export function TimelineStopCard({
                 {t("planner.stop.details")}
               </button>
             ) : null}
-            <time>{stop.time}</time>
+            {unscheduled ? <span>{t("planner.stop.unscheduled")}</span> : <time>{stop.time}</time>}
           </div>
         </div>
 
@@ -117,8 +123,11 @@ export function TimelineStopCard({
           <span>{t("planner.stop.stay", { duration: formatDuration(stop.stayMinutes, lang) })}</span>
           {stop.distanceKm ? <span>{t("planner.stop.distance", { km: stop.distanceKm.toFixed(1) })}</span> : null}
           {stop.forked ? <span className="status-chip">{t("planner.stop.forked")}</span> : null}
+          {dayLocked ? <span className="status-chip">{t("planner.stop.dayLocked")}</span> : null}
           {parkingHint ? <span className="status-chip">{parkingHint}</span> : null}
         </div>
+
+        {children}
 
         {onEdit || onDelete ? (
           <div className="timeline-stop__actions">

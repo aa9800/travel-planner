@@ -911,6 +911,35 @@ button {
   margin-top: 18px;
 }
 
+.setup-day-groups {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.setup-day-group .planner-section-title {
+  margin-bottom: 8px;
+}
+
+.setup-day-group > .planner-section-title h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.setup-day-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.timeline-stop__card > .setup-day-picker {
+  margin-top: 12px;
+}
+
+.setup-day-picker .visit-time-mode__button:disabled {
+  opacity: 0.5;
+}
+
 .travel-region-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1628,6 +1657,7 @@ button {
   gap: 4px 12px;
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .timeline-stop__header time {
@@ -4049,7 +4079,6 @@ button {
   .hero-panel,
   .content-grid,
   .planner-layout,
-  .setup-builder__grid,
   .planner-form--two-column,
   .login-layout,
   .quick-action-grid,
@@ -4060,6 +4089,14 @@ button {
 
   .travel-region-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .setup-builder__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup-builder__grid > .planner-editor-card--sticky {
+    position: static;
   }
 
   .community-detail {

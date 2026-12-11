@@ -203,6 +203,41 @@ test("the default pipeline sends the start point and stop to OSRM and persists i
   assert.ok(calls.some(({ sql }) => /INSERT INTO travel_time_cache/.test(sql)));
 });
 
+test("a locked stop stays on its selected day while an automatic stop can move", async (t) => {
+  const { calls } = setUp(t, {
+    stops: [makeStop(201, DAYS[1], { day_locked: 1 }), makeStop(202, DAYS[1], { day_locked: 0 })],
+  });
+
+  assert.equal(await optimizeTripRoute(5, 99), true);
+  assert.ok(calls.some(({ sql }) => /ts\.day_locked/.test(sql) && /FROM trip_stops ts/.test(sql)));
+  const reassign = calls.filter(({ sql }) => /SET trip_day_id = \?/.test(sql));
+  assert.deepEqual(reassign.map(({ params }) => params), [[101, 202]]);
+  const analysis = calls.find(({ sql }) => /INSERT INTO trip_analyses/.test(sql));
+  assert.ok(!analysisPayload(analysis).warnings.some(({ kind }) => kind === "unscheduled"));
+});
+
+test("a locked stop open only on a different day is reported as unscheduled", async (t) => {
+  const { calls } = setUp(t, {
+    stops: [makeStop(201, DAYS[0], { day_locked: 1 }), makeStop(202)],
+    handle(sql) {
+      if (/LEFT JOIN place_profiles/.test(sql)) {
+        return [[{ id: 301, category_key: "view", hours_known: 1 }]];
+      }
+      if (/FROM place_opening_hours/.test(sql)) {
+        return [[{ place_id: 301, weekday: 0, open_minute: 600, close_minute: 900 }]];
+      }
+    },
+  });
+
+  assert.equal(await optimizeTripRoute(5, 99), true);
+  const analysis = calls.find(({ sql }) => /INSERT INTO trip_analyses/.test(sql));
+  const unscheduled = analysisPayload(analysis).warnings.find(({ kind }) => kind === "unscheduled");
+  assert.deepEqual(unscheduled?.stopIds, ["201"]);
+  assert.deepEqual(unscheduled?.stopNames, ["장소 201"]);
+  assert.ok(calls.some(({ sql, params }) => /travel_minutes_from_prev = 0/.test(sql) && params.at(-1) === 201));
+  assert.ok(!calls.some(({ sql, params }) => /SET trip_day_id = \?/.test(sql) && params.at(-1) === 201));
+});
+
 test("a realistic save failure rolls back before the existing path runs", async (t) => {
   const warnings = t.mock.method(console, "warn", () => {});
   let insertAttempts = 0;

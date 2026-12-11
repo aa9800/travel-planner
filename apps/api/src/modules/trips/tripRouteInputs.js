@@ -84,8 +84,16 @@ export function formatMinutesToTime(totalMinutes) {
   return `${hours}:${minutes}:00`;
 }
 
-export function isFixedDayStop(stop) {
+export function normalizeDayLocked(value) {
+  return value === 1 || value === "1" || value === true ? 1 : 0;
+}
+
+export function isLodgingStop(stop) {
   return stop?.category_key === "lodging";
+}
+
+export function isFixedDayStop(stop) {
+  return isLodgingStop(stop) || normalizeDayLocked(stop?.day_locked) === 1;
 }
 
 export function toRouteAnchor(point) {

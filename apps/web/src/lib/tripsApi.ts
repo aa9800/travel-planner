@@ -123,6 +123,7 @@ export type TripPayload = {
 
 export type TripStopPayload = {
   dayNumber: number;
+  dayLocked?: PlannerStop["dayLocked"];
   name: string;
   categoryKey: PlaceCategoryKey;
   address?: string;
