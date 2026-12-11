@@ -633,6 +633,14 @@ button {
   letter-spacing: -0.04em;
 }
 
+.planner-summary strong {
+  margin-top: 4px;
+  color: var(--ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .metric-card p,
 .stack-card p,
 .panel p,
@@ -642,7 +650,6 @@ button {
 .place-list__item span,
 .timeline-stop__header p,
 .timeline-stop__details,
-.insight-card p,
 .route-card__author {
   color: var(--text-soft);
 }
@@ -747,8 +754,7 @@ button {
 .route-card h3,
 .saved-plan h3,
 .info-card h3,
-.timeline-stop__header h3,
-.insight-card h3 {
+.timeline-stop__header h3 {
   margin: 0;
   letter-spacing: -0.03em;
 }
@@ -764,8 +770,7 @@ button {
 }
 
 .quick-action__icon,
-.info-card__icon,
-.insight-panel__icon {
+.info-card__icon {
   display: grid;
   place-items: center;
   width: 52px;
@@ -1357,8 +1362,11 @@ button {
 }
 
 .planner-trip-picker strong {
-  font-size: 1rem;
+  font-size: var(--text-heading);
+  font-weight: 800;
+  line-height: 1.3;
   letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
 }
 
 .planner-trip-picker select,
@@ -1600,6 +1608,7 @@ button {
 
 .timeline-stop__header h3 {
   margin: 0;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
@@ -1613,9 +1622,17 @@ button {
 }
 
 .timeline-stop__details {
-  margin-top: 12px;
+  margin-top: 10px;
   flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 12px;
   font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-stop__header time {
+  color: var(--ink);
+  font-size: 0.9rem;
 }
 
 .timeline-stop__actions {
@@ -1645,8 +1662,9 @@ button {
   gap: 6px;
   padding: 10px 0 0 8px;
   color: var(--timeline-accent-deep);
-  font-size: 0.76rem;
+  font-size: 0.8rem;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .planner-canvas {
@@ -1758,51 +1776,58 @@ button {
 }
 
 .insight-panel {
-  padding: 22px;
-  color: var(--ink-on);
-  border-radius: var(--r-lg);
-  background:
-    var(--ink);
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  color: var(--ink);
+  background: var(--paper-bright);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--planner-day-border, var(--rule-strong));
 }
 
-.insight-panel__header {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-
-.insight-panel__icon {
-  color: var(--d1);
-  background: rgba(251, 146, 60, 0.12);
-  border: 1px solid rgba(251, 146, 60, 0.25);
-}
-
-.insight-panel h2 {
-  margin: 4px 0 0;
+.insight-panel h3 {
+  margin: 0 0 10px;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .insight-panel__list {
   display: grid;
-  gap: 14px;
-  margin-top: 18px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .insight-card {
   display: flex;
-  gap: 12px;
-  padding: 16px;
-  border-radius: var(--r-lg);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
 }
 
 .insight-card__icon {
-  color: #93c5fd;
+  flex: none;
+  display: inline-flex;
+  margin-top: 3px;
+  color: var(--text-faint);
 }
 
 .insight-card p {
-  color: var(--paper-raised);
-  line-height: 1.6;
+  margin: 0;
+  min-width: 0;
+  color: var(--text-soft);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.insight-card strong {
+  color: var(--ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .weather-panel {
@@ -4092,8 +4117,10 @@ button {
     position: relative;
     right: auto;
     bottom: auto;
-    margin: 18px;
-    flex-direction: column;
+    margin: 14px;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    padding: 14px 18px;
   }
 
   .home-minimal__hero {

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { PlannerStop } from "@travel/shared";
+import { InsightPanel } from "@/components/planner/InsightPanel";
 import { JourneyAnchorCard } from "@/components/planner/JourneyAnchorCard";
 import { PlannerCanvas } from "@/components/planner/PlannerCanvas";
 import { TimelineStopCard } from "@/components/planner/TimelineStopCard";
@@ -20,6 +21,7 @@ import { DAY_LINE_VARS, getDayAccent } from "@/lib/dayAccent";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
 import type { PlaceDetail } from "@/lib/placesApi";
 import { buildPreviewTripDetail, reorderStops } from "@/lib/plannerPreview";
+import { buildRouteBriefing } from "@/lib/routeBriefing";
 import { fetchSession } from "@/lib/authApi";
 import {
   fetchTripDetail,
@@ -414,6 +416,12 @@ export function PlannerPage() {
   const isSaved = Boolean(tripDetail?.trip.isSaved);
   const selectedDayAccent = getDayAccent(tripDetail?.selectedDayNumber ?? 1);
   const isCarryOverStart = (tripDetail?.selectedDayNumber ?? 1) > 1 && Boolean(startPoint);
+  const routeBriefing = buildRouteBriefing({
+    stops: currentStops,
+    routeSegments: currentRouteSegments,
+    startPoint,
+    carriedOver: isCarryOverStart,
+  });
 
   return (
     <div className="planner-page">
@@ -507,6 +515,9 @@ export function PlannerPage() {
               </div>
             ) : (
               <>
+                {tripDetail && displayStopsCount > 0 ? (
+                  <InsightPanel briefing={routeBriefing} dayNumber={tripDetail.selectedDayNumber} />
+                ) : null}
                 {startPoint ? (
                   <JourneyAnchorCard
                     title={startPoint.name}
