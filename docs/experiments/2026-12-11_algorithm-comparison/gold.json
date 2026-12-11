@@ -438,12 +438,6 @@
    "from": "B"
   },
   {
-   "name": "Songdo cable car",
-   "variants": [],
-   "both": false,
-   "from": "B"
-  },
-  {
    "name": "어린 왕자 전망대",
    "variants": [],
    "both": false,
@@ -1188,12 +1182,6 @@
    "variants": [],
    "both": false,
    "from": "A"
-  },
-  {
-   "name": "AtoZ",
-   "variants": [],
-   "both": false,
-   "from": "B"
   },
   {
    "name": "광안리",

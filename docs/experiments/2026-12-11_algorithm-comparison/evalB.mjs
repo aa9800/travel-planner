@@ -11,7 +11,7 @@ const validity = selected.map((id) => ({ id, transcriptOld: O[id]?.transcriptCha
 out.validity = validity; const ids = validity.filter((v) => v.valid).map((v) => v.id);
 out.gate = { valid: ids.length, ok: ids.length >= 8 };
 if (!out.gate.ok || !out.aa.oldSame || !out.aa.newSame) { out.verdict = "undecidable"; console.log(JSON.stringify(out, null, 1)); process.exit(0); }
-const koLen = (s) => (s.match(/[가-힣]/g) ?? []).length, latLen = (s) => (s.match(/[a-z]/g) ?? []).length;
+const koLen = (s) => (s.match(/[가-힣]/g) ?? []).length, latLen = (s) => (s.match(/\p{Script=Latin}/gu) ?? []).length;
 function edge(c, g, lenient) { const cn = norm(c); const fs_ = [g.name, ...(g.variants ?? [])].map(norm);
   if (fs_.includes(cn)) return true; if (!lenient) return false;
   return fs_.some((f) => { const [sh, lo] = cn.length <= f.length ? [cn, f] : [f, cn]; return (koLen(sh) >= 3 || latLen(sh) >= 4) && lo.includes(sh); }); }
@@ -27,11 +27,12 @@ function compare(field, lenient) { const per = ids.map((id) => ({ id, gold: G[id
   const d = per.map((x) => x.new.f1 - x.old.f1); const bs = bootstrap(d, mean, 2000, 11);
   const avg = (k, v) => mean(per.map((x) => x[v][k]));
   return { macro: { old: { p: avg("p", "old"), r: avg("r", "old"), f1: avg("f1", "old") }, new: { p: avg("p", "new"), r: avg("r", "new"), f1: avg("f1", "new") } },
-    meanF1Diff: mean(d), ci95: [bs[Math.floor(0.025 * bs.length)], bs[Math.ceil(0.975 * bs.length) - 1]], wilcoxonGreater: wilcoxonLess(d.map((x) => -x)),
+    meanF1Diff: mean(d), ci95: [bs[Math.floor(0.025 * bs.length) - 1], bs[Math.ceil(0.975 * bs.length) - 1]], wilcoxonGreater: wilcoxonLess(d.map((x) => -x)),
     recallUp: per.filter((x) => x.new.r > x.old.r + 1e-12).length, per }; }
 out.exact = compare("app", false); out.lenient = compare("app", true); out.transcriptOnlyExact = compare("appTranscriptOnly", false);
 out.B1pass = out.exact.meanF1Diff >= 0.05 && out.exact.ci95[0] > 0; out.B2met = out.exact.recallUp >= 7;
 // Development exposure: reference items whose name or a variant appears literally in the new code or tests.
+if (!codeFiles.length) throw new Error("exposure check needs the new code and test files");
 const code = codeFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n");
 const expo = { flagged: [], unflagged: { n: 0, oldHit: 0, newHit: 0 }, flaggedHits: { n: 0, oldHit: 0, newHit: 0 } };
 for (const id of ids) { const hitO = new Set(out.exact.per.find((x) => x.id === id).old.pairs.map((p) => p[1])), hitN = new Set(out.exact.per.find((x) => x.id === id).new.pairs.map((p) => p[1]));

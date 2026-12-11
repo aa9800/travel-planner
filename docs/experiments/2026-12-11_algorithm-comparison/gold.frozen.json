@@ -428,12 +428,6 @@
    "from": "B"
   },
   {
-   "name": "Songdo cable car",
-   "variants": [],
-   "both": false,
-   "from": "B"
-  },
-  {
    "name": "어린 왕자 전망대",
    "variants": [
     "새로운 어린 왕자 전망대"
@@ -799,9 +793,7 @@
   },
   {
    "name": "롯데몰",
-   "variants": [
-    "Lotte Mall Christmas Market"
-   ],
+   "variants": [],
    "both": true
   }
  ],
@@ -1117,7 +1109,9 @@
   },
   {
    "name": "전포거리",
-   "variants": [],
+   "variants": [
+    "전포"
+   ],
    "both": true
   },
   {
@@ -1144,18 +1138,6 @@
    "name": "북촌",
    "variants": [],
    "both": true
-  },
-  {
-   "name": "전포",
-   "variants": [],
-   "both": false,
-   "from": "A"
-  },
-  {
-   "name": "AtoZ",
-   "variants": [],
-   "both": false,
-   "from": "B"
   },
   {
    "name": "광안리",

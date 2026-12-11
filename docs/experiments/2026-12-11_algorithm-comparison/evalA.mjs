@@ -10,7 +10,7 @@ for (const t of meta.trips) {
   const o = O.get(t.tripId), n = N.get(t.tripId), n2 = N2.get(t.tripId);
   if (!o?.valid) invalid.old.push([t.tripId, o?.reasons ?? ["missing"]]); if (!n?.valid) invalid.new.push([t.tripId, n?.reasons ?? ["missing"]]);
   if (!n2?.valid) { invalid.new2.push([t.tripId, n2?.reasons ?? ["missing"]]); aa.new2Invalid++; }
-  if (n?.valid && n2?.valid) { aa.compared++; if (sig(n.days) !== sig(n2.days)) aa.mismatch++; }
+  aa.compared++; if (!!n?.valid !== !!n2?.valid) aa.mismatch++; else if (n?.valid && (sig(n.days) !== sig(n2.days) || Math.abs(tripLen(n.days, t.start) - tripLen(n2.days, t.start)) > 1e-9)) aa.mismatch++;
   const valid = !!(o?.valid && n?.valid);
   const lo = valid ? tripLen(o.days, t.start) : NaN, ln = valid ? tripLen(n.days, t.start) : NaN;
   rows.push({ ...t, valid, input: tripLen(t.input, t.start), old: lo, new: ln, rel: valid ? (ln - lo) / lo : Infinity,
@@ -22,10 +22,14 @@ const V = rows.filter((r) => r.valid);
 const gate = { planned, valid: V.length, invalidOld: invalid.old.length, invalidNew: invalid.new.length };
 gate.ok = V.length > 0 && V.length >= 0.95 * planned && invalid.old.length <= 0.05 * planned && invalid.new.length <= 0.05 * planned;
 const R = V.filter((r) => r.inputType === "random");
+const plannedRandom = meta.trips.filter((t) => t.inputType === "random");
+const longerThanInput = (M) => plannedRandom.filter((t) => { const r = M.get(t.tripId); return r?.valid && tripLen(r.days, t.start) > tripLen(t.input, t.start) + 1e-9; }).length;
+const randomPerVersion = { planned: plannedRandom.length, oldLonger: longerThanInput(O), newLonger: longerThanInput(N) };
 const controls = { aa, aaOk: aa.mismatch === 0 && aa.new2Invalid === 0,
   randomInput: { n: R.length, oldLongerThanInput: R.filter((r) => r.old > r.input + 1e-9).length, newLongerThanInput: R.filter((r) => r.new > r.input + 1e-9).length },
   arrangedInput: (() => { const A = V.filter((r) => r.inputType === "arranged"); return { n: A.length, oldLongerThanInput: A.filter((r) => r.old > r.input + 1e-9).length, newLongerThanInput: A.filter((r) => r.new > r.input + 1e-9).length }; })() };
-controls.randomInputCheckOk = controls.randomInput.oldLongerThanInput <= 0.1 * R.length && controls.randomInput.newLongerThanInput <= 0.1 * R.length;
+controls.randomPerVersion = randomPerVersion;
+controls.randomInputCheckOk = randomPerVersion.oldLonger <= 0.1 * randomPerVersion.planned && randomPerVersion.newLonger <= 0.1 * randomPerVersion.planned;
 const out = { gate, invalid, controls };
 if (!gate.ok || !controls.aaOk || !controls.randomInputCheckOk) { out.verdict = "undecidable"; console.log(JSON.stringify(out, null, 1)); process.exit(0); }
 const rel = V.map((r) => r.rel);

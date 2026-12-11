@@ -28,6 +28,11 @@
    "oldLongerThanInput": 59,
    "newLongerThanInput": 0
   },
+  "randomPerVersion": {
+   "planned": 153,
+   "oldLonger": 0,
+   "newLonger": 0
+  },
   "randomInputCheckOk": true
  },
  "A1": {

@@ -22,9 +22,6 @@ export function wilcoxonLess(diffs) { const d = diffs.filter((x) => Math.abs(x) 
   const Wplus = d.reduce((s, x, i) => s + (x > 0 ? ranks[i] : 0), 0);
   if (n < 20) { const tot = 1 << n; let cnt = 0; for (let m = 0; m < tot; m++) { let w = 0; for (let i = 0; i < n; i++) if (m & (1 << i)) w += ranks[i]; if (w <= Wplus + 1e-9) cnt++; } return { n, Wplus, p: cnt / tot, exact: true }; }
   const mu = n * (n + 1) / 4, sd = Math.sqrt(n * (n + 1) * (2 * n + 1) / 24 - tie / 48); return { n, Wplus, p: normCdf((Wplus - mu + 0.5) / sd), exact: false }; }
-export function bootMedianCI(diffs, B = 2000, seed = 7) { let s = seed >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-  const meds = []; for (let b = 0; b < B; b++) { const x = diffs.map(() => diffs[Math.floor(rnd() * diffs.length)]); meds.push(median(x)); } return [quantile(meds, 0.025), quantile(meds, 0.975)]; }
-// Shared resampling: values -> stat(sample) with a fixed seed; returns sorted bootstrap statistics.
 export function bootstrap(values, stat, B = 2000, seed = 7) { let s = seed >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const out = []; for (let b = 0; b < B; b++) out.push(stat(values.map(() => values[Math.floor(rnd() * values.length)]))); return out.sort((x, y) => x - y); }
 export const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;

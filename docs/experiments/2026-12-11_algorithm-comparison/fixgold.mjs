@@ -10,6 +10,8 @@ drop("AgrgPlmfmyw", "새로운 어린 왕자 전망대", "same place as 어린 �
 drop("FHymFD5HC9s", "니니로", "particle attached; 니니 kept"); drop("FHymFD5HC9s", "도쿄 모노레일", "transit line, not a place");
 drop("bGHQrPGEi5c", "지하상가 1번 출구", "generic exit"); drop("TLTEw_DzmlE", "세븐일레븐", "brand, no specific branch");
 unvar("OQrux86ZnwY", "북촌 한옥마을", "Hanok village photo booth", "a booth, not the village");
+unvar("OQrux86ZnwY", "롯데몰", "Lotte Mall Christmas Market", "an event inside the mall, not the mall");
+if (g["nXgT5av9wXI"].some((x) => x.name === "전포" && !x.both)) drop("nXgT5av9wXI", "전포", "its only quote refers to 전포역, a separate item");
 // A variant that is another item's name in the same video would let one candidate stand for two places.
 for (const [id, items] of Object.entries(g)) { const names = new Map(items.map((x) => [norm(x.name), x.name]));
   for (const x of items) for (const v of [...x.variants]) if (names.has(norm(v)) && norm(v) !== norm(x.name)) unvar(id, x.name, v, `is the name of item ${names.get(norm(v))}`); }

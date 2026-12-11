@@ -20,3 +20,22 @@
 | 13 | Several report figures not reproducible from committed summaries | 맞음 | | Transcript-only, exposure, days on same stop counts, worst cases and balance now in the summaries |
 | 14 | Small case input not a reversal; script always exits 0 | 맞음 | | Report states L3,L1,L4,L2; script asserts and exits 1 on failure |
 | 15 | Bootstrap and normalisation duplicated across files | 맞음 | | Shared `bootstrap` and `normName` in `stats.mjs` |
+
+## Short re-review of the fixes (`ed418d6`, Codex, call 3 of 3)
+
+No calls remain; confirmed findings were applied without another review.
+
+| # | Finding | Verdict | Action |
+|---|---|---|---|
+| R1 | Runtime figures were from the first runs | 맞음 | Updated to the checked runs (3.9 / 5.6 and 3.7 / 5.3 ms) |
+| R2 | "Uncorrected list" was scored after the merge fixes, so it did not show the first list | 맞음 | First frozen list from `5d5a956` (SHA-256 `1cd558bd`) scored with the current scorer: same verdicts; all three lists reported |
+| R3 | Single-listed quotes accepted from chapter titles; 전포 quote points at 전포역 | 맞음 | Quote must be in the title/transcript window (Songdo cable car, AtoZ dropped); 전포 dropped |
+| R4 | "Lotte Mall Christmas Market" left as a variant of 롯데몰 | 맞음 | Variant removed |
+| R5 | A/A skipped trips where only one new run was valid; length comparison removed | 맞음 | A/A covers all planned trips, validity, order and length |
+| R6 | Random-input check limited to trips valid in both versions | 맞음 | Each version checked against all planned random-input trips |
+| R7 | Bootstrap lower index moved from 49 to 50 (looser) | 맞음 | Restored to index 49 |
+| R8 | Report said the app's track rule; harness follows only the yt-dlp path | 맞음 | Report states the harness order and the timedtext fallback difference |
+| R9 | Exposure check silently skipped without code files | 맞음 | Code files required; all summaries use them |
+| R10 | Latin length counted only a-z | 맞음 | Unicode Latin script |
+| R11 | Median wording overgeneral; "exact ties" stronger than the 1e-9 rule | 맞음 | Reworded to the observed counts |
+| R12 | Unused `bootMedianCI` duplicated resampling | 맞음 | Removed |
