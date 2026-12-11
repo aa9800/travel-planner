@@ -59,6 +59,10 @@ async function runTrip(db, optimizeTripRoute, user, trip) {
     if (expected.get(stop.id) !== stop.placeId) reasons.push(`unexpected place for stop ${stop.id}`);
     if (stop.stopOrder !== group.length) reasons.push(`nonconsecutive stop_order on day ${day}`);
   }
+  // The app keeps unscheduled stops in trip_stops at the end of their day (realisticPipeline.js); they are
+  // listed in warning_json and are not visits, so they are removed from the day orders here.
+  const unscheduledSet = new Set(unscheduled);
+  for (const day of days) for (let i = day.length - 1; i >= 0; i--) if (unscheduledSet.has(day[i].id)) day.splice(i, 1);
   if (!isPartition(trip, days.map((day) => day.map(({ id }) => id)), unscheduled)) reasons.push("invalid stop partition");
   return { tripId: trip.tripId, returned, ms, valid: reasons.length === 0, reasons,
     analysisId: fresh[0]?.id ?? null, unscheduled, days };
