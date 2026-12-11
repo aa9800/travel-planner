@@ -7,6 +7,9 @@ no needless back-and-forth. Free data and tools only (the app is a graduation pr
 This file fixes the shared interfaces so the tracks can work in parallel. Change it only through the
 parent session.
 
+Revision 2 (2026-12-11): `walkKm` and per-leg `sources` added to the travel matrix; mode `transit` maps to
+the current app's `subway` transport type.
+
 ## Ownership
 
 | Track | Owns (only these paths) |
@@ -52,7 +55,9 @@ No paid API. No scraping of map sites.
 
 ```js
 // points: [{ id: string, lat, lng }], mode: "walk" | "transit" | "car"
-// returns { minutes: number[][], km: number[][], source: "osrm" | "estimate" | "mixed" }
+// returns { minutes: number[][], km: number[][], walkKm: number[][], source: "osrm" | "estimate" | "mixed",
+//           sources: string[][] }   // walkKm = walked part of each leg (whole leg for walk; access/egress
+//           for transit; short walked legs and walk-to-car for car); sources = per-leg "osrm" | "estimate" | "cache"
 export async function getTravelMatrix(points, mode, options = {}) {}
 ```
 
@@ -77,7 +82,7 @@ input = {
   startPoint: { lat, lng } | null,
   mode: "walk" | "transit" | "car",
   stops: [{ id, lat, lng, categoryKey, profile: PlaceProfile | null, stayMinutes, fixedDay?: number }],
-  matrix: { ids: string[], minutes: number[][], km: number[][] },   // ids include "start" when startPoint
+  matrix: { ids: string[], minutes: number[][], km: number[][], walkKm?: number[][] },  // use walkKm for walking load when given   // ids include "start" when startPoint
   prefs: { lunchMinute: 720, dinnerMinute: 1110, maxWalkKmPerDay: 8 (walk) | 5 (others), seed: 1 },
 }
 output = {
