@@ -61,3 +61,8 @@ test("validity: partition of input ids", () => {
   assert.equal(scoreTrip(t, [["a"]], [], legConst(0)).valid, false);
   assert.equal(scoreTrip(t, [["a", "a"]], ["b"], legConst(0)).valid, false);
 });
+test("meal wait: a restaurant reached up to 90 min early waits for the window", () => {
+  const r = (stay0) => scoreTrip(T([S("x", { stay: stay0 }), S("r", { categoryKey: "restaurant", mealFit: ["dinner"] })]), [["x", "r"]], [], legConst(0));
+  assert.equal(r(360).m2Hits, 1);  // 16:00 -> waits to 17:30
+  assert.equal(r(359).m2Hits, 0);  // 15:59: 91 min early, no wait, no hit
+});

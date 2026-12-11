@@ -72,7 +72,10 @@ Replay rules:
 - Day 1 starts at the start point at 10:00 (travel to the first stop counted); without a start point, at
   the first stop at 10:00 with 0 travel. Day k > 1 starts at the last stop of the most recent non-empty
   day at 10:00; empty days are skipped and keep the anchor.
-- Arrival = previous departure + matrix minutes. If the place has known hours, is closed at arrival and
+- Arrival = previous departure + matrix minutes. If the place is fit for lunch (dinner) and arrival is at
+  most 90 min before 11:30 (17:30), the visit starts at 11:30 (17:30); this meal-wait rule applies to all
+  systems alike (added before freeze, after a development run showed dinner places could not be reached
+  without waiting). Then, if the place has known hours, is closed at arrival and
   an interval opens within 60 min, wait until it opens. Departure = start of visit + stay minutes.
 - Times are continuous minutes from the day's local midnight (Asia/Seoul); a visit past 24:00 is checked
   against the previous weekday's interval that runs past midnight.

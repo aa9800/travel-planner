@@ -8,6 +8,7 @@ export const DAY_START = 600, DAY_END = 1260, WAIT_MAX = 60;
 export const LUNCH = [690, 810], DINNER = [1050, 1170], MEAL_MIN_STAY = 30;
 export const WALK_CAP = { walk: 8.0, transit: 5.0, car: 5.0 };
 export const OVERTIME_DAY_FLAG = 30;
+export const MEAL_WAIT_MAX = 90; // a meal-fit place reached up to 90 min before its window start waits for it
 
 const fits = (s, meal) => (s.mealFit ?? []).includes(meal);
 const mealFitFor = (s, meal) => fits(s, meal) || (!(s.mealFit ?? []).length && s.categoryKey === "restaurant");
@@ -55,7 +56,10 @@ export function replay(trip, orders, leg) {
     const visits = []; let walkKm = 0, travel = 0;
     for (const id of ids) { const s = byId.get(id);
       if (prev !== null) { const l = leg(prev, id); t += l.minutes; travel += l.minutes; walkKm += l.walkKm; }
-      const start = waitUntilOpen(s, wd, t); const end = start + s.stay;
+      let start = t;
+      for (const [meal, w] of [["lunch", LUNCH], ["dinner", DINNER]])
+        if (mealFitFor(s, meal) && start < w[0] && w[0] - start <= MEAL_WAIT_MAX) { start = w[0]; break; }
+      start = waitUntilOpen(s, wd, start); const end = start + s.stay;
       visits.push({ id, start, end, closed: isClosedVisit(s, wd, start, end) }); t = end; prev = id; }
     if (ids.length) anchor = ids[ids.length - 1];
     days.push({ weekday: wd, visits, walkKm, travel, lastDepart: ids.length ? t : null });
