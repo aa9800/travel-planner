@@ -55,6 +55,7 @@ export function simulateDay(model, dayIndex, order, anchor) {
       travelMinutes: legMinutes,
       km: legKm,
       wait,
+      isMealWait: mealWait !== null,
       waitReason: mealWait?.meal ?? "opening",
       closed,
     };
