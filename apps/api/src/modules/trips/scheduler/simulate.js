@@ -42,7 +42,6 @@ export function simulateDay(model, dayIndex, order, anchor) {
       depart: start + place.stay,
       travelMinutes: legMinutes,
       km: legKm,
-      walkKm: legWalkKm,
       wait,
       closed,
     };
@@ -54,25 +53,12 @@ export function simulateDay(model, dayIndex, order, anchor) {
     previous = target;
   }
 
-  let returnLeg = null;
-  if (model.startMatrixIndex >= 0 && count > 0) {
-    const legMinutes = minutes[previous][model.startMatrixIndex];
-    const legKm = km[previous][model.startMatrixIndex];
-    const legWalkKm = walkTable ? walkTable[previous][model.startMatrixIndex] : 0;
-    returnLeg = { travelMinutes: legMinutes, km: legKm, walkKm: legWalkKm };
-    travelMinutes += legMinutes;
-    walkKm += legWalkKm;
-  }
-
-  const finish = count > 0 ? clock : day.startMinute;
   return {
-    dayIndex,
     visits,
-    returnLeg,
     travelMinutes,
     walkKm,
     waitMinutes,
     closedVisits,
-    overtimeMinutes: Math.max(0, finish - day.endMinute),
+    overtimeMinutes: count > 0 ? Math.max(0, clock - day.endMinute) : 0,
   };
 }

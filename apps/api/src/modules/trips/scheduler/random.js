@@ -1,6 +1,6 @@
 // Seeded PRNG (mulberry32). Same seed, same sequence.
 export function createRandom(seed) {
-  let state = (Number(seed) >>> 0) || 1;
+  let state = Number(seed ?? 1) >>> 0;
   const next = () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;

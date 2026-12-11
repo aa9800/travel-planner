@@ -41,13 +41,27 @@ function pickClosest(sim, places, target, fits, taken) {
 // Returns visit positions serving lunch/dinner (-1 when none) for a simulated day.
 export function assignMeals(model, sim, slots) {
   const { places } = model;
-  const lunch =
-    slots.lunch === null
-      ? -1
-      : pickClosest(sim, places, slots.lunch, (place) => place.fitsLunch, -1);
+  const fitsLunch = (place) => place.fitsLunch;
+  const fitsDinner = (place) => place.fitsDinner;
+  const lunch = slots.lunch === null ? -1 : pickClosest(sim, places, slots.lunch, fitsLunch, -1);
   const dinner =
-    slots.dinner === null
-      ? -1
-      : pickClosest(sim, places, slots.dinner, (place) => place.fitsDinner, lunch);
-  return { lunch, dinner };
+    slots.dinner === null ? -1 : pickClosest(sim, places, slots.dinner, fitsDinner, -1);
+  if (lunch !== dinner || lunch < 0) return { lunch, dinner };
+
+  // When meal windows overlap, a stop can serve at most one of them. Prefer serving both.
+  const otherLunch = pickClosest(sim, places, slots.lunch, fitsLunch, lunch);
+  const otherDinner = pickClosest(sim, places, slots.dinner, fitsDinner, dinner);
+  const gap = (position, target) =>
+    position < 0 ? Infinity : Math.abs(sim.visits[position].arrive - target);
+  const lunchGap = gap(lunch, slots.lunch);
+  const dinnerGap = gap(dinner, slots.dinner);
+  const costKeepingLunch = lunchGap + gap(otherDinner, slots.dinner);
+  const costKeepingDinner = dinnerGap + gap(otherLunch, slots.lunch);
+  if (
+    costKeepingDinner < costKeepingLunch ||
+    (costKeepingDinner === costKeepingLunch && dinnerGap < lunchGap)
+  ) {
+    return { lunch: otherLunch, dinner };
+  }
+  return { lunch, dinner: otherDinner };
 }

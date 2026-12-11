@@ -33,7 +33,7 @@ export function earliestVisitStart(intervals, arrive, stay, maxWait) {
   }
   for (const { open, close } of intervals) {
     const start = Math.max(arrive, open);
-    if (start - arrive <= maxWait && start + stay <= close) {
+    if (start < close && start - arrive <= maxWait && start + stay <= close) {
       return { start, closed: false };
     }
   }

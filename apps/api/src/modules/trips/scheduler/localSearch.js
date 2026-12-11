@@ -97,14 +97,11 @@ function orOpt(model, state, fromDay, start, length, toDay, toPos, reversed) {
   ]);
 }
 
-function tryMove(evaluator, state, move) {
-  if (!move) return false;
-  const proposal = evaluator.propose(state, move.changes, move.pool.length);
-  if (proposal.total < state.total - EPSILON) {
-    evaluator.commit(state, proposal, move.pool);
-    return true;
-  }
-  return false;
+function tryMove(evaluator, state, move, feasibleOnly) {
+  if (!move) return null;
+  const proposal = evaluator.propose(state, move.changes, move.pool);
+  if (feasibleOnly && proposal.invalidDays > 0) return null;
+  return proposal.total < state.total - EPSILON ? proposal : null;
 }
 
 function locations(state) {
@@ -114,7 +111,7 @@ function locations(state) {
   return result;
 }
 
-function relocatePass(model, evaluator, state) {
+function relocatePass(model, evaluator, state, feasibleOnly) {
   const dayCount = state.days.length;
   for (const [fromDay, fromPos] of locations(state)) {
     for (let toDay = POOL; toDay < dayCount; toDay += 1) {
@@ -122,41 +119,44 @@ function relocatePass(model, evaluator, state) {
       const positions = toDay === POOL ? 1 : size + 1;
       for (let toPos = 0; toPos < positions; toPos += 1) {
         const target = toDay === POOL ? state.pool.length - (fromDay === POOL ? 1 : 0) : toPos;
-        if (tryMove(evaluator, state, relocate(model, state, fromDay, fromPos, toDay, target))) {
-          return true;
-        }
+        const move = relocate(model, state, fromDay, fromPos, toDay, target);
+        const next = tryMove(evaluator, state, move, feasibleOnly);
+        if (next) return next;
       }
     }
   }
-  return false;
+  return null;
 }
 
-function swapPass(model, evaluator, state) {
+function swapPass(model, evaluator, state, feasibleOnly) {
   const all = locations(state);
   for (let i = 0; i < all.length; i += 1) {
     for (let j = i + 1; j < all.length; j += 1) {
       const [dayA, posA] = all[i];
       const [dayB, posB] = all[j];
       if (dayA === POOL && dayB === POOL) continue;
-      if (tryMove(evaluator, state, swap(model, state, dayA, posA, dayB, posB))) return true;
+      const move = swap(model, state, dayA, posA, dayB, posB);
+      const next = tryMove(evaluator, state, move, feasibleOnly);
+      if (next) return next;
     }
   }
-  return false;
+  return null;
 }
 
-function twoOptPass(evaluator, state) {
+function twoOptPass(model, evaluator, state, feasibleOnly) {
   for (let dayIndex = 0; dayIndex < state.days.length; dayIndex += 1) {
     const size = state.days[dayIndex].length;
     for (let i = 0; i < size - 1; i += 1) {
       for (let j = i + 1; j < size; j += 1) {
-        if (tryMove(evaluator, state, twoOpt(state, dayIndex, i, j))) return true;
+        const next = tryMove(evaluator, state, twoOpt(state, dayIndex, i, j), feasibleOnly);
+        if (next) return next;
       }
     }
   }
-  return false;
+  return null;
 }
 
-function orOptPass(model, evaluator, state) {
+function orOptPass(model, evaluator, state, feasibleOnly) {
   const dayCount = state.days.length;
   for (let fromDay = 0; fromDay < dayCount; fromDay += 1) {
     for (let length = 2; length <= 3; length += 1) {
@@ -166,45 +166,56 @@ function orOptPass(model, evaluator, state) {
           for (let toPos = 0; toPos <= size; toPos += 1) {
             for (const reversed of [false, true]) {
               const move = orOpt(model, state, fromDay, start, length, toDay, toPos, reversed);
-              if (tryMove(evaluator, state, move)) return true;
+              const next = tryMove(evaluator, state, move, feasibleOnly);
+              if (next) return next;
             }
           }
         }
       }
     }
   }
-  return false;
+  return null;
 }
 
-export function descend(model, evaluator, state) {
+const neighbourhoods = [relocatePass, swapPass, twoOptPass, orOptPass];
+
+export function descend(model, evaluator, state, feasibleOnly = false) {
   for (let pass = 0; pass < DESCENT_MAX_PASSES; pass += 1) {
-    let improved = false;
-    // Repeat each neighbourhood until it stops improving, then move on.
-    while (relocatePass(model, evaluator, state)) improved = true;
-    while (swapPass(model, evaluator, state)) improved = true;
-    while (twoOptPass(evaluator, state)) improved = true;
-    while (orOptPass(model, evaluator, state)) improved = true;
-    if (!improved) return state;
+    const before = state;
+    for (const search of neighbourhoods) {
+      state = search(model, evaluator, state, feasibleOnly) ?? state;
+    }
+    if (state === before) break;
   }
   return state;
 }
 
+function randomLocation(model, state, random) {
+  let rank = random.int(model.places.length);
+  for (let dayIndex = 0; dayIndex < state.days.length; dayIndex += 1) {
+    const size = state.days[dayIndex].length;
+    if (rank < size) return [dayIndex, rank];
+    rank -= size;
+  }
+  return [POOL, rank];
+}
+
 function randomMove(model, state, random) {
   const dayCount = state.days.length;
-  const all = locations(state);
-  if (all.length === 0) return null;
   const kind = random.int(4);
   if (kind === 0 || kind === 1) {
-    const [fromDay, fromPos] = all[random.int(all.length)];
+    const [fromDay, fromPos] = randomLocation(model, state, random);
     if (kind === 0) {
       const toDay = random.int(dayCount + 1) - 1;
       if (toDay === POOL) {
-        return fromDay === POOL ? null : relocate(model, state, fromDay, fromPos, POOL, state.pool.length);
+        return fromDay === POOL
+          ? null
+          : relocate(model, state, fromDay, fromPos, POOL, state.pool.length);
       }
       const size = state.days[toDay].length - (toDay === fromDay ? 1 : 0);
       return relocate(model, state, fromDay, fromPos, toDay, random.int(size + 1));
     }
-    const [dayB, posB] = all[random.int(all.length)];
+    const [dayB, posB] = randomLocation(model, state, random);
     if ((fromDay === dayB && fromPos === posB) || (fromDay === POOL && dayB === POOL)) return null;
     return swap(model, state, fromDay, fromPos, dayB, posB);
   }
@@ -221,23 +232,58 @@ function randomMove(model, state, random) {
   const start = random.int(size - length + 1);
   const toDay = random.int(dayCount);
   const toSize = state.days[toDay].length - (toDay === dayIndex ? length : 0);
-  return orOpt(model, state, dayIndex, start, length, toDay, random.int(toSize + 1), random.int(2) === 1);
+  return orOpt(
+    model,
+    state,
+    dayIndex,
+    start,
+    length,
+    toDay,
+    random.int(toSize + 1),
+    random.int(2) === 1,
+  );
 }
 
 export function anneal(model, evaluator, state, random) {
-  const iterations = Math.min(ANNEAL_MAX_ITERATIONS, ANNEAL_ITERATIONS_PER_STOP * model.places.length);
-  let best = evaluator.cloneState(state);
+  const iterations = Math.min(
+    ANNEAL_MAX_ITERATIONS,
+    ANNEAL_ITERATIONS_PER_STOP * model.places.length,
+  );
+  let best = state;
   const ratio = ANNEAL_END_TEMPERATURE / ANNEAL_START_TEMPERATURE;
   for (let step = 0; step < iterations; step += 1) {
     const temperature = ANNEAL_START_TEMPERATURE * ratio ** (step / iterations);
     const move = randomMove(model, state, random);
     if (!move) continue;
-    const proposal = evaluator.propose(state, move.changes, move.pool.length);
+    const proposal = evaluator.propose(state, move.changes, move.pool);
     const delta = proposal.total - state.total;
     if (delta < 0 || random.next() < Math.exp(-delta / temperature)) {
-      evaluator.commit(state, proposal, move.pool);
-      if (state.total < best.total - EPSILON) best = evaluator.cloneState(state);
+      state = proposal;
+      if (state.total < best.total - EPSILON) best = state;
     }
   }
   return best;
+}
+
+// Drop one stop at a time until the replay is feasible, then try to recover visits by reordering.
+export function repairFeasibility(model, evaluator, state) {
+  if (state.invalidDays === 0) return state;
+  while (state.invalidDays > 0) {
+    let best = null;
+    state.days.forEach((order, dayIndex) => {
+      order.forEach((_, position) => {
+        const move = relocate(model, state, dayIndex, position, POOL, state.pool.length);
+        const next = evaluator.propose(state, move.changes, move.pool);
+        if (
+          best === null ||
+          next.invalidDays < best.invalidDays ||
+          (next.invalidDays === best.invalidDays && next.total < best.total)
+        ) {
+          best = next;
+        }
+      });
+    });
+    state = best;
+  }
+  return descend(model, evaluator, state, true);
 }

@@ -4,7 +4,7 @@ import { isClosedAllDay } from "./openingHours.js";
 const WEEKDAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"];
 const MIN_WAIT_NOTE_MINUTES = 10;
 
-export function formatMinute(minute) {
+function formatMinute(minute) {
   const rounded = Math.round(minute);
   const hours = Math.floor(rounded / 60);
   const minutes = rounded % 60;
@@ -15,7 +15,6 @@ function formatKm(km) {
   return `${(Math.round(km * 10) / 10).toFixed(1)}km`;
 }
 
-// dayResults: [{ sim, evaluation }] per day; unscheduled: [{ place, reason }].
 export function buildNotes(model, dayResults, unscheduled) {
   const notes = [];
   const { places } = model;
@@ -40,7 +39,7 @@ export function buildNotes(model, dayResults, unscheduled) {
       notes.push({
         kind: "meal_missing",
         day,
-        message: `${day}일차에는 식사 시간대에 맞는 식당이 없음`,
+        message: `${day}일차에 식사 장소가 배치되지 않은 시간대가 ${evaluation.mealMisses}개 있음`,
       });
     }
 
@@ -68,39 +67,35 @@ export function buildNotes(model, dayResults, unscheduled) {
             kind: "closed_day",
             stopId: place.id,
             day,
-            message: `${place.name}은(는) ${names} 휴무라 ${day}일차에 배치`,
+            message: `${place.name}은(는) ${names} 휴무이며 여행 ${day}일차에 방문`,
           });
         }
       }
     }
 
     if (sim.visits.length > 0) {
-      const over = sim.walkKm > model.prefs.maxWalkKmPerDay;
       notes.push({
         kind: "walk",
         day,
-        message:
-          `${day}일차 도보 합계 ${formatKm(sim.walkKm)}` +
-          (over ? ` (하루 상한 ${formatKm(model.prefs.maxWalkKmPerDay)} 초과)` : ""),
-      });
-    }
-    if (sim.overtimeMinutes >= 1) {
-      notes.push({
-        kind: "overtime",
-        day,
-        message: `${day}일차 일정이 종료 시각보다 ${Math.round(sim.overtimeMinutes)}분 늦게 끝남`,
+        message: `${day}일차 도보 합계 ${formatKm(sim.walkKm)}`,
       });
     }
   });
 
-  for (const { place, reason } of unscheduled) {
+  for (const place of unscheduled) {
+    const allDaysClosed =
+      place.intervals !== null &&
+      model.days.every(
+        (day, dayIndex) =>
+          (place.fixedDay !== null && dayIndex + 1 !== place.fixedDay) ||
+          isClosedAllDay(place.intervals[day.weekday]),
+      );
     notes.push({
       kind: "unscheduled",
       stopId: place.id,
-      message:
-        reason === "closed"
-          ? `${place.name}은(는) 여행 날짜의 영업시간에 방문할 수 없어 일정에서 뺌`
-          : `${place.name}은(는) 하루 일정 시간 안에 넣을 수 없어 일정에서 뺌`,
+      message: allDaysClosed
+        ? `${place.name}은(는) 방문 가능한 여행 날짜에 모두 휴무`
+        : `${place.name}은(는) 최종 일정에 배치되지 않음`,
     });
   }
 

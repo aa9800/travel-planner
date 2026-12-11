@@ -46,18 +46,22 @@ export function evaluateDay(model, sim, slots) {
     const visit = sim.visits[position];
     const place = places[visit.placeIndex];
     const servesMeal = position === meals.lunch || position === meals.dinner;
+    const afterMeal =
+      position > 0 && (position - 1 === meals.lunch || position - 1 === meals.dinner);
     const previous = position > 0 ? places[sim.visits[position - 1].placeIndex] : null;
 
     if (place.isMealOnly && !servesMeal) {
       const isBreakfast = place.fitsBreakfast && visit.arrive <= BREAKFAST_LATEST_MINUTE;
       if (!isBreakfast) offTimeMeals += 1;
     }
-    if (place.isMealOnly && previous?.isMealOnly) {
+    if (place.isRestaurant && previous?.isRestaurant) {
       consecutiveMeals += 1;
     }
     if (place.isRest && !place.isMealOnly) {
       cost += Math.abs(visit.arrive - slots.cafe) * W_CAFE_DEVIATION_PER_MINUTE;
-      if (previous?.isMealOnly) cost += W_CAFE_AFTER_MEAL;
+      if (afterMeal || previous?.isMealOnly) {
+        cost += W_CAFE_AFTER_MEAL;
+      }
     }
   }
 

@@ -10,7 +10,7 @@ export const W_MEAL_MISS = 90;
 export const W_MEAL_DEVIATION_PER_MINUTE = 0.8;
 // A meal-only place (restaurant) visited when it does not serve as lunch or dinner.
 export const W_MEAL_OFF_TIME = 120;
-// Two meal places back to back on the same day.
+// Two restaurants back to back on the same day.
 export const W_CONSECUTIVE_MEAL = 150;
 // Cafe/dessert directly after a meal place.
 export const W_CAFE_AFTER_MEAL = 40;
@@ -30,8 +30,8 @@ export const W_DAY_IMBALANCE = 10;
 export const W_UNSCHEDULED = 2500;
 
 export const OVERTIME_SOFT_LIMIT_MINUTES = 30;
-// After search, days running later than this past endMinute lose stops to `unscheduled`.
-export const OVERTIME_HARD_LIMIT_MINUTES = 60;
+// Tolerance for floating-point noise when adding fractional walking distances.
+export const WALK_LIMIT_EPSILON_KM = 1e-9;
 // Arrival within this many minutes of the meal minute counts as serving that meal.
 export const MEAL_WINDOW_MINUTES = 75;
 // Minimum minutes a meal slot must overlap the day window to be active.
@@ -44,12 +44,12 @@ export const BREAKFAST_LATEST_MINUTE = 630;
 export const MAX_WAIT_FOR_OPENING_MINUTES = 60;
 
 export const DEFAULT_STAY_MINUTES = 60;
-export const DEFAULT_PREFS = {
+export const DEFAULT_PREFS = Object.freeze({
   lunchMinute: 720,
   dinnerMinute: 1110,
   seed: 1,
-};
-export const DEFAULT_MAX_WALK_KM = { walk: 8, transit: 5, car: 5 };
+});
+export const DEFAULT_MAX_WALK_KM = Object.freeze({ walk: 8, transit: 5, car: 5 });
 
 // Search budget (iteration counts, never wall-clock, so results stay deterministic).
 export const ANNEAL_ITERATIONS_PER_STOP = 600;
