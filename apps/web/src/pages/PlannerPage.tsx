@@ -550,6 +550,9 @@ export function PlannerPage() {
                       index={index + 1}
                       last={isLastStop}
                       moveModeLabel={getSegmentModeLabel(nextSegment?.mode)}
+                      moveMinutes={
+                        currentRouteSegments.length > 0 ? (nextSegment?.travelMinutes ?? 0) : undefined
+                      }
                       parkingHint={parkingHint}
                       accent={getDayAccent(stop.dayNumber ?? tripDetail?.selectedDayNumber ?? 1)}
                       onOpenDetail={() => {

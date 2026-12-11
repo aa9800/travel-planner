@@ -1,6 +1,7 @@
 import { addDaysToDate, toDateOnly, todayLocal } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
 import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
+import { mapPositionForIndex, parseJsonValue } from "./tripRouteInputs.js";
 
 const CATEGORY_LABELS = {
   restaurant: "restaurant",
@@ -16,16 +17,6 @@ const CATEGORY_LABELS = {
 const CATEGORY_KEYS = new Set(Object.keys(CATEGORY_LABELS));
 const MAX_INT32 = 2147483647;
 
-const MAP_POSITIONS = [
-  { x: 18, y: 52 },
-  { x: 56, y: 32 },
-  { x: 50, y: 56 },
-  { x: 63, y: 76 },
-  { x: 30, y: 28 },
-  { x: 72, y: 46 },
-  { x: 42, y: 72 },
-];
-
 function createId() {
   const suffix = Math.floor(Math.random() * 1000)
     .toString()
@@ -36,22 +27,6 @@ function createId() {
 
 function addDays(baseDate, offset) {
   return addDaysToDate(baseDate, offset);
-}
-
-function parseJsonValue(value, fallback) {
-  if (!value) {
-    return fallback;
-  }
-
-  if (typeof value === "object") {
-    return value;
-  }
-
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
-  }
 }
 
 function normalizeTags(tags) {
@@ -190,11 +165,24 @@ function normalizeLocationPoint(value) {
   };
 }
 
-async function getSelectedDayStartPoint(connection, tripId, selectedDayNumber, fallbackStartPoint) {
+async function getSelectedDayStartPoint(
+  connection,
+  tripId,
+  selectedDayNumber,
+  fallbackStartPoint,
+  warnings,
+) {
   if (selectedDayNumber <= 1) {
     return normalizeLocationPoint(fallbackStartPoint);
   }
 
+  const unscheduledIds = warnings
+    .filter((warning) => warning?.kind === "unscheduled" && Array.isArray(warning.stopIds))
+    .flatMap((warning) => warning.stopIds.map(String))
+    .filter((id) => /^\d+$/.test(id));
+  const excludeUnscheduled = unscheduledIds.length > 0
+    ? `AND ts.id NOT IN (${unscheduledIds.map(() => "?").join(", ")})`
+    : "";
   const [rows] = await connection.execute(
     `
       SELECT
@@ -206,10 +194,11 @@ async function getSelectedDayStartPoint(connection, tripId, selectedDayNumber, f
       INNER JOIN trip_days td ON td.id = ts.trip_day_id
       INNER JOIN places p ON p.id = ts.place_id
       WHERE td.trip_id = ? AND td.day_number < ?
+      ${excludeUnscheduled}
       ORDER BY td.day_number DESC, ts.stop_order DESC, ts.id DESC
       LIMIT 1
     `,
-    [tripId, selectedDayNumber],
+    [tripId, selectedDayNumber, ...unscheduledIds],
   );
 
   return normalizeLocationPoint(rows[0] ?? null) ?? normalizeLocationPoint(fallbackStartPoint);
@@ -345,13 +334,16 @@ function toMinimalInsight(iconKey) {
   };
 }
 
-function buildInsights(stopRows, summary, analysisRow) {
+function getAnalysisWarnings(analysisRow) {
   const savedPayload = parseJsonValue(analysisRow?.warning_json, []);
-  const savedWarnings = Array.isArray(savedPayload)
-    ? savedPayload
-    : Array.isArray(savedPayload.warnings)
-      ? savedPayload.warnings
-      : [];
+  if (Array.isArray(savedPayload)) return savedPayload;
+  return Array.isArray(savedPayload?.warnings) ? savedPayload.warnings : [];
+}
+
+function buildInsights(stopRows, summary, warnings) {
+  const savedWarnings = warnings.filter(
+    (warning) => warning?.kind !== "briefing" && warning?.kind !== "unscheduled",
+  );
 
   if (savedWarnings.length > 0) {
     const warning = savedWarnings.find((item) => item?.iconKey === "clock") ?? savedWarnings[0];
@@ -506,10 +498,7 @@ async function syncStopPositions(connection, tripDayId) {
   );
 
   for (const [index, row] of rows.entries()) {
-    const position = MAP_POSITIONS[index] ?? {
-      x: 24 + (index % 4) * 14,
-      y: 28 + Math.floor(index / 4) * 18,
-    };
+    const position = mapPositionForIndex(index);
 
     await connection.execute(
       `
@@ -679,13 +668,15 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
   const analysis = await getLatestTripAnalysis(db, tripIdNumber);
 
   const summary = buildSummary(stopRows, analysis);
-  const insights = buildInsights(stopRows, summary, analysis);
+  const warnings = getAnalysisWarnings(analysis);
+  const insights = buildInsights(stopRows, summary, warnings);
   const theme = parseJsonValue(trip.theme_json, {});
   const effectiveStartPoint = await getSelectedDayStartPoint(
     db,
     tripIdNumber,
     selectedDayNumber,
     theme.startPoint,
+    warnings,
   );
 
   const tripStartDate = toDateOnly(trip.start_date);

@@ -1,12 +1,18 @@
 import { getDbPool } from "../../database/mysql.js";
 // Fallback reuses the app's existing straight-line formulas instead of copying them.
-import { getTravelLeg } from "../trips/trips.optimizer.js";
+import {
+  CAR_PARKING_PENALTY_MINUTES,
+  CAR_WALK_MAX_KM,
+  getTravelLeg,
+  TRANSIT_WALK_MAX_KM,
+} from "./travelEstimate.js";
+
+export { CAR_WALK_MAX_KM, TRANSIT_WALK_MAX_KM } from "./travelEstimate.js";
 
 // --- Constants (exported so the scheduler and tests can read them) ---
 
 // Parking + walking to the car, added to every car leg longer than CAR_WALK_MAX_KM. Planning value, not measured.
 export const CAR_OVERHEAD_MINUTES = 8;
-export const CAR_WALK_MAX_KM = 0.45;
 
 // Transit estimate: no free Korean transit router, so the in-vehicle time is derived from the OSRM car
 // road distance. All values are planning assumptions, NOT verified against a published source here:
@@ -18,7 +24,6 @@ export const CAR_WALK_MAX_KM = 0.45;
 export const TRANSIT_SPEED_KMH = 24;
 export const TRANSIT_ACCESS_EGRESS_MINUTES = 8;
 export const TRANSIT_WAIT_MINUTES = 4;
-export const TRANSIT_WALK_MAX_KM = 0.8;
 
 // Walked distance inside a non-walked leg (feeds the scheduler's daily walking load). Planning values:
 // walk to and from the stop at 5 km/h for TRANSIT_ACCESS_EGRESS_MINUTES; walk to the parked car about 200 m.
@@ -139,7 +144,7 @@ async function rawMatrix(points, profile, options, ctx) {
     } else {
       const est = straightLine(points[i], points[j], profile === "car" ? "car" : "walk");
       // The estimate for "car" already contains the parking overhead; strip it so it is added once below.
-      minutes[i][j] = profile === "car" ? Math.max(0, est.minutes - CAR_FALLBACK_OVERHEAD) : est.minutes;
+      minutes[i][j] = profile === "car" ? Math.max(0, est.minutes - CAR_PARKING_PENALTY_MINUTES) : est.minutes;
       km[i][j] = est.km;
       sources[i][j] = "estimate";
     }
@@ -147,9 +152,6 @@ async function rawMatrix(points, profile, options, ctx) {
   await writeCache(ctx.db, profile, fresh);
   return { minutes, km, sources };
 }
-
-// The legacy car estimate bakes in its own parking penalty (trips.optimizer.js CAR_PARKING_PENALTY_MINUTES = 10, not exported).
-const CAR_FALLBACK_OVERHEAD = 10;
 
 // A leg is "estimate" if any input it used was estimated, else "osrm" if any was fresh, else "cache".
 function legSource(...inputs) {
@@ -166,10 +168,13 @@ function overallSource(sources) {
 /**
  * points: [{ id, lat, lng }], mode: "walk" | "transit" | "car"  (transit = the app's "subway" type)
  * returns { minutes, km, walkKm, source, sources }; walkKm is the walked part of each leg.
- * options: { fetch, db, carUrl, footUrl, carOverheadMinutes }  (all optional; tests inject fetch and db)
+ * options: { fetch, db, carUrl, footUrl, carOverheadMinutes, estimateOnly } (all optional)
+ * estimateOnly bypasses both OSRM and its cache.
  * Never throws; falls back to straight-line estimates when OSRM is unreachable.
  */
 export async function getTravelMatrix(points, mode, options = {}) {
+  if (options.estimateOnly) return estimateOnly(points, mode);
+
   const n = points.length;
   const grid = (value) => Array.from({ length: n }, () => Array(n).fill(value));
   const minutes = grid(0);

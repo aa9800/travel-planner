@@ -10,6 +10,7 @@ type TimelineStopCardProps = {
   index: number | string;
   last: boolean;
   moveModeLabel?: string | null;
+  moveMinutes?: number;
   parkingHint?: string | null;
   accent?: DayAccent | null;
   onEdit?: (stop: PlannerStop) => void;
@@ -30,6 +31,7 @@ export function TimelineStopCard({
   index,
   last,
   moveModeLabel = null,
+  moveMinutes = stop.travelMinutes,
   parkingHint = null,
   accent = null,
   onEdit,
@@ -137,7 +139,7 @@ export function TimelineStopCard({
         <div className="timeline-stop__move">
           <Navigation size={12} />
           {moveModeLabel ? `${moveModeLabel} · ` : ""}
-          {t("planner.move", { duration: formatDuration(stop.travelMinutes, lang) })}
+          {t("planner.move", { duration: formatDuration(moveMinutes, lang) })}
         </div>
       ) : null}
     </div>
