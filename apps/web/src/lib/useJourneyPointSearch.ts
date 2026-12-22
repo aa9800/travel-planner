@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TravelRegion } from "@travel/shared";
 import { useT } from "@/i18n/LanguageProvider";
 import { fetchPlaceDetailsByRegion, fetchPlaceSuggestionsByRegion } from "./mapProvider";
@@ -18,6 +18,7 @@ export function useJourneyPointSearch(
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [searching, setSearching] = useState(false);
+  const selection = useRef(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -67,6 +68,7 @@ export function useJourneyPointSearch(
   }, [field, query, region]);
 
   function handleInput(nextField: JourneyPointField, value: string) {
+    selection.current += 1;
     setError("");
     setField(nextField);
     setQuery(value);
@@ -74,8 +76,10 @@ export function useJourneyPointSearch(
   }
 
   async function handleSelect(_field: JourneyPointField, suggestion: PlaceSuggestion) {
+    const current = ++selection.current;
     try {
       const details = await fetchPlaceDetailsByRegion(region, suggestion.placeId);
+      if (current !== selection.current) return;
       const nextPoint = {
         name: details.name || suggestion.title,
         address: details.address,
@@ -89,6 +93,7 @@ export function useJourneyPointSearch(
       setSuggestions([]);
       setError("");
     } catch (selectError) {
+      if (current !== selection.current) return;
       setError(selectError instanceof Error ? selectError.message : t("setup.selectStartError"));
     }
   }
@@ -99,7 +104,12 @@ export function useJourneyPointSearch(
     suggestions,
     searching,
     setField,
-    setQuery,
+    /** Shows a start point that was loaded, not typed. */
+    showPoint: (name: string) => {
+      selection.current += 1;
+      setField(null);
+      setQuery(name);
+    },
     clearSuggestions: () => setSuggestions([]),
     handleInput,
     handleSelect,

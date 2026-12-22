@@ -218,8 +218,7 @@ export async function saveTripOptimization(connection, userId, tripId, { days, e
 
   for (const { dayRow, visits, unroutedStops, orderedStops, routeSegments, returnLodging } of days) {
     const visitsById = new Map(visits.map((visit) => [visit.stop.id, visit]));
-    const stops = orderedStops ?? [...visits.map(({ stop }) => stop), ...unroutedStops];
-    for (const [index, stop] of stops.entries()) {
+    for (const [index, stop] of orderedStops.entries()) {
       const visit = visitsById.get(stop.id);
       if (visit) {
         await updateRouteStop(connection, visit, index);

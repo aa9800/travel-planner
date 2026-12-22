@@ -248,14 +248,6 @@ export function CommunityPage() {
           .filter(Boolean),
         destination: selectedTrip?.destination ?? publishDestination.trim(),
       });
-      const request = routesGuardRef.current.begin(getLanguage());
-      const nextRoutes = await fetchCommunityRoutes();
-
-      if (request.isCurrent()) {
-        hasLoadedRoutesRef.current = true;
-        setRoutes(nextRoutes.routes);
-        setLoading(false);
-      }
       if (!isMountedRef.current) {
         return;
       }
@@ -266,6 +258,8 @@ export function CommunityPage() {
       setPublishTitle("");
       setPublishDescription("");
       setPublishTags("");
+      // Its own error: a failed refresh must not look like a failed post, or it gets posted twice.
+      void reloadRoutes();
     } catch (publishError) {
       if (isMountedRef.current) {
         setError(
@@ -277,6 +271,22 @@ export function CommunityPage() {
     } finally {
       if (isMountedRef.current) {
         setIsPublishing(false);
+      }
+    }
+  }
+
+  async function reloadRoutes() {
+    const request = routesGuardRef.current.begin(getLanguage());
+    try {
+      const nextRoutes = await fetchCommunityRoutes();
+      if (!request.isCurrent()) return;
+      hasLoadedRoutesRef.current = true;
+      setRoutes(nextRoutes.routes);
+      setLoading(false);
+    } catch {
+      if (request.isCurrent()) {
+        setLoading(false);
+        setError(translate("community.reloadError"));
       }
     }
   }
@@ -431,8 +441,12 @@ export function CommunityPage() {
                     onChange={(event) => {
                       const nextTrip = myTrips.find((trip) => trip.id === event.target.value);
                       setSelectedTripId(event.target.value);
-                      setPublishTitle((current) => current || nextTrip?.title || "");
-                      setPublishDestination((current) => current || nextTrip?.destination || "");
+                      setPublishTitle((current) =>
+                        current && current !== selectedTrip?.title ? current : nextTrip?.title ?? "",
+                      );
+                      setPublishDestination((current) =>
+                        current && current !== selectedTrip?.destination ? current : nextTrip?.destination ?? "",
+                      );
                     }}
                   >
                     <option value="">{t("community.noTrip")}</option>

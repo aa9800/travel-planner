@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
@@ -11,6 +11,8 @@ import { SetupStopList } from "@/components/setup/SetupStopList";
 import { SetupTripBasics } from "@/components/setup/SetupTripBasics";
 import { fetchPlaceDetailsByRegion, type PlaceSuggestion } from "@/lib/mapProvider";
 import type { PlaceDetail } from "@/lib/placesApi";
+import { buildLoginPath } from "@/lib/returnPath";
+import { readSetupDraft, writeSetupDraft } from "@/lib/setupDraft";
 import { getSetupDayGroups, getStopOrderInDay } from "@/lib/setupStopGroups";
 import {
   createDefaultStopForm,
@@ -35,14 +37,20 @@ export function SetupPage() {
   const [searchParams] = useSearchParams();
   const editingTripId = searchParams.get("tripId");
   const isEditMode = Boolean(editingTripId);
-  const [tripForm, setTripForm] = useState(() => createSetupTripForm(translate("setup.defaultTitle")));
+  const [initialDraft] = useState(() => (editingTripId ? null : readSetupDraft()));
+  const [tripForm, setTripForm] = useState(
+    () => initialDraft?.tripForm ?? createSetupTripForm(translate("setup.defaultTitle")),
+  );
   const [stopForm, setStopForm] = useState<StopFormState>(createDefaultStopForm());
-  const [plannedStops, setPlannedStops] = useState<SetupPlannerStop[]>([]);
+  const [plannedStops, setPlannedStops] = useState<SetupPlannerStop[]>(initialDraft?.stops ?? []);
+  const [ownDestination, setOwnDestination] = useState<string | null>(null);
   const [editingStopId, setEditingStopId] = useState<string | null>(null);
   const [showTripBasics, setShowTripBasics] = useState(!editingTripId);
   const [expandedDays, setExpandedDays] = useState(new Map<number | undefined, boolean>());
   const startDateInput = useRef<HTMLInputElement>(null);
   const stopEditor = useRef<HTMLElement>(null);
+  // Bumped whenever the form moves on, so a slow place lookup cannot fill a different stop.
+  const placeSelection = useRef(0);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [selectedPlaceDetail, setSelectedPlaceDetail] = useState<PlaceDetail | null>(null);
   const [error, setError] = useState("");
@@ -53,26 +61,38 @@ export function SetupPage() {
     (startPoint) => setTripForm((current) => ({ ...current, startPoint })),
     setError,
   );
-  const search = usePlaceSuggestions(stopForm.name, tripForm.travelRegion, tripForm.startPoint, setError);
+  const search = usePlaceSuggestions(
+    stopForm.placeId || stopForm.address ? "" : stopForm.name,
+    tripForm.travelRegion,
+    tripForm.startPoint,
+    setError,
+  );
   const { savedSegments, unscheduledIds, loadingTrip, loadedTripId } = useSetupTripLoader({
     editingTripId,
     onStart: (tripId) => {
       setShowTripBasics(!tripId);
       setExpandedDays(new Map());
+      setOwnDestination(null);
+      placeSelection.current += 1;
       if (tripId) return;
-      setTripForm(createSetupTripForm(translate("setup.defaultTitle")));
+      const draft = readSetupDraft();
+      setTripForm(draft?.tripForm ?? createSetupTripForm(translate("setup.defaultTitle")));
       setStopForm(createDefaultStopForm());
-      setPlannedStops([]);
-      journey.setQuery("");
+      setPlannedStops(draft?.stops ?? []);
+      journey.showPoint(draft?.tripForm.startPoint?.name ?? "");
     },
     onLoaded: (trip) => {
       setTripForm(trip.tripForm);
       setPlannedStops(trip.stops);
       setStopForm(createDefaultStopForm());
-      journey.setQuery(trip.startPointName);
+      setOwnDestination(trip.ownDestination);
+      journey.showPoint(trip.startPointName);
     },
     setError,
   });
+  useEffect(() => {
+    if (!editingTripId) writeSetupDraft({ tripForm, stops: plannedStops });
+  }, [editingTripId, tripForm, plannedStops]);
   useCommunityPlaceInjection({
     editingTripId,
     loadedTripId,
@@ -88,7 +108,7 @@ export function SetupPage() {
   );
   const sortedStops = dayGroups.flatMap(({ stops }) => stops);
 
-  const { submitting, blocked, handleOptimize } = useSetupSubmit({
+  const { submitting, blocked, needsLogin, handleOptimize } = useSetupSubmit({
     editingTripId,
     loadedTripId,
     loadingTrip,
@@ -96,10 +116,12 @@ export function SetupPage() {
     stops: sortedStops,
     editingStop: Boolean(editingStopId),
     pendingStopName: stopForm.name,
+    startPointQuery: journey.query,
+    ownDestination,
     setOptimizeError,
-    onMissingStartDate: () => {
+    onBasicsIssue: (field) => {
       setShowTripBasics(true);
-      requestAnimationFrame(() => startDateInput.current?.focus());
+      if (field === "startDate") requestAnimationFrame(() => startDateInput.current?.focus());
     },
   });
 
@@ -118,6 +140,7 @@ export function SetupPage() {
     }
 
     setError("");
+    placeSelection.current += 1;
 
     if (editingStopId) {
       setPlannedStops((current) =>
@@ -153,18 +176,22 @@ export function SetupPage() {
   }
 
   async function handleSelectSuggestion(suggestion: PlaceSuggestion) {
+    const selection = ++placeSelection.current;
     try {
       const details = await fetchPlaceDetailsByRegion(tripForm.travelRegion, suggestion.placeId);
+      if (selection !== placeSelection.current) return;
 
       setStopForm((current) => withSelectedPlace(current, details, suggestion));
       search.clearSuggestions();
       setError("");
     } catch (selectError) {
+      if (selection !== placeSelection.current) return;
       setError(selectError instanceof Error ? selectError.message : t("setup.selectError"));
     }
   }
 
   function handleEditStop(stop: SetupPlannerStop) {
+    placeSelection.current += 1;
     setEditingStopId(stop.id);
     setStopForm(mapFormFromStop(stop));
     search.clearSuggestions();
@@ -177,12 +204,14 @@ export function SetupPage() {
     setPlannedStops((current) => current.filter((item) => item.id !== stop.id));
 
     if (editingStopId === stop.id) {
+      placeSelection.current += 1;
       setEditingStopId(null);
       setStopForm(createDefaultStopForm());
     }
   }
 
   function handleResetStopForm() {
+    placeSelection.current += 1;
     setEditingStopId(null);
     setStopForm(createDefaultStopForm());
     search.clearSuggestions();
@@ -229,6 +258,8 @@ export function SetupPage() {
           showSummary={!showTripBasics && loadedTripId === editingTripId && !loadingTrip}
           onToggle={() => setShowTripBasics((current) => !current)}
           onRegionChange={(travelRegion) => {
+            placeSelection.current += 1;
+            setOwnDestination(null);
             setTripForm((current) => ({ ...current, travelRegion }));
             search.clearSuggestions();
             journey.clearSuggestions();
@@ -254,6 +285,7 @@ export function SetupPage() {
                 region={tripForm.travelRegion}
                 search={search}
                 onQueryChange={(name) => {
+                  placeSelection.current += 1;
                   setError("");
                   setStopForm((current) => withSearchQuery(current, name));
                 }}
@@ -285,6 +317,16 @@ export function SetupPage() {
         </div>
         <div className="setup-builder__footer">
           {optimizeError ? <p className="form-feedback form-feedback--error" role="alert">{optimizeError}</p> : null}
+          {optimizeError && needsLogin ? (
+            // A saved trip's edits live only in this tab, so signing in happens in another one.
+            <Link
+              to={buildLoginPath(editingTripId ? "/home" : "/setup")}
+              target={editingTripId ? "_blank" : undefined}
+              className="button button--secondary"
+            >
+              {t("nav.login")}
+            </Link>
+          ) : null}
           <p className="planner-field__hint">{t("setup.optimizeHint")}</p>
           <button
             type="button"

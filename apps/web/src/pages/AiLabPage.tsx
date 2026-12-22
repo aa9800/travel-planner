@@ -48,9 +48,10 @@ export function AiLabPage() {
         if (isMounted) {
           setExtractions(data.extractions);
         }
-      } catch {
+      } catch (loadError) {
         if (isMounted) {
           setExtractions([]);
+          setError(loadError instanceof Error ? loadError.message : t("common.networkError"));
         }
       }
     }

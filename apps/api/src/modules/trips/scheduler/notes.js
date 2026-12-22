@@ -128,6 +128,25 @@ export function buildNotes(model, dayResults, unscheduled) {
     });
   }
 
+  // Say when distance is the reason: nobody can tell from "the hours do not fit".
+  if (model.startMatrixIndex >= 0) {
+    const [firstDay] = model.days;
+    const tooFar = unscheduled
+      .map((place) => ({ place, minutes: Number(model.minutes[model.startMatrixIndex]?.[place.matrixIndex]) }))
+      .filter(({ place, minutes }) => minutes + place.stay > firstDay.endMinute - firstDay.startMinute)
+      .sort((a, b) => a.minutes - b.minutes)[0];
+    if (tooFar) {
+      const minutes = Math.round(tooFar.minutes);
+      notes.push({
+        kind: "start_too_far",
+        stopId: tooFar.place.id,
+        day: 1,
+        message: `출발지에서 ${tooFar.place.name}까지 이동에만 ${minutes}분이 걸려 하루 일정에 넣지 못함`,
+        details: { placeName: tooFar.place.name, minutes },
+      });
+    }
+  }
+
   for (const place of places) {
     if (place.fixedStartInvalid) {
       notes.push({

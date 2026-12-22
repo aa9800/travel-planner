@@ -887,3 +887,23 @@ test("a reservation that cannot happen does not stretch the day, and one past mi
   assert.equal(late.days[0].stops[0].arrive, 1410);
   assert.ok(!late.notes.some((note) => note.kind === "overtime"));
 });
+
+test("a 24-hour place takes a reservation that runs past midnight", () => {
+  const always = Array.from({ length: 7 }, (_, weekday) => ({ weekday, open: 0, close: 1440 }));
+  const result = scheduleTrip(inputFor([
+    { id: "spa", profile: profile(always), fixedDay: 1, fixedStartMinute: 1410, stayMinutes: 60 },
+  ]));
+  assert.deepEqual(result.unscheduled, []);
+  assert.equal(result.days[0].stops[0].arrive, 1410);
+});
+
+test("a start point too far for one day is named as the reason", () => {
+  const far = scheduleTrip(inputFor([{ id: "busan", name: "해운대" }], { startPoint: { lat: 37.5, lng: 127 }, leg: () => 1000 }));
+  assert.deepEqual(far.unscheduled, ["busan"]);
+  const note = far.notes.find(({ kind }) => kind === "start_too_far");
+  assert.deepEqual(note.details, { placeName: "해운대", minutes: 1000 });
+  assert.equal(note.day, 1);
+
+  const near = scheduleTrip(inputFor([{ id: "a" }], { startPoint: { lat: 37.5, lng: 127 }, leg: () => 20 }));
+  assert.equal(near.notes.some(({ kind }) => kind === "start_too_far"), false);
+});

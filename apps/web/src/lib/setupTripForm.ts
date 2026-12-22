@@ -28,6 +28,20 @@ export function createSetupTripForm(
   };
 }
 
+/** The destination the setup page fills in: the start point's name, else the first stop's. */
+export function deriveTripDestination(
+  startPoint: { name?: string } | null,
+  stops: readonly { name: string }[],
+) {
+  return startPoint?.name?.trim() || stops[0]?.name?.trim() || "";
+}
+
+/** A loaded trip's own destination (a city, say), or null when it was only derived and may follow edits. */
+export function getOwnDestination(trip: PlannerTripConfig, stops: readonly { name: string }[]) {
+  const destination = trip.destination.trim();
+  return destination && destination !== deriveTripDestination(trip.startPoint, stops) ? destination : null;
+}
+
 export function buildSetupTripPayload(form: TripFormState, destination: string): TripPayload {
   return {
     title: form.title.trim(),

@@ -7,6 +7,7 @@ import { getAnalysisWarnings, getLatestTripAnalysis } from "./tripOptimizationSt
 import {
   addDays, buildThemeJson, getStopList, normalizeDate, normalizeDays, normalizeInteger,
   normalizeLocationPoint, normalizeTags, normalizeTime, normalizeTravelRegion,
+  normalizeDestination, normalizeTripTitle,
 } from "./tripNormalize.js";
 import {
   buildInsights, buildSummary, getRouteSegmentsForDay, getSelectedDayEndPoint, mapStop, mapTripListItem,
@@ -279,8 +280,8 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
 
 export async function createTrip(userId, payload) {
   const stops = getStopList(payload.stops) ?? [];
-  const title = String(payload.title ?? "").trim() || "새 여행 일정";
-  const destination = String(payload.destination ?? "").trim() || "서울";
+  const title = normalizeTripTitle(payload.title) || "새 여행 일정";
+  const destination = normalizeDestination(payload.destination) || "서울";
   const startDate = normalizeDate(payload.startDate);
   const days = normalizeDays(payload.days);
   const lunchTime = normalizeTime(payload.lunchTime, "12:00");
@@ -363,8 +364,8 @@ export async function updateTrip(userId, tripId, payload) {
     }
 
     const currentTheme = parseJsonValue(trip.theme_json, {});
-    const title = String(payload.title ?? trip.title).trim() || trip.title;
-    const destination = String(payload.destination ?? trip.destination).trim() || trip.destination;
+    const title = normalizeTripTitle(payload.title ?? trip.title) || trip.title;
+    const destination = normalizeDestination(payload.destination ?? trip.destination) || trip.destination;
     const startDate = normalizeDate(payload.startDate, toDateOnly(trip.start_date));
     const days = normalizeDays(payload.days ?? trip.days);
     const lunchTime = normalizeTime(payload.lunchTime ?? currentTheme.lunchTime, "12:00");
@@ -376,6 +377,14 @@ export async function updateTrip(userId, tripId, payload) {
       payload.startPoint === undefined ? currentTheme.startPoint : payload.startPoint,
     );
     const endPoint = null;
+    // A saved route holds only for the dates, meal times and start point it was computed with.
+    const routeInputs = (...values) => JSON.stringify(values);
+    const routeChanged = Boolean(stops) ||
+      routeInputs(startDate, days, lunchTime, dinnerTime, travelRegion, startPoint) !== routeInputs(
+        toDateOnly(trip.start_date), Number(trip.days),
+        normalizeTime(currentTheme.lunchTime, "12:00"), normalizeTime(currentTheme.dinnerTime, "18:30"),
+        normalizeTravelRegion(currentTheme.travelRegion), normalizeLocationPoint(currentTheme.startPoint),
+      );
 
     const previousPlaces = stops ? await removeTripStops(connection, tripIdNumber) : [];
     const dayIds = await syncTripDays(connection, tripIdNumber, startDate, days);
@@ -409,7 +418,7 @@ export async function updateTrip(userId, tripId, payload) {
           startPoint,
           endPoint,
         }),
-        stops ? "draft" : trip.status,
+        routeChanged ? "draft" : trip.status,
         tripIdNumber,
         userId,
       ],

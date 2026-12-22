@@ -1,12 +1,14 @@
 import { useT } from "@/i18n/LanguageProvider";
 import { useState } from "react";
 import { ArrowRight, LockKeyhole, Mail } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { login } from "@/lib/authApi";
+import { getReturnPath } from "@/lib/returnPath";
 
 export function LoginPage() {
   const t = useT();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -26,7 +28,7 @@ export function LoginPage() {
       setSuccessMessage(t("auth.loginSuccess"));
 
       window.setTimeout(() => {
-        navigate("/home");
+        navigate(getReturnPath(searchParams.get("next")));
       }, 500);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : t("auth.loginError"));
@@ -102,7 +104,7 @@ export function LoginPage() {
         </form>
 
         <p className="login-helper-text">
-          {t("auth.login.noAccount")} <Link to="/signup">{t("auth.signup.submit")}</Link>
+          {t("auth.login.noAccount")} <Link to={{ pathname: "/signup", search: searchParams.toString() }}>{t("auth.signup.submit")}</Link>
         </p>
       </article>
     </div>

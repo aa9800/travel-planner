@@ -8,6 +8,7 @@ import { CommunityPage } from "@/pages/CommunityPage";
 import { CommunityRoutePage } from "@/pages/CommunityRoutePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MyPage } from "@/pages/MyPage";
+import { NotFoundPage } from "@/pages/NotFoundPage";
 import { SetupPage } from "@/pages/SetupPage";
 import { SignupPage } from "@/pages/SignupPage";
 
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
       { path: "login", element: <LoginPage /> },
       { path: "signup", element: <SignupPage /> },
       { path: "my", element: <MyPage /> },
+      { path: "*", element: <NotFoundPage /> },
     ],
   },
 ]);

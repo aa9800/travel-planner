@@ -566,6 +566,17 @@ export const ko = {
   "home.sampleStop.osullocShort": "오설록",
   "home.sampleStop.sanbangsanName": "산방산",
   "home.sampleStop.sanbangsanShort": "산방산",
+  "setup.pendingStartPoint": "출발지를 목록에서 고르거나 지운 뒤 최적화해주세요.",
+  "setup.noPlaceResults": "검색 결과가 없습니다. 다른 이름으로 찾아보세요.",
+  "planner.stop.moveUp": "{name} 앞으로 옮기기",
+  "planner.stop.moveDown": "{name} 뒤로 옮기기",
+  "route.deleteComment": "댓글 삭제",
+  "notFound.title": "페이지를 찾을 수 없습니다",
+  "notFound.body": "주소가 잘못되었거나 페이지가 옮겨졌을 수 있습니다.",
+  "notFound.home": "홈으로 가기",
+  "my.loadError": "마이페이지 정보를 불러오지 못했습니다.",
+  "community.reloadError": "게시글은 공유됐지만 목록을 새로고침하지 못했습니다.",
+  "planner.briefing.startTooFar": "출발지에서 {name}까지 이동에만 {duration}이 걸려 일정에 넣지 못했습니다. 이동 수단이나 출발지를 바꿔 보세요.",
 } as const;
 
 export type MessageKey = keyof typeof ko;

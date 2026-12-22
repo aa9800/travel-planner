@@ -4,8 +4,8 @@ import { getDbPool } from "../../database/mysql.js";
 import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
 import { mapPositionForIndex, parseJsonValue, resolveStopLocks } from "./tripRouteInputs.js";
 import {
-  CATEGORY_LABELS, buildThemeJson, normalizeCategoryKey, normalizeDecimal, normalizeInteger,
-  normalizePlaceProvider, normalizeTime, normalizeTransportType, normalizeTripStopPlace,
+  CATEGORY_LABELS, assertStopCount, buildThemeJson, normalizeCategoryKey, normalizeDecimal, normalizeInteger,
+  normalizePlaceName, normalizePlaceProvider, normalizeTime, normalizeTransportType, normalizeTripStopPlace,
 } from "./tripNormalize.js";
 import { countTripStops, getOwnedTrip } from "./tripAccess.js";
 
@@ -313,11 +313,12 @@ export async function createTripStop(userId, tripId, payload) {
     await normalizeStopOrders(connection, tripDay.id);
     await syncStopPositions(connection, tripDay.id);
     const placeCount = await countTripStops(connection, tripIdNumber);
+    assertStopCount(placeCount);
 
     await connection.execute(
       `
         UPDATE trips
-        SET theme_json = ?
+        SET theme_json = ?, status = 'draft'
         WHERE id = ?
       `,
       [
@@ -413,7 +414,7 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
 
       nextTripDayId = dayRows[0]?.id ?? stop.trip_day_id;
     }
-    const name = String(payload.name ?? stop.name).trim() || stop.name;
+    const name = normalizePlaceName(payload.name ?? stop.name) || stop.name;
     const categoryKey = normalizeCategoryKey(payload.categoryKey ?? stop.category_key);
     const categoryLabel = CATEGORY_LABELS[categoryKey];
     const address =
@@ -629,6 +630,8 @@ export async function updateTripStop(userId, tripId, stopId, payload) {
       await syncStopPositions(connection, stop.trip_day_id);
     }
 
+    // The saved route no longer matches the stops.
+    await connection.execute("UPDATE trips SET status = 'draft' WHERE id = ?", [tripIdNumber]);
     await connection.commit();
     return true;
   } catch (error) {
@@ -686,7 +689,7 @@ export async function deleteTripStop(userId, tripId, stopId) {
     await connection.execute(
       `
         UPDATE trips
-        SET theme_json = ?
+        SET theme_json = ?, status = 'draft'
         WHERE id = ?
       `,
       [

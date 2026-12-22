@@ -179,20 +179,6 @@ export async function fetchHomeContent() {
   }>(response);
 }
 
-export async function fetchPlannerOverview() {
-  const response = await apiFetch(`${API_BASE_URL}/planner/overview`, {
-    method: "GET",
-    credentials: "include",
-  });
-
-  return parseJson<{
-    tripConfig: TripConfig;
-    stops: PlannerStop[];
-    summary: PlannerSummary;
-    insights: PlannerInsight[];
-  }>(response);
-}
-
 export async function fetchCommunityRoutes() {
   const response = await apiFetch(`${API_BASE_URL}/community/routes`, {
     method: "GET",

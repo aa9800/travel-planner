@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { fetchPlaceDetail, type PlaceDetail } from "@/lib/placesApi";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 
 type PlaceDetailSheetProps = {
   placeId: string | null;
@@ -135,6 +136,8 @@ export function PlaceDetailSheet({
     };
   }, [open, placeId, providedPlace]);
 
+  const container = useDialogFocus<HTMLElement>(open, onClose);
+
   return (
     <>
       <div
@@ -143,7 +146,14 @@ export function PlaceDetailSheet({
         aria-hidden={!open}
       />
 
-      <aside className={`place-detail-sheet${open ? " is-open" : ""}`} aria-hidden={!open}>
+      <aside
+        ref={container}
+        className={`place-detail-sheet${open ? " is-open" : ""}`}
+        role="dialog"
+        aria-label={place?.name ?? t("place.fallbackName")}
+        aria-hidden={!open}
+        tabIndex={-1}
+      >
         <div className="place-detail-sheet__header">
           <div>
             <span className="place-detail-sheet__eyebrow">{t("place.eyebrow")}</span>

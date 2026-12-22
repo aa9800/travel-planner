@@ -9,7 +9,7 @@ import { listen } from "./helpers/httpApp.js";
 
 const { createApp } = await import("../src/app.js");
 const { resolveRequestLang, pickLocalizedText } = await import("../src/lib/requestLang.js");
-const { getHomeContent, getCommunityRoutes: getHomeCommunityRoutes, getMySummary } = await import(
+const { getHomeContent, getMySummary } = await import(
   "../src/modules/content/content.repository.js"
 );
 const {
@@ -369,9 +369,6 @@ test("localization fallback: repositories succeed without _en columns (pre-014 D
   const home = await getHomeContent("en");
   assert.equal(home.upcomingTrip.title, "제주 동쪽 해안 드라이브 3일 플랜");
   assert.equal(home.popularDestinations[0].title, "LA 해안 드라이브 2일 코스");
-
-  const homeRoutes = await getHomeCommunityRoutes("en");
-  assert.equal(homeRoutes[0].title, "LA 해안 드라이브 2일 코스");
 
   const routes = await listCommunityRoutes(null, "en");
   assert.equal(routes[0].title, "LA 해안 드라이브 2일 코스");

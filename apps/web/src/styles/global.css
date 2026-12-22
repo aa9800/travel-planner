@@ -4992,7 +4992,9 @@ button {
   border-left: 1px solid var(--rule);
   box-shadow: -24px 0 60px rgba(0, 0, 0, 0.22);
   transform: translateX(100%);
-  transition: transform 220ms ease;
+  /* Hidden, not only moved away, so the closed sheet cannot be tabbed into. */
+  visibility: hidden;
+  transition: transform 220ms ease, visibility 0s linear 220ms;
   z-index: 45;
   color: var(--ink);
   overflow-y: auto;
@@ -5000,6 +5002,8 @@ button {
 
 .place-detail-sheet.is-open {
   transform: translateX(0);
+  visibility: visible;
+  transition: transform 220ms ease, visibility 0s;
 }
 
 .place-detail-sheet__header {

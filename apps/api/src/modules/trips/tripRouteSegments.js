@@ -199,7 +199,11 @@ function getFallbackPath(from, to) {
   ];
 }
 
-async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
+// These calls run while the trip row is locked, so a hanging provider must not hold it for long.
+const ROUTE_TIMEOUT_MS = 5000;
+const TIMED_OUT = "timed-out";
+
+async function fetchRouteSegment(from, to, kind, travelRegion = "korea", { useProvider = true, onTimeout } = {}) {
   const fallbackLeg = getTravelLeg(from, to, kind === "transit" ? "subway" : kind);
   const buildHeuristicRouteSegment = () => ({
     ...fallbackLeg,
@@ -208,7 +212,7 @@ async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
     source: "heuristic",
   });
 
-  if (kind !== "car" && kind !== "taxi") {
+  if (!useProvider || (kind !== "car" && kind !== "taxi")) {
     return buildHeuristicRouteSegment();
   }
 
@@ -237,6 +241,7 @@ async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
             "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.polyline.encodedPolyline",
         },
         body: JSON.stringify(buildGoogleRoutesRequestBody(from, to)),
+        signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS),
       });
 
       if (!response.ok) {
@@ -285,6 +290,7 @@ async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
         Authorization: `KakaoAK ${env.kakao.restApiKey}`,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -345,6 +351,7 @@ async function fetchRouteSegment(from, to, kind, travelRegion = "korea") {
       source: "kakao-navi",
     };
   } catch (error) {
+    if (error?.name === "TimeoutError") onTimeout?.();
     console.warn("[routes] fallback leg used", {
       provider: routeProvider === "kakao" ? "kakao-navi" : "google-routes",
       kind,
@@ -363,7 +370,11 @@ async function fetchCachedRouteSegment(from, to, kind, travelRegion, segmentCach
 
   const cacheKey = `${travelRegion}|${kind}|${Number(from.lat)},${Number(from.lng)}->${Number(to.lat)},${Number(to.lng)}`;
   if (!segmentCache.has(cacheKey)) {
-    segmentCache.set(cacheKey, await fetchRouteSegment(from, to, kind, travelRegion));
+    // After one timeout the rest of this trip's legs are drawn straight instead of waiting again.
+    segmentCache.set(cacheKey, await fetchRouteSegment(from, to, kind, travelRegion, {
+      useProvider: !segmentCache.has(TIMED_OUT),
+      onTimeout: () => segmentCache.set(TIMED_OUT, true),
+    }));
   }
   return segmentCache.get(cacheKey);
 }

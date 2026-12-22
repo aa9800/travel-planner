@@ -4,6 +4,7 @@ import type { PlannerStop, TravelRegion } from "@travel/shared";
 import type { PlannerRouteSegment, TripLocationPoint } from "@/lib/tripsApi";
 import { getDayAccent } from "@/lib/dayAccent";
 import { formatDuration } from "@/lib/duration";
+import { hasPoint, numberStopsByDay } from "@/lib/geoPoint";
 import { loadGoogleMaps } from "@/lib/googleMaps";
 import { loadKakaoMaps } from "@/lib/kakaoMaps";
 import { getMapProvider } from "@/lib/travelRegion";
@@ -45,20 +46,6 @@ function escapeHtml(value: string) {
 
 function createTooltipHtml(label: string) {
   return `<div style="padding:6px 8px;border-radius:12px;background:#fff;border:1px solid rgba(15,23,42,.08);box-shadow:0 10px 24px rgba(15,23,42,.12);font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${escapeHtml(label)}</div>`;
-}
-
-function hasPoint<T extends { lat?: number | null; lng?: number | null }>(
-  point: T | null | undefined,
-): point is T & { lat: number; lng: number } {
-  return Boolean(
-    point &&
-      typeof point.lat === "number" &&
-      typeof point.lng === "number" &&
-      !Number.isNaN(point.lat) &&
-      !Number.isNaN(point.lng) &&
-      // Places saved by name only come back as (0, 0); treat that as "no coordinates".
-      !(point.lat === 0 && point.lng === 0),
-  );
 }
 
 function createMarkerSvg(color: string, order: number | string) {
@@ -185,6 +172,8 @@ export function PlannerCanvas({
     [stops],
   );
 
+  const stopNumbers = useMemo(() => numberStopsByDay(stops), [stops]);
+
   const anchorPoints = useMemo(() => [startPoint].filter(hasPoint), [startPoint]);
 
   const displayMarkerPositions = useMemo(() => {
@@ -235,6 +224,13 @@ export function PlannerCanvas({
       });
 
       const bounds = new kakao.maps.LatLngBounds();
+      let openDetail: any = null;
+      const showDetail = (overlay: any) => {
+        openDetail?.setMap(null);
+        openDetail = overlay;
+        openDetail?.setMap(map);
+      };
+      kakao.maps.event.addListener(map, "click", () => showDetail(null));
 
       const openHover = (position: any, label: string, yAnchor = 1.9, zIndex = 3000) => {
         activeHoverOverlayRef.current?.setMap?.(null);
@@ -267,7 +263,7 @@ export function PlannerCanvas({
           position,
           title: stop.name,
           image: new kakao.maps.MarkerImage(
-            createMarkerSvg(getStopAccentColor(stop), index + 1),
+            createMarkerSvg(getStopAccentColor(stop), stopNumbers.get(stop.id) ?? index + 1),
             new kakao.maps.Size(44, 56),
             { offset: new kakao.maps.Point(22, 54) },
           ),
@@ -290,7 +286,7 @@ export function PlannerCanvas({
         });
         kakao.maps.event.addListener(marker, "click", () => {
           if (isStale()) return;
-          detailOverlay.setMap(map);
+          showDetail(openDetail === detailOverlay ? null : detailOverlay);
         });
 
         overlaysRef.current.push(marker, detailOverlay);
@@ -399,7 +395,7 @@ export function PlannerCanvas({
           },
           title: stop.name,
           icon: {
-            url: createMarkerSvg(getStopAccentColor(stop), index + 1),
+            url: createMarkerSvg(getStopAccentColor(stop), stopNumbers.get(stop.id) ?? index + 1),
             scaledSize: new google.maps.Size(44, 56),
           },
         });
