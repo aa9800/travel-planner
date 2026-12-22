@@ -388,11 +388,8 @@ test("community publish: republishing an existing route clears stale title_en an
     if (/SELECT id, title, destination/.test(sql)) {
       return [[{ id: 13001, title: "원본 일정", destination: "제주" }]];
     }
-    if (/SELECT COUNT\(\*\) AS stop_count/.test(sql)) {
-      return [[{ stop_count: 3 }]];
-    }
-    if (/SELECT id\s+FROM community_routes/.test(sql)) {
-      return [[{ id: 16001 }]];
+    if (/SELECT id, status\s+FROM community_routes/.test(sql)) {
+      return [[{ id: 16001, status: "published" }]];
     }
     return [[]];
   });

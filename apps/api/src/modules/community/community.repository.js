@@ -4,15 +4,8 @@ import { pickLocalizedText } from "../../lib/requestLang.js";
 import { getDbPool } from "../../database/mysql.js";
 import { canViewPlace, isPrivatePlace } from "../places/places.access.js";
 import { getPlaceAccess } from "../places/places.repository.js";
+import { createId } from "../../lib/id.js";
 import { parseJsonValue } from "../../lib/json.js";
-
-function createId() {
-  const suffix = Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, "0");
-
-  return Number(`${Date.now()}${suffix}`);
-}
 
 function formatDateRange(startDate, endDate) {
   const start = formatDotDate(startDate);
@@ -453,12 +446,6 @@ export async function publishCommunityRoute(userId, payload) {
   const hasTripId = Number.isFinite(requestedTripId) && requestedTripId > 0;
   let tripId = requestedTripId;
 
-  if (false) {
-    const error = new Error("공유할 일정을 선택해 주세요.");
-    error.status = 400;
-    throw error;
-  }
-
   try {
     const [tripRows] = hasTripId ? await connection.execute(
       `
@@ -473,22 +460,6 @@ export async function publishCommunityRoute(userId, payload) {
 
     if (hasTripId && !trip) {
       return null;
-    }
-
-    const [stopCountRows] = hasTripId ? await connection.execute(
-      `
-        SELECT COUNT(*) AS stop_count
-        FROM trip_stops ts
-        INNER JOIN trip_days td ON td.id = ts.trip_day_id
-        WHERE td.trip_id = ?
-      `,
-      [tripId],
-    ) : [[{ stop_count: 0 }]];
-
-    if (false && Number(stopCountRows[0]?.stop_count ?? 0) === 0) {
-      const error = new Error("장소가 없는 일정은 커뮤니티에 공유할 수 없습니다.");
-      error.status = 400;
-      throw error;
     }
 
     const destination = normalizePublishText(
@@ -562,15 +533,24 @@ export async function publishCommunityRoute(userId, payload) {
 
     const [existingRows] = hasTripId ? await connection.execute(
       `
-        SELECT id
+        SELECT id, status
         FROM community_routes
         WHERE trip_id = ? AND author_user_id = ?
         LIMIT 1
+        FOR UPDATE
       `,
       [tripId, userId],
     ) : [[]];
 
     const existingRoute = existingRows[0];
+
+    // Only an admin hides a post, so its author cannot bring it back by sharing again.
+    if (existingRoute?.status === "hidden") {
+      const error = new Error("관리자가 숨긴 게시글은 다시 공유할 수 없습니다.");
+      error.status = 403;
+      throw error;
+    }
+
     const routeId = existingRoute?.id ?? createId();
 
     if (existingRoute) {
@@ -958,6 +938,23 @@ export async function toggleCommunityRouteLike(userId, routeId) {
   try {
     await connection.beginTransaction();
 
+    // The row lock makes a double click toggle twice instead of inserting twice.
+    const [publishedRows] = await connection.execute(
+      `
+        SELECT id
+        FROM community_routes
+        WHERE id = ? AND status = 'published'
+        LIMIT 1
+        FOR UPDATE
+      `,
+      [Number(routeId)],
+    );
+
+    if (!publishedRows[0]) {
+      await connection.rollback();
+      return null;
+    }
+
     const [existingRows] = await connection.execute(
       `
         SELECT id
@@ -1031,6 +1028,7 @@ export async function toggleCommunityRouteBookmark(userId, routeId) {
         FROM community_routes
         WHERE id = ? AND status = 'published'
         LIMIT 1
+        FOR UPDATE
       `,
       [Number(routeId)],
     );
@@ -1086,8 +1084,6 @@ export async function toggleCommunityRouteBookmark(userId, routeId) {
 }
 
 export async function createCommunityRouteComment(userId, routeId, content, lang = "ko") {
-  const db = getDbPool();
-  const connection = await db.getConnection();
   const normalizedContent = normalizeCommentContent(content);
 
   if (!normalizedContent) {
@@ -1095,6 +1091,9 @@ export async function createCommunityRouteComment(userId, routeId, content, lang
     error.status = 400;
     throw error;
   }
+
+  // Taken only after validation: nothing releases the connection if an error is thrown before the try.
+  const connection = await getDbPool().getConnection();
 
   try {
     const [routeRows] = await connection.execute(

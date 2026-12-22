@@ -293,3 +293,24 @@ test("a draft's map totals cover every day, not just the selected one", async ()
   // The selected day travels 20 minutes, so the trip's 147 minutes must not mark it as a busy day.
   assert.deepEqual(detail.insights, []);
 });
+
+test("clearing the start point removes it, and leaving the field out keeps the saved one", async () => {
+  for (const [payload, expected] of [[{ startPoint: null }, null], [{}, "Hotel"]]) {
+    const calls = installFakeDb((sql) => {
+      if (/FROM trips/.test(sql)) {
+        return [[{
+          id: 9, title: "T", destination: "D", start_date: "2026-01-01", days: 1, status: "draft",
+          theme_json: JSON.stringify({ startPoint: { name: "Hotel", lat: 37.5, lng: 127 } }),
+        }]];
+      }
+      if (/FROM trip_days/.test(sql)) return [[{ id: 11, day_number: 1, date: "2026-01-01" }]];
+      return [[]];
+    });
+
+    await updateTrip(42, "9", payload);
+
+    const update = calls.find((call) => /UPDATE trips/.test(call.sql) && /theme_json/.test(call.sql));
+    const theme = JSON.parse(update.params.find((param) => typeof param === "string" && param.startsWith("{")));
+    assert.equal(theme.startPoint?.name ?? null, expected);
+  }
+});

@@ -1,6 +1,6 @@
 import { env } from "../../config/env.js";
 import { findUserById } from "./auth.repository.js";
-import { getUserSession } from "./session.store.js";
+import { createPasswordMark, getUserSession } from "./session.store.js";
 
 async function resolveAuthState(req) {
   const sessionId = req.cookies?.[env.session.cookieName];
@@ -14,6 +14,11 @@ async function resolveAuthState(req) {
 
   if (!user || user.status !== "active") {
     return { ok: false, reason: "inactive_user" };
+  }
+
+  // The password changed after this session was opened. Sessions from before marks existed pass.
+  if (session.passwordMark && session.passwordMark !== createPasswordMark(user.passwordHash)) {
+    return { ok: false, reason: "password_changed" };
   }
 
   return { ok: true, session, user };

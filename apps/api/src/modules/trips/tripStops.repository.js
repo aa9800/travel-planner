@@ -1,9 +1,10 @@
+import { createId } from "../../lib/id.js";
 // Stop-level writes: create, update and delete a trip stop, and the stop-order bookkeeping they share.
 import { getDbPool } from "../../database/mysql.js";
 import { toSafeHttpUrl, toStorableHttpUrl } from "../../lib/safeUrl.js";
 import { mapPositionForIndex, parseJsonValue, resolveStopLocks } from "./tripRouteInputs.js";
 import {
-  CATEGORY_LABELS, buildThemeJson, createId, normalizeCategoryKey, normalizeDecimal, normalizeInteger,
+  CATEGORY_LABELS, buildThemeJson, normalizeCategoryKey, normalizeDecimal, normalizeInteger,
   normalizePlaceProvider, normalizeTime, normalizeTransportType, normalizeTripStopPlace,
 } from "./tripNormalize.js";
 import { countTripStops, getOwnedTrip } from "./tripAccess.js";

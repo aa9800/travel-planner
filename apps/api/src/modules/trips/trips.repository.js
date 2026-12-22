@@ -1,10 +1,11 @@
+import { createId } from "../../lib/id.js";
 // Trip-level reads and writes: list, detail, create, update, delete and save a trip.
 import { toDateOnly } from "../../lib/dateOnly.js";
 import { getDbPool } from "../../database/mysql.js";
 import { isLodgingStop, parseJsonValue } from "./tripRouteInputs.js";
 import { getAnalysisWarnings, getLatestTripAnalysis } from "./tripOptimizationStore.js";
 import {
-  addDays, buildThemeJson, createId, getStopList, normalizeDate, normalizeDays, normalizeInteger,
+  addDays, buildThemeJson, getStopList, normalizeDate, normalizeDays, normalizeInteger,
   normalizeLocationPoint, normalizeTags, normalizeTime, normalizeTravelRegion,
 } from "./tripNormalize.js";
 import {
@@ -278,9 +279,6 @@ export async function getTripDetail(userId, tripId, dayNumberInput = 1) {
 
 export async function createTrip(userId, payload) {
   const stops = getStopList(payload.stops) ?? [];
-  const db = getDbPool();
-  const connection = await db.getConnection();
-
   const title = String(payload.title ?? "").trim() || "새 여행 일정";
   const destination = String(payload.destination ?? "").trim() || "서울";
   const startDate = normalizeDate(payload.startDate);
@@ -292,6 +290,7 @@ export async function createTrip(userId, payload) {
   const startPoint = normalizeLocationPoint(payload.startPoint);
   const endPoint = null;
   const tripId = createId();
+  const connection = await getDbPool().getConnection();
 
   try {
     await connection.beginTransaction();
@@ -372,7 +371,10 @@ export async function updateTrip(userId, tripId, payload) {
     const dinnerTime = normalizeTime(payload.dinnerTime ?? currentTheme.dinnerTime, "18:30");
     const tags = normalizeTags(payload.tags ?? currentTheme.tags);
     const travelRegion = normalizeTravelRegion(payload.travelRegion ?? currentTheme.travelRegion);
-    const startPoint = normalizeLocationPoint(payload.startPoint ?? currentTheme.startPoint);
+    const startPoint = normalizeLocationPoint(
+      // null means the user cleared it; only a missing field keeps the saved one.
+      payload.startPoint === undefined ? currentTheme.startPoint : payload.startPoint,
+    );
     const endPoint = null;
 
     const previousPlaces = stops ? await removeTripStops(connection, tripIdNumber) : [];

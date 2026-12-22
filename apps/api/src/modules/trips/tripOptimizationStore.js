@@ -1,3 +1,4 @@
+import { createId } from "../../lib/id.js";
 import { clamp, roundTo } from "../routing/travelEstimate.js";
 import {
   formatMinutesToTime,
@@ -6,14 +7,6 @@ import {
   parseJsonValue,
 } from "./tripRouteInputs.js";
 import { getRouteMetrics } from "./tripRouteSegments.js";
-
-function createId() {
-  const suffix = Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, "0");
-
-  return Number(`${Date.now()}${suffix}`);
-}
 
 function buildWarnings({ totalTravelMinutes, totalWalkMinutes, stopCount }) {
   if (totalTravelMinutes >= 100 || stopCount >= 7) {

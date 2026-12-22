@@ -16,14 +16,6 @@ export const CATEGORY_LABELS = {
 
 export const CATEGORY_KEYS = new Set(Object.keys(CATEGORY_LABELS));
 
-export function createId() {
-  const suffix = Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, "0");
-
-  return Number(`${Date.now()}${suffix}`);
-}
-
 export function addDays(baseDate, offset) {
   return addDaysToDate(baseDate, offset);
 }
@@ -62,7 +54,8 @@ export function normalizeDate(value, fallback = todayLocal()) {
     return fallback;
   }
 
-  return value;
+  // "2026-02-31" has the right shape but is no date: it rolls over to another one.
+  return addDaysToDate(value, 0) === value ? value : fallback;
 }
 
 export function normalizeTime(value, fallback) {
