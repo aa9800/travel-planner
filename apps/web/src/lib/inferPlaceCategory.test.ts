@@ -6,6 +6,8 @@ test("the provider's category wins over words in the name", () => {
   assert.equal(inferPlaceCategory({ categoryGroupCode: "AD5", title: "신라스테이 역삼" }), "lodging");
   assert.equal(inferPlaceCategory({ categoryGroupCode: "AT4", title: "카페거리 전망대" }), "attraction");
   assert.equal(inferPlaceCategory({ types: ["lodging", "restaurant"], title: "Station Hotel" }), "lodging");
+  assert.equal(inferPlaceCategory({ categoryName: "여행 > 공원 > 도시근린공원", title: "한식문화공원" }), "attraction");
+  assert.equal(inferPlaceCategory({ types: ["cafe", "food", "store"] }), "cafe");
 });
 
 test("역 means a station only at the end of a word", () => {

@@ -7,6 +7,7 @@ import { installFakeDb } from "./helpers/fakeDb.js";
 const { env } = await import("../src/config/env.js");
 const { changeCurrentUserPassword, loginUser, registerUser } = await import("../src/modules/auth/auth.service.js");
 const { resolveOptionalAuth } = await import("../src/modules/auth/auth.middleware.js");
+const { updateUserSession } = await import("../src/modules/auth/session.store.js");
 const { createLoginThrottle } = await import("../src/modules/auth/loginThrottle.js");
 
 function installAccount(status = "active") {
@@ -36,6 +37,13 @@ test("changing the password ends the other sessions and keeps the current one", 
 
   assert.equal(await resolveOptionalAuth(requestWith(other.sessionId)), null);
   assert.ok(await resolveOptionalAuth(requestWith(current.sessionId)));
+});
+
+test("a session from before password marks has to sign in again", async () => {
+  installAccount();
+  const { sessionId } = await loginUser({ email: "a@b.test", password: "first-password" });
+  await updateUserSession(sessionId, { passwordMark: undefined });
+  assert.equal(await resolveOptionalAuth(requestWith(sessionId)), null);
 });
 
 test("a wrong password does not reveal that an account is blocked", async () => {

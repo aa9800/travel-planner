@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 import {
@@ -138,7 +139,8 @@ export function PlaceDetailSheet({
 
   const container = useDialogFocus<HTMLElement>(open, onClose);
 
-  return (
+  // Outside the page frame, whose stacking context would put the sheet under the site header.
+  return createPortal(
     <>
       <div
         className={`place-detail-sheet__backdrop${open ? " is-open" : ""}`}
@@ -250,6 +252,7 @@ export function PlaceDetailSheet({
           <div className="place-detail-sheet__state">{t("place.empty")}</div>
         )}
       </aside>
-    </>
+    </>,
+    document.body,
   );
 }

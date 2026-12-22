@@ -52,7 +52,9 @@ export function MyPage() {
   const [importingRouteId, setImportingRouteId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-  const [loadError, setLoadError] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [summaryError, setSummaryError] = useState("");
+  const loadError = profileError || summaryError;
   const [savedPlans, setSavedPlans] = useState<SavedPlan[]>([]);
   const [savedPlaces, setSavedPlaces] = useState<SavedAiPlace[]>([]);
   const [savedRoutes, setSavedRoutes] = useState<CommunityRouteSummary[]>([]);
@@ -79,7 +81,7 @@ export function MyPage() {
         setProfile(me.user);
         setNickname(me.user.nickname);
       } catch (error) {
-        if (isMounted) setLoadError(error instanceof Error ? error.message : translate("my.loadError"));
+        if (isMounted) setProfileError(error instanceof Error ? error.message : translate("my.loadError"));
       }
     }
 
@@ -101,6 +103,7 @@ export function MyPage() {
           return;
         }
 
+        setSummaryError("");
         setSavedPlans(summary.savedPlans);
         setSavedPlaces(summary.savedAiPlaces);
         setSavedRoutes(summary.savedCommunityRoutes);
@@ -109,7 +112,7 @@ export function MyPage() {
           return;
         }
 
-        setLoadError(error instanceof Error ? error.message : translate("my.loadError"));
+        setSummaryError(error instanceof Error ? error.message : translate("my.loadError"));
         setSavedPlans([]);
         setSavedPlaces([]);
         setSavedRoutes([]);
@@ -352,7 +355,7 @@ export function MyPage() {
           </div>
           <div>
             <h1>{profile?.nickname ?? t("my.defaultName")}</h1>
-            <p>{profile?.email ?? (loadError || t("my.profileLoading"))}</p>
+            <p>{profile?.email ?? (profileError || t("my.profileLoading"))}</p>
           </div>
         </div>
 
@@ -485,7 +488,7 @@ export function MyPage() {
             </div>
           ) : (
             <div className="empty-state">
-              <p>{loadError || t("my.emptyVault")}</p>
+              <p>{summaryError || t("my.emptyVault")}</p>
             </div>
           )}
         </article>
@@ -538,7 +541,7 @@ export function MyPage() {
             </div>
           ) : (
             <div className="empty-state">
-              <p>{loadError || t("my.emptyPlaces")}</p>
+              <p>{summaryError || t("my.emptyPlaces")}</p>
             </div>
           )}
         </article>

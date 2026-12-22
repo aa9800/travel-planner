@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useT } from "@/i18n/LanguageProvider";
 import type { SetupPlannerStop } from "./setupStopForm.ts";
@@ -42,11 +42,13 @@ export function useSetupSubmit({
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
-  const createdDraftId = useRef<string | null>(null);
+  // The trip a new form was saved as, when it is still open because optimizing failed.
+  const [createdTripId, setCreatedTripId] = useState<string | null>(null);
+  const savedTripId = editingTripId ?? createdTripId;
   const blocked = submitting || loadingTrip || Boolean(editingTripId && editingTripId !== loadedTripId);
 
   useEffect(() => {
-    createdDraftId.current = null;
+    setCreatedTripId(null);
   }, [editingTripId]);
 
   async function handleOptimize() {
@@ -73,19 +75,18 @@ export function useSetupSubmit({
     try {
       const destination =
         ownDestination ||
-        deriveTripDestination(tripForm.startPoint, stops).slice(0, 100) ||
+        deriveTripDestination(tripForm.startPoint, stops) ||
         getTravelRegionLabel(tripForm.travelRegion);
       const payload = {
         ...buildSetupTripPayload(tripForm, destination),
         stops: buildSetupStopsPayload(stops, tripForm.days, tripForm.transportType),
       };
-      const existingTripId = editingTripId ?? createdDraftId.current;
-      const saved = existingTripId
-        ? await updateTrip(existingTripId, payload)
+      const saved = savedTripId
+        ? await updateTrip(savedTripId, payload)
         : await createTrip(payload);
       const tripId = saved.trip.trip.id;
       if (!editingTripId) {
-        createdDraftId.current = tripId;
+        setCreatedTripId(tripId);
         clearSetupDraft();
         // Browser Back from the planner must reopen this trip, not an empty form that makes another.
         window.history.replaceState(window.history.state, "", `/setup?tripId=${tripId}`);
@@ -102,5 +103,5 @@ export function useSetupSubmit({
     }
   }
 
-  return { submitting, blocked, needsLogin, handleOptimize };
+  return { submitting, blocked, needsLogin, savedTripId, handleOptimize };
 }

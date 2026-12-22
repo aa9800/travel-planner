@@ -15,9 +15,10 @@ export function readSetupDraft(): SetupDraft | null {
   }
 }
 
-export function writeSetupDraft(draft: SetupDraft) {
+/** An untouched form (still equal to `defaults`) is not a draft. */
+export function writeSetupDraft(draft: SetupDraft, defaults: TripFormState) {
   try {
-    if (draft.stops.length === 0 && !draft.tripForm.startPoint) {
+    if (draft.stops.length === 0 && JSON.stringify(draft.tripForm) === JSON.stringify(defaults)) {
       window.sessionStorage.removeItem(STORAGE_KEY);
       return;
     }

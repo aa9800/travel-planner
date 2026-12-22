@@ -232,7 +232,8 @@ export function PlannerCanvas({
       };
       kakao.maps.event.addListener(map, "click", () => showDetail(null));
 
-      const openHover = (position: any, label: string, yAnchor = 1.9, zIndex = 3000) => {
+      // yAnchor counts label heights: 3 clears the pin, which the label must not cover or it takes the click.
+      const openHover = (position: any, label: string, yAnchor = 3, zIndex = 3000) => {
         activeHoverOverlayRef.current?.setMap?.(null);
         const overlay = new kakao.maps.CustomOverlay({
           position,
@@ -261,6 +262,8 @@ export function PlannerCanvas({
         const marker = new kakao.maps.Marker({
           map,
           position,
+          // Without this a click on the pin also clicks the map, which closes the popup.
+          clickable: true,
           title: stop.name,
           image: new kakao.maps.MarkerImage(
             createMarkerSvg(getStopAccentColor(stop), stopNumbers.get(stop.id) ?? index + 1),

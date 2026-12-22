@@ -10,7 +10,9 @@ export function NotFoundPage() {
         <h1>{t("notFound.title")}</h1>
         <p>{t("notFound.body")}</p>
       </header>
-      <Link to="/home" className="button button--primary">{t("notFound.home")}</Link>
+      <div>
+        <Link to="/home" className="button button--primary">{t("notFound.home")}</Link>
+      </div>
     </div>
   );
 }

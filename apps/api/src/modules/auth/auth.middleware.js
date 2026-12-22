@@ -16,8 +16,10 @@ async function resolveAuthState(req) {
     return { ok: false, reason: "inactive_user" };
   }
 
-  // The password changed after this session was opened. Sessions from before marks existed pass.
-  if (session.passwordMark && session.passwordMark !== createPasswordMark(user.passwordHash)) {
+  // The password changed after this session was opened. A session from before marks existed cannot
+  // prove otherwise, so it signs in once more.
+  const currentMark = user.passwordHash ? createPasswordMark(user.passwordHash) : undefined;
+  if (session.passwordMark !== currentMark) {
     return { ok: false, reason: "password_changed" };
   }
 

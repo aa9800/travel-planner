@@ -26,5 +26,8 @@ test("editing keeps a trip's own destination but not one derived from its places
     tags: [], travelRegion: "japan" as const, startPoint: null, endPoint: null,
   };
   assert.equal(getOwnDestination(trip, [{ name: "Otaru Canal" }]), "Hokkaido");
-  assert.equal(getOwnDestination({ ...trip, destination: "Otaru Canal" }, [{ name: "Otaru Canal" }]), null);
+  const reordered = [{ name: "Sapporo" }, { name: "Otaru Canal" }];
+  assert.equal(getOwnDestination({ ...trip, destination: "Otaru Canal" }, reordered), null);
+  const long = "가".repeat(130);
+  assert.equal(getOwnDestination({ ...trip, destination: long.slice(0, 100) }, [{ name: long }]), null);
 });

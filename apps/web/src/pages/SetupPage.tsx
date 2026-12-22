@@ -90,9 +90,6 @@ export function SetupPage() {
     },
     setError,
   });
-  useEffect(() => {
-    if (!editingTripId) writeSetupDraft({ tripForm, stops: plannedStops });
-  }, [editingTripId, tripForm, plannedStops]);
   useCommunityPlaceInjection({
     editingTripId,
     loadedTripId,
@@ -108,7 +105,7 @@ export function SetupPage() {
   );
   const sortedStops = dayGroups.flatMap(({ stops }) => stops);
 
-  const { submitting, blocked, needsLogin, handleOptimize } = useSetupSubmit({
+  const { submitting, blocked, needsLogin, savedTripId, handleOptimize } = useSetupSubmit({
     editingTripId,
     loadedTripId,
     loadingTrip,
@@ -124,6 +121,9 @@ export function SetupPage() {
       if (field === "startDate") requestAnimationFrame(() => startDateInput.current?.focus());
     },
   });
+  useEffect(() => {
+    if (!savedTripId) writeSetupDraft({ tripForm, stops: plannedStops }, createSetupTripForm(translate("setup.defaultTitle")));
+  }, [savedTripId, tripForm, plannedStops]);
 
   function setDayExpanded(day: number | undefined, expanded: boolean) {
     setExpandedDays((current) => new Map(current).set(day, expanded));
@@ -320,8 +320,8 @@ export function SetupPage() {
           {optimizeError && needsLogin ? (
             // A saved trip's edits live only in this tab, so signing in happens in another one.
             <Link
-              to={buildLoginPath(editingTripId ? "/home" : "/setup")}
-              target={editingTripId ? "_blank" : undefined}
+              to={buildLoginPath(savedTripId ? "/home" : "/setup")}
+              target={savedTripId ? "_blank" : undefined}
               className="button button--secondary"
             >
               {t("nav.login")}

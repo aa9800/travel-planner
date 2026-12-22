@@ -15,41 +15,16 @@ const KAKAO_GROUP_CATEGORIES: Partial<Record<string, PlaceCategoryKey>> = {
 
 const GOOGLE_TYPE_CATEGORIES: ReadonlyArray<[PlaceCategoryKey, readonly string[]]> = [
   ["lodging", ["lodging", "hotel"]],
-  ["restaurant", ["restaurant", "meal_takeaway", "meal_delivery", "food", "bar"]],
+  ["restaurant", ["restaurant", "meal_takeaway", "meal_delivery", "bar"]],
   ["cafe", ["cafe", "bakery"]],
   ["transport", ["subway_station", "train_station", "bus_station", "airport", "transit_station"]],
   ["attraction", ["tourist_attraction", "museum", "park", "aquarium", "zoo", "art_gallery"]],
+  // Generic types that cafes and shops carry too, so they come last.
+  ["restaurant", ["food"]],
   ["shopping", ["shopping_mall", "department_store", "store", "clothing_store"]],
 ];
 
-export function inferPlaceCategory(input: {
-  provider?: string;
-  categoryName?: string;
-  categoryGroupCode?: string;
-  types?: string[];
-  title?: string;
-  description?: string;
-}): PlaceCategoryKey {
-  const categoryGroupCode = String(input.categoryGroupCode ?? "").toUpperCase();
-  const types = (input.types ?? []).map((type) => type.toLowerCase());
-  const text = [
-    input.categoryName,
-    input.title,
-    input.description,
-    ...(input.types ?? []),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-
-  // What the provider says about the place comes first; words in its name are only a guess.
-  const groupCategory = KAKAO_GROUP_CATEGORIES[categoryGroupCode];
-  if (groupCategory) return groupCategory;
-
-  for (const [category, typeNames] of GOOGLE_TYPE_CATEGORIES) {
-    if (types.some((type) => typeNames.includes(type))) return category;
-  }
-
+function categoryFromText(text: string): PlaceCategoryKey | null {
   if (includesAny(text, ["음식", "맛집", "식당", "한식", "일식", "중식", "양식", "분식", "고기", "레스토랑", "restaurant", "food"])) {
     return "restaurant";
   }
@@ -82,5 +57,28 @@ export function inferPlaceCategory(input: {
     return "view";
   }
 
-  return "activity";
+  return null;
+}
+
+export function inferPlaceCategory(input: {
+  provider?: string;
+  categoryName?: string;
+  categoryGroupCode?: string;
+  types?: string[];
+  title?: string;
+  description?: string;
+}): PlaceCategoryKey {
+  const categoryGroupCode = String(input.categoryGroupCode ?? "").toUpperCase();
+  const types = (input.types ?? []).map((type) => type.toLowerCase());
+
+  // What the provider says about the place comes first; words in its name are only a guess.
+  const groupCategory = KAKAO_GROUP_CATEGORIES[categoryGroupCode];
+  if (groupCategory) return groupCategory;
+
+  for (const [category, typeNames] of GOOGLE_TYPE_CATEGORIES) {
+    if (types.some((type) => typeNames.includes(type))) return category;
+  }
+
+  const guess = (...words: Array<string | undefined>) => categoryFromText(words.filter(Boolean).join(" ").toLowerCase());
+  return guess(input.categoryName) ?? guess(input.title, input.description, ...types) ?? "activity";
 }
