@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { fetchSession } from "@/lib/authApi";
 import { FlowLine, type FlowStep } from "@/components/FlowLine";
 import { useLanguage, useT, type Language } from "@/i18n/LanguageProvider";
+import { buildLoginPath } from "@/lib/returnPath";
 import type { MessageKey } from "@/i18n/ko";
 
 const navItems: Array<{ to: string; label: MessageKey }> = [
@@ -67,6 +68,9 @@ export function AppShell() {
   const flowStep = flowStepForPath(location.pathname);
   const isHome = location.pathname === "/home" || location.pathname === "/";
 
+  const isAuthPage = location.pathname === "/login" || location.pathname === "/signup";
+  const loginPath = isHome || isAuthPage ? "/login" : buildLoginPath(location.pathname + location.search);
+
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
@@ -114,7 +118,7 @@ export function AppShell() {
                 </button>
               ))}
             </div>
-            <NavLink to={authUser ? "/my" : "/login"} className="profile-link">
+            <NavLink to={authUser ? "/my" : loginPath} className="profile-link">
               <UserCircle2 size={18} aria-hidden="true" />
               {authUser ? t("nav.my") : t("nav.login")}
             </NavLink>

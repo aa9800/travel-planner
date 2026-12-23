@@ -32,6 +32,9 @@
   --d6: #0e8c8c;
   --accent: #2f5fd0;
   --accent-ink: #2450b8;
+  /* layout: the header, pages and footer share one left edge */
+  --page-width: 1320px;
+  --page-gutter: clamp(16px, 3vw, 32px);
   /* shape */
   --r-sm: 4px;
   --r-md: 8px;
@@ -64,6 +67,9 @@ body,
 }
 
 body {
+  /* Korean lines break between words; a long URL may still break anywhere. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
   font-family: "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   background: var(--paper);
   color: var(--text);
@@ -859,8 +865,8 @@ button {
 
 .status-chip--anchor {
   gap: 6px;
-  color: var(--d6);
-  background: rgba(204, 251, 241, 0.92);
+  color: var(--ok);
+  background: var(--ok-soft);
 }
 
 .page-header {
@@ -919,6 +925,10 @@ button {
   --setup-footer-space: 140px;
 }
 
+.setup-stop-list > .timeline-stop + :is(.planner-empty, .setup-day-groups) {
+  margin-top: 12px;
+}
+
 .setup-builder__footer {
   position: fixed;
   inset: auto 0 0;
@@ -928,7 +938,8 @@ button {
   gap: 8px 12px;
   align-items: center;
   justify-content: flex-end;
-  padding: 8px clamp(16px, 3vw, 32px) calc(8px + env(safe-area-inset-bottom));
+  /* The bar spans the window; its content keeps the page's edges. */
+  padding: 8px max(var(--page-gutter), calc((100% - var(--page-width)) / 2)) calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--rule);
   background: var(--paper-raised);
   box-shadow: var(--shadow-lg);
@@ -1079,7 +1090,7 @@ button {
 
 .setup-day-picker .visit-time-mode {
   flex-wrap: nowrap;
-  gap: 3px;
+  gap: 6px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -1310,9 +1321,9 @@ button {
   align-items: start;
   padding: 18px;
   border-radius: var(--r-lg);
-  color: var(--d6);
-  background: rgba(236, 253, 245, 0.88);
-  border: 1px solid rgba(16, 185, 129, 0.18);
+  color: var(--ok);
+  background: var(--ok-soft);
+  border: 1px solid color-mix(in srgb, var(--ok) 22%, transparent);
 }
 
 /* The name block shrinks first; on a narrow card the category and detail button move to the next line together. */
@@ -1569,6 +1580,7 @@ button {
 .planner-form,
 .planner-field {
   display: grid;
+  align-content: start;
   gap: 10px;
 }
 
@@ -1719,6 +1731,17 @@ button {
   border-radius: var(--r-lg);
   background: var(--paper-sunk);
   border: 1px dashed var(--rule-strong);
+}
+
+.planner-empty p {
+  margin: 0;
+}
+
+.planner-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .planner-empty strong {
@@ -2541,9 +2564,9 @@ button {
   width: auto;
   min-width: 66px;
   padding: 0 10px;
-  color: var(--d6);
+  color: var(--ok);
   background: var(--ok-soft);
-  border: 1px solid rgba(13, 148, 136, 0.18);
+  border: 1px solid color-mix(in srgb, var(--ok) 22%, transparent);
   font-size: 0.78rem;
   font-weight: 700;
 }
@@ -3861,18 +3884,6 @@ button {
     var(--paper-raised);
 }
 
-.my-hero::after {
-  content: "";
-  position: absolute;
-  right: -80px;
-  top: -110px;
-  width: 260px;
-  height: 260px;
-  border-radius: 999px;
-  background: rgba(14, 165, 233, 0.12);
-  pointer-events: none;
-}
-
 .my-hero__identity {
   position: relative;
   z-index: 1;
@@ -4850,7 +4861,7 @@ button {
 }
 
 .community-route-shell {
-  width: min(100%, 1240px);
+  width: 100%;
   margin: 0 auto;
 }
 
@@ -5543,12 +5554,12 @@ time,
 .page-frame,
 .page-frame--home,
 .page-frame--immersive {
-  padding: clamp(20px, 3vw, 36px) clamp(16px, 3vw, 32px) 64px;
+  padding: clamp(20px, 3vw, 36px) var(--page-gutter) 64px;
 }
 
 .page-frame__content,
 .app-shell--immersive .page-frame__content {
-  width: min(100%, 1320px);
+  width: min(100%, var(--page-width));
   margin: 0 auto;
 }
 
@@ -5657,6 +5668,27 @@ textarea {
   border: 1px solid var(--rule-strong);
 }
 
+/* The search box draws the frame; its input must not draw a second one. */
+.planner-field .place-search-card__input input,
+.planner-field .place-search-card__input input:focus {
+  padding: 9px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.place-search-card__input {
+  border-color: var(--rule-strong);
+  border-radius: var(--r-md);
+}
+
+/* Browser autofill paints only the input, leaving a blue strip inside the framed box. */
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  transition: background-color 999999s;
+}
+
+.place-search-card__input:focus-within,
 .input-field__box:focus-within,
 .planner-field input:focus,
 .planner-field select:focus,
@@ -5686,6 +5718,7 @@ textarea {
 }
 
 .empty-state {
+  padding: 16px 18px;
   border: 1px dashed var(--rule-strong);
   border-radius: var(--r-lg);
   background: var(--dot-grid), var(--paper);
@@ -6903,11 +6936,6 @@ html {
 }
 
 @media (min-width: 1680px) {
-  .page-frame__content,
-  .app-shell--immersive .page-frame__content {
-    width: min(100%, 1560px);
-  }
-
   .home-desk__copy h1 {
     font-size: 4rem;
   }
@@ -7042,13 +7070,13 @@ html {
 }
 
 .topbar__inner {
-  width: min(100%, 1320px);
+  width: min(100%, calc(var(--page-width) + 2 * var(--page-gutter)));
   margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 24px;
   min-height: 56px;
-  padding: 0 clamp(16px, 3vw, 32px);
+  padding: 0 var(--page-gutter);
 }
 
 .brand__wordmark,
@@ -7058,9 +7086,9 @@ html {
 }
 
 .page-container {
-  width: min(100%, 1320px);
+  width: min(100%, calc(var(--page-width) + 2 * var(--page-gutter)));
   margin: 0 auto;
-  padding-inline: clamp(16px, 3vw, 32px);
+  padding-inline: var(--page-gutter);
 }
 
 .page-frame--home {
@@ -7080,9 +7108,9 @@ html {
 }
 
 .site-colophon__inner {
-  width: min(100%, 1320px);
+  width: min(100%, calc(var(--page-width) + 2 * var(--page-gutter)));
   margin: 0 auto;
-  padding: 18px clamp(16px, 3vw, 32px);
+  padding: 18px var(--page-gutter);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -7107,20 +7135,14 @@ html {
 }
 
 @media (min-width: 1680px) {
-  .topbar__inner,
-  .page-frame__content,
-  .page-container,
-  .site-colophon__inner {
-    width: min(100%, 1560px);
+  :root {
+    --page-width: 1560px;
   }
 }
 
 @media (min-width: 1920px) {
-  .topbar__inner,
-  .page-frame__content,
-  .page-container,
-  .site-colophon__inner {
-    width: min(100%, 1720px);
+  :root {
+    --page-width: 1720px;
   }
 }
 
@@ -7318,6 +7340,7 @@ html {
 }
 
 .home-hero__link {
+  padding: 10px 0;
   color: var(--ink-on);
   font-size: var(--text-body);
   font-weight: 600;
@@ -8052,4 +8075,11 @@ html {
 .lab-example--compact {
   padding: 12px 14px;
   background: var(--paper-raised);
+}
+
+/* Small phones: the header's three groups fit on one line without the profile icon. */
+@media (max-width: 380px) {
+  .topbar .profile-link svg {
+    display: none;
+  }
 }

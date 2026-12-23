@@ -21,8 +21,8 @@ async function loadFreshMapModule(fileName) {
 
   const patched = transpiled
     .replace(
-      /import\s*\{\s*translate\s*\}\s*from\s*["']@\/i18n\/LanguageProvider["'];?/,
-      "const translate = (key) => key;",
+      /import\s*\{\s*(?:getLanguage,\s*)?translate\s*\}\s*from\s*["']@\/i18n\/LanguageProvider["'];?/,
+      "const translate = (key) => key; const getLanguage = () => globalThis.__TEST_LANG__ ?? 'ko';",
     )
     .replace(
       /import\s*\{\s*inferPlaceCategory\s*\}\s*from\s*["']\.\/placeCategories["'];?/,
@@ -130,6 +130,10 @@ function createMockDom() {
     scripts,
     fakeWindow,
     fakeDocument,
+    // The loader waits for Google's callback, named in the script URL, not for the script's "load".
+    googleReady() {
+      fakeWindow[new URL(scripts[0].src).searchParams.get("callback")]();
+    },
     fireAllTimers() {
       const entries = [...timers.entries()];
       timers.clear();
@@ -167,12 +171,12 @@ test("map loaders F7: timed-out Google importLibrary resolution cannot mutate gl
     class StaleMap {}
     class FreshMap {}
     class FreshLatLng {}
-    class FreshPlacesService {}
+    class FreshPlace {}
 
     const firstMapsLib = createDeferred();
     const sharedMaps = {
       LatLng: FreshLatLng,
-      places: { PlacesService: FreshPlacesService },
+      places: { Place: FreshPlace },
       importLibrary(name) {
         if (name === "maps") return firstMapsLib.promise;
         return Promise.resolve({});
@@ -184,7 +188,7 @@ test("map loaders F7: timed-out Google importLibrary resolution cannot mutate gl
     // Attempt 1 starts and enters importLibrary("maps")
     const p1 = loadGoogleMaps();
     assert.equal(dom.scripts.length, 1);
-    dom.scripts[0].dispatch("load");
+    dom.googleReady();
     await flushMicrotasks();
 
     // Attempt 1 times out
@@ -200,7 +204,7 @@ test("map loaders F7: timed-out Google importLibrary resolution cannot mutate gl
 
     const p2 = loadGoogleMaps();
     assert.equal(dom.scripts.length, 1);
-    dom.scripts[0].dispatch("load");
+    dom.googleReady();
     await flushMicrotasks();
 
     // Late resolution of Attempt 1 must be ignored and must not assign StaleMap
@@ -219,13 +223,37 @@ test("map loaders F7: timed-out Google importLibrary resolution cannot mutate gl
   });
 });
 
+test("map loaders: Google's script load event, which precedes importLibrary, does not fail the load", async () => {
+  await withMockDom(async (dom) => {
+    const { loadGoogleMaps } = await loadFreshMapModule("googleMaps.ts");
+    class MapCtor {}
+    class LatLngCtor {}
+    class PlaceCtor {}
+
+    const pending = loadGoogleMaps();
+    dom.fakeWindow.google = { maps: {} };
+    dom.scripts[0].dispatch("load");
+    await flushMicrotasks();
+
+    const libraries = {
+      maps: { Map: MapCtor },
+      core: { LatLng: LatLngCtor },
+      places: { Place: PlaceCtor },
+    };
+    dom.fakeWindow.google.maps.importLibrary = async (name) => libraries[name];
+    dom.googleReady();
+    const loaded = await pending;
+    assert.equal(loaded.maps.Map, MapCtor);
+  });
+});
+
 test("map loaders F8: Google loader rejects incomplete SDK (missing LatLng or Places) without caching failure", async () => {
   await withMockDom(async (dom) => {
     const { loadGoogleMaps } = await loadFreshMapModule("googleMaps.ts");
 
     class MapCtor {}
     class LatLngCtor {}
-    class PlacesServiceCtor {}
+    class PlaceCtor {}
 
     // 1) Map only, missing LatLng & places
     dom.fakeWindow.google = undefined;
@@ -235,7 +263,7 @@ test("map loaders F8: Google loader rejects incomplete SDK (missing LatLng or Pl
         Map: MapCtor,
       },
     };
-    dom.scripts[0].dispatch("load");
+    dom.googleReady();
     await assert.rejects(pMissing, /map\.google\.script/);
 
     // 2) Map + LatLng + empty places object (no Places constructors)
@@ -248,7 +276,7 @@ test("map loaders F8: Google loader rejects incomplete SDK (missing LatLng or Pl
         places: {},
       },
     };
-    dom.scripts[0].dispatch("load");
+    dom.googleReady();
     await assert.rejects(pEmptyPlaces, /map\.google\.script/);
 
     // 3) Retry with full constructors succeeds (previous failures were not cached)
@@ -256,7 +284,7 @@ test("map loaders F8: Google loader rejects incomplete SDK (missing LatLng or Pl
       maps: {
         Map: MapCtor,
         LatLng: LatLngCtor,
-        places: { PlacesService: PlacesServiceCtor },
+        places: { Place: PlaceCtor },
       },
     };
     const loaded = await loadGoogleMaps();
@@ -368,18 +396,18 @@ test("map loaders F7: timed-out Kakao maps.load callback cannot settle or poison
   });
 });
 
-test("map loaders G5: Google loader requires places.PlacesService constructor before resolving ready", async () => {
+test("map loaders G5: Google loader requires places.Place constructor before resolving ready", async () => {
   await withMockDom(async (dom) => {
     const { loadGoogleMaps } = await loadFreshMapModule("googleMaps.ts");
 
     class MapCtor {}
     class LatLngCtor {}
     class AutocompleteServiceCtor {}
-    class PlacesServiceCtor {}
+    class PlaceCtor {}
 
-    // places has only AutocompleteService, missing PlacesService required by createPlacesService
+    // places has only AutocompleteService, missing Place, which every lookup uses
     dom.fakeWindow.google = undefined;
-    const pMissingPlacesService = loadGoogleMaps();
+    const pMissingPlace = loadGoogleMaps();
     dom.fakeWindow.google = {
       maps: {
         Map: MapCtor,
@@ -389,17 +417,62 @@ test("map loaders G5: Google loader requires places.PlacesService constructor be
         },
       },
     };
-    dom.scripts[0].dispatch("load");
-    await assert.rejects(pMissingPlacesService, /map\.google\.script/);
+    dom.googleReady();
+    await assert.rejects(pMissingPlace, /map\.google\.script/);
 
-    // Also reject fast-path when PlacesService is missing
+    // Also reject fast-path when Place is missing
     const pFastPathMissing = loadGoogleMaps();
-    dom.scripts[0].dispatch("load");
+    dom.googleReady();
     await assert.rejects(pFastPathMissing, /map\.google\.script/);
 
-    // Once PlacesService is present, loadGoogleMaps succeeds
-    dom.fakeWindow.google.maps.places.PlacesService = PlacesServiceCtor;
+    // Once Place is present, loadGoogleMaps succeeds
+    dom.fakeWindow.google.maps.places.Place = PlaceCtor;
     const loaded = await loadGoogleMaps();
-    assert.equal(loaded.maps.places.PlacesService, PlacesServiceCtor);
+    assert.equal(loaded.maps.places.Place, PlaceCtor);
+  });
+});
+
+test("Google places: suggestions and details use the page language and map the new Place fields", async (t) => {
+  t.after(() => { delete globalThis.__TEST_LANG__; });
+  await withMockDom(async (dom) => {
+    const { fetchPlaceSuggestions, fetchPlaceDetails } = await loadFreshMapModule("googleMaps.ts");
+    const requests = [];
+    class Place {
+      constructor(options) { requests.push(["details", options.requestedLanguage]); this.id = options.id; }
+      async fetchFields() {
+        Object.assign(this, {
+          displayName: "센소지", formattedAddress: "도쿄도 다이토구", types: ["tourist_attraction"],
+          location: { lat: () => 35.71, lng: () => 139.79 }, websiteURI: "https://example.test/",
+          nationalPhoneNumber: null, regularOpeningHours: { weekdayDescriptions: ["월요일: 24시간"] },
+        });
+      }
+      toJSON() { return { id: this.id }; }
+    }
+    const places = {
+      Place,
+      AutocompleteSessionToken: class {},
+      AutocompleteSuggestion: {
+        async fetchAutocompleteSuggestions(request) {
+          requests.push(["suggest", request.language, request.includedRegionCodes]);
+          return { suggestions: [{ placePrediction: { placeId: "p1", mainText: { text: "센소지" }, text: { text: "센소지" } } }] };
+        },
+      },
+    };
+    dom.fakeWindow.google = { maps: { Map: class {}, LatLng: class {}, places, importLibrary: async () => places } };
+
+    const [suggestion] = await fetchPlaceSuggestions("japan", "센소지");
+    assert.equal(suggestion.title, "센소지");
+    const details = await fetchPlaceDetails(suggestion.placeId);
+    assert.deepEqual(
+      [details.name, details.address, details.lat, details.lng, details.phone, details.websiteUrl, details.openingHours],
+      ["센소지", "도쿄도 다이토구", 35.71, 139.79, undefined, "https://example.test/", ["월요일: 24시간"]],
+    );
+    await fetchPlaceDetails("p1");
+    // Switching the page language during a lookup must not file the Korean answer as English.
+    const pending = fetchPlaceDetails("p2");
+    globalThis.__TEST_LANG__ = "en";
+    await pending;
+    await fetchPlaceDetails("p2");
+    assert.deepEqual(requests, [["suggest", "ko", ["jp"]], ["details", "ko"], ["details", "ko"], ["details", "en"]]);
   });
 });

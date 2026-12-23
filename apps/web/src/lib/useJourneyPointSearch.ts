@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { TravelRegion } from "@travel/shared";
 import { useT } from "@/i18n/LanguageProvider";
-import { fetchPlaceDetailsByRegion, fetchPlaceSuggestionsByRegion } from "./mapProvider";
+import { fetchPlaceDetailsByRegion } from "./mapProvider";
 import type { PlaceSuggestion } from "./mapTypes";
 import type { TripLocationPoint } from "./tripsApi";
+import { usePlaceSuggestions } from "./usePlaceSuggestions";
 
 export type JourneyPointField = "start";
 
@@ -16,56 +17,9 @@ export function useJourneyPointSearch(
   const t = useT();
   const [field, setField] = useState<JourneyPointField | null>(null);
   const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
-  const [searching, setSearching] = useState(false);
+  // A start point may be a whole city, so its name is searched as it is.
+  const search = usePlaceSuggestions(field ? query : "", region, null, setError, { hintBroadRegions: false });
   const selection = useRef(0);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    if (!field) {
-      setSuggestions([]);
-      setSearching(false);
-      return;
-    }
-
-    const trimmed = query.trim();
-
-    if (trimmed.length < 2) {
-      setSuggestions([]);
-      setSearching(false);
-      return;
-    }
-
-    const timeoutId = window.setTimeout(async () => {
-      setSearching(true);
-
-      try {
-        const nextSuggestions = await fetchPlaceSuggestionsByRegion(region, trimmed);
-
-        if (isMounted) {
-          setSuggestions(nextSuggestions.slice(0, 6));
-          setError("");
-        }
-      } catch (searchError) {
-        if (isMounted) {
-          setSuggestions([]);
-          setError(
-            searchError instanceof Error ? searchError.message : t("setup.startSearchError"),
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setSearching(false);
-        }
-      }
-    }, 250);
-
-    return () => {
-      isMounted = false;
-      window.clearTimeout(timeoutId);
-    };
-  }, [field, query, region]);
 
   function handleInput(nextField: JourneyPointField, value: string) {
     selection.current += 1;
@@ -90,7 +44,6 @@ export function useJourneyPointSearch(
       setStartPoint(nextPoint);
       setQuery(nextPoint.name);
       setField(null);
-      setSuggestions([]);
       setError("");
     } catch (selectError) {
       if (current !== selection.current) return;
@@ -101,8 +54,9 @@ export function useJourneyPointSearch(
   return {
     field,
     query,
-    suggestions,
-    searching,
+    suggestions: search.suggestions.slice(0, 6),
+    searching: search.searching,
+    noResults: search.noResults,
     setField,
     /** Shows a start point that was loaded, not typed. */
     showPoint: (name: string) => {
@@ -110,7 +64,7 @@ export function useJourneyPointSearch(
       setField(null);
       setQuery(name);
     },
-    clearSuggestions: () => setSuggestions([]),
+    clearSuggestions: search.clearSuggestions,
     handleInput,
     handleSelect,
   };

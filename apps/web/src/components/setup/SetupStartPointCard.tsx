@@ -53,11 +53,13 @@ export function SetupStartPointCard({ tripForm, journey }: SetupStartPointCardPr
                 </button>
               ))}
             </div>
-          ) : (
+          ) : journey.noResults ? (
+            <div className="place-suggestion-row__empty" role="status">{t("setup.noPlaceResults")}</div>
+          ) : journey.query.trim().length < 2 ? (
             <div className="place-suggestion-row__empty">
               {t("setup.startMinChars")}
             </div>
-          )}
+          ) : null}
         </div>
       ) : null}
 

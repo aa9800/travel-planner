@@ -5,7 +5,18 @@ import { earliestVisitStart } from "./openingHours.js";
 
 // order: place indices; anchor: matrix index the day starts from, or -1 (start at the first stop).
 // Visits can wait for a meal window or opening time. A visit outside opening hours is marked closed.
+// Meals wait for the chosen time unless that closes a later visit or adds overtime; then they are
+// served from the start of their window.
 export function simulateDay(model, dayIndex, order, anchor) {
+  const preferred = runDay(model, dayIndex, order, anchor, false);
+  const breaksDay = preferred.closedVisits > 0 || preferred.overtimeMinutes > 0;
+  if (!breaksDay || !preferred.visits.some(({ isMealWait }) => isMealWait)) return preferred;
+  const early = runDay(model, dayIndex, order, anchor, true);
+  const gain = preferred.closedVisits - early.closedVisits || preferred.overtimeMinutes - early.overtimeMinutes;
+  return gain > 0 ? early : preferred;
+}
+
+function runDay(model, dayIndex, order, anchor, mealsAtWindowStart) {
   const day = model.days[dayIndex];
   const { places, minutes, km, walkKm: walkTable, prefs } = model;
   const count = order.length;
@@ -44,6 +55,7 @@ export function simulateDay(model, dayIndex, order, anchor) {
       place.canWaitForLunch ? prefs.lunchMinute : null,
       place.fitsDinner ? prefs.dinnerMinute : null,
       canTakeDinnerBreak,
+      mealsAtWindowStart,
     );
     const { start, closed } = reserved
       ? {
