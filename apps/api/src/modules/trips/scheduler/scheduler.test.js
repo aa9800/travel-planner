@@ -431,7 +431,7 @@ test("can leave an afternoon break when only lunch and dinner fit on the same da
   assert.deepEqual(result.unscheduled, []);
   assert.deepEqual(result.days[0].stops.map(({ id, arrive }) => [id, arrive]), [
     ["lunch", 720],
-    ["dinner", 1050],
+    ["dinner", 1080],
   ]);
   assert.equal(result.score.mealHits, 2);
   assertReplay(input, result);
@@ -501,6 +501,30 @@ test("meal waiting uses the scorecard tags, the raw arrival and the available vi
   assert.equal(mealWaitStart(1050, 30, null, 1260, null, 1080), null);
   assert.equal(mealWaitStart(960, 30, null, 1079, null, 1080), null);
   assert.equal(mealWaitStart(960, 30, [{ open: 1000, close: 1079 }], 1260, null, 1080), null);
+});
+
+test("a meal waits until half an hour before the chosen time inside the standard window", () => {
+  const dinnerAt = (dinnerMinute) => {
+    const result = scheduleTrip(inputFor(
+      [
+        { id: "lunch", categoryKey: "restaurant", profile: { mealFit: ["lunch"] } },
+        { id: "dinner", categoryKey: "restaurant", stayMinutes: 60, profile: { mealFit: ["dinner"] } },
+      ],
+      { days: [day(0, 720)], prefs: { dinnerMinute } },
+    ));
+    assert.deepEqual(result.unscheduled, []);
+    return result.days[0].stops.find(({ id }) => id === "dinner").arrive;
+  };
+  assert.equal(dinnerAt(1050), 1050);
+  assert.equal(dinnerAt(1110), 1080);
+  assert.equal(dinnerAt(1170), 1140);
+  // Closes at 19:00: waiting for 19:30 is impossible, an earlier dinner is not.
+  assert.equal(mealWaitStart(1000, 60, [{ open: 660, close: 1140 }], 1260, null, 1170), 1050);
+
+  // Already inside the window but early for a 19:30 dinner; a mid-day stop waits 90 minutes at most.
+  assert.equal(mealWaitStart(1065, 30, null, 1260, null, 1170), 1140);
+  assert.equal(mealWaitStart(1000, 30, null, 1260, null, 1170), 1090);
+  assert.equal(mealWaitStart(690, 30, null, 1260, 810, null), 780);
 });
 
 test("charges the daytime bar penalty up to but excluding 17:00", () => {

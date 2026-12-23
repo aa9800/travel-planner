@@ -27,18 +27,21 @@ export function mealWindow(minute, standard) {
 function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute, standard, canTakeBreak) {
   if (mealMinute === null) return Infinity;
   const window = mealWindow(mealMinute, standard);
-  const earliest = window === standard ? window.start : mealMinute - MEAL_WAIT_WINDOW_LEAD_MINUTES;
-  const wait = earliest - reached;
   const maxWait = canTakeBreak && standard === DINNER_WINDOW
     ? window.end - reached : MAX_WAIT_FOR_MEAL_MINUTES;
-  if (wait <= 0 || wait > maxWait || earliest + stay > endMinute) return Infinity;
-  const { start, closed } = earliestVisitStart(
-    intervals,
-    earliest,
-    stay,
-    maxWait - wait,
-  );
-  return closed || start > window.end || start + stay > endMinute ? Infinity : start;
+  const startFrom = (earliest) => {
+    const wait = earliest - reached;
+    if (wait <= 0 || wait > maxWait || earliest + stay > endMinute) return Infinity;
+    const { start, closed } = earliestVisitStart(intervals, earliest, stay, maxWait - wait);
+    return closed || start > window.end || start + stay > endMinute ? Infinity : start;
+  };
+  // Wait until shortly before the chosen time, or as late as the wait cap and the day allow.
+  const preferred = startFrom(Math.max(
+    window.start,
+    Math.min(mealMinute - MEAL_WAIT_WINDOW_LEAD_MINUTES, reached + maxWait, endMinute - stay),
+  ));
+  // A place that cannot be visited then, such as one closing early, still serves an earlier meal.
+  return preferred === Infinity ? startFrom(window.start) : preferred;
 }
 
 // Use the raw arrival after travel and the visit day's opening intervals (null if unknown).
