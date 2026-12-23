@@ -385,8 +385,17 @@ export function PlannerCanvas({
       });
 
       const bounds = new google.maps.LatLngBounds();
-      const infoWindow = new google.maps.InfoWindow();
-      overlaysRef.current.push({ setMap: () => infoWindow.close() });
+      // A pin's name is its `title`; the hover window is only for route lines, so leaving a pin
+      // never closes the details opened by a click.
+      const detailWindow = new google.maps.InfoWindow();
+      const hoverWindow = new google.maps.InfoWindow({ disableAutoPan: true });
+      overlaysRef.current.push({
+        setMap: () => {
+          detailWindow.close();
+          hoverWindow.close();
+        },
+      });
+      map.addListener("click", () => detailWindow.close());
 
       geoStops.forEach((stop, index) => {
         const markerPosition = displayMarkerPositions.get(`stop-${stop.id}-${index}`) ?? null;
@@ -403,18 +412,12 @@ export function PlannerCanvas({
           },
         });
 
-        marker.addListener("mouseover", () => {
-          if (isStale()) return;
-          infoWindow.setContent(createTooltipHtml(stop.name));
-          infoWindow.open({ map, anchor: marker });
-        });
-        marker.addListener("mouseout", () => infoWindow.close());
         marker.addListener("click", () => {
           if (isStale()) return;
-          infoWindow.setContent(
+          detailWindow.setContent(
             `<div style="min-width:190px;padding:4px 2px;"><strong style="display:block;font-size:14px;margin-bottom:6px;">${escapeHtml(stop.name)}</strong><div style="font-size:12px;color:#475569;">${escapeHtml(stop.time)}</div>${stop.address ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">${escapeHtml(stop.address)}</div>` : ""}</div>`,
           );
-          infoWindow.open({ map, anchor: marker });
+          detailWindow.open({ map, anchor: marker });
         });
 
         overlaysRef.current.push(marker);
@@ -429,19 +432,12 @@ export function PlannerCanvas({
             lat: markerPosition?.displayLat ?? point.lat,
             lng: markerPosition?.displayLng ?? point.lng,
           },
-          title: point.name,
+          title: translate("planner.canvas.startTooltip", { name: point.name }),
           icon: {
             url: createMarkerSvg(getAnchorAccentColor(geoStops), "S"),
             scaledSize: new google.maps.Size(44, 56),
           },
         });
-
-        marker.addListener("mouseover", () => {
-          if (isStale()) return;
-          infoWindow.setContent(createTooltipHtml(translate("planner.canvas.startTooltip", { name: point.name })));
-          infoWindow.open({ map, anchor: marker });
-        });
-        marker.addListener("mouseout", () => infoWindow.close());
 
         overlaysRef.current.push(marker);
         bounds.extend(marker.getPosition()!);
@@ -460,7 +456,7 @@ export function PlannerCanvas({
 
         polyline.addListener("mouseover", (event: any) => {
           if (isStale()) return;
-          infoWindow.setContent(
+          hoverWindow.setContent(
             createTooltipHtml(
               translate("planner.canvas.segmentTooltip", {
                 label: segment.label,
@@ -469,10 +465,10 @@ export function PlannerCanvas({
               }),
             ),
           );
-          infoWindow.setPosition(event.latLng);
-          infoWindow.open({ map });
+          hoverWindow.setPosition(event.latLng);
+          hoverWindow.open({ map });
         });
-        polyline.addListener("mouseout", () => infoWindow.close());
+        polyline.addListener("mouseout", () => hoverWindow.close());
 
         overlaysRef.current.push(polyline);
         segment.path.forEach((point) => bounds.extend(point));
