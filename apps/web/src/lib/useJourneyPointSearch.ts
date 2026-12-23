@@ -18,6 +18,7 @@ export function useJourneyPointSearch(
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [searching, setSearching] = useState(false);
+  const [emptyQuery, setEmptyQuery] = useState("");
   const selection = useRef(0);
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export function useJourneyPointSearch(
 
         if (isMounted) {
           setSuggestions(nextSuggestions.slice(0, 6));
+          setEmptyQuery(nextSuggestions.length === 0 ? trimmed : "");
           setError("");
         }
       } catch (searchError) {
@@ -103,6 +105,7 @@ export function useJourneyPointSearch(
     query,
     suggestions,
     searching,
+    noResults: Boolean(emptyQuery) && emptyQuery === query.trim(),
     setField,
     /** Shows a start point that was loaded, not typed. */
     showPoint: (name: string) => {

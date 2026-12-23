@@ -925,7 +925,7 @@ button {
   --setup-footer-space: 140px;
 }
 
-.setup-stop-list > .timeline-stop + .planner-empty {
+.setup-stop-list > .timeline-stop + :is(.planner-empty, .setup-day-groups) {
   margin-top: 12px;
 }
 

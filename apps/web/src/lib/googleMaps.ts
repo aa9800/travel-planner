@@ -1,4 +1,4 @@
-import { translate } from "@/i18n/LanguageProvider";
+import { getLanguage, translate } from "@/i18n/LanguageProvider";
 import type { TravelRegion } from "@travel/shared";
 import type {
   PlaceDetails,
@@ -10,14 +10,34 @@ import { inferPlaceCategory } from "./placeCategories";
 declare global {
   interface Window {
     google: any;
+    __tripflowGoogleMapsReady?: () => void;
   }
 }
 
 const MAP_LOAD_TIMEOUT_MS = 12_000;
+// Google calls this global once the API is usable. The script's own "load" event comes earlier,
+// before importLibrary exists.
+const READY_CALLBACK = "__tripflowGoogleMapsReady";
+const PLACE_FIELDS = ["id", "displayName", "formattedAddress", "location", "types"];
+const PLACE_DETAIL_FIELDS = [
+  "nationalPhoneNumber",
+  "internationalPhoneNumber",
+  "websiteURI",
+  "regularOpeningHours",
+];
 let googleMapsPromise: Promise<any> | null = null;
 let googleMapsLoadAttemptId = 0;
 let autocompleteSessionToken: any | null = null;
 const placeDetailsCache = new Map<string, PlaceDetails>();
+
+/** Names and addresses come in the page's language, so a lookup is kept per language. */
+function detailsKey(placeId: string) {
+  return `${getLanguage()}:${placeId}`;
+}
+
+function errorStatus(error: any) {
+  return String(error?.code ?? error?.name ?? "UNKNOWN");
+}
 
 function getApiKey() {
   return import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
@@ -27,43 +47,36 @@ function getGoogleRegionHints(region: TravelRegion | undefined) {
   switch (region) {
     case "japan":
       return {
-        language: "ja-JP",
         region: "jp",
         includedRegionCodes: ["jp"],
       };
     case "southeast_asia":
       return {
-        language: "en",
         region: "sg",
         includedRegionCodes: ["th", "vn", "sg", "my", "id", "ph"],
       };
     case "europe":
       return {
-        language: "en-GB",
         region: "gb",
         includedRegionCodes: ["gb", "fr", "it", "es", "de", "nl", "pt"],
       };
     case "america":
       return {
-        language: "en-US",
         region: "us",
         includedRegionCodes: ["us", "ca", "mx"],
       };
     case "greater_china":
       return {
-        language: "zh-CN",
         region: "cn",
         includedRegionCodes: ["cn", "hk", "mo", "tw"],
       };
     case "oceania":
       return {
-        language: "en-AU",
         region: "au",
         includedRegionCodes: ["au", "nz"],
       };
     default:
       return {
-        language: "en",
         region: "us",
         includedRegionCodes: undefined,
       };
@@ -105,144 +118,41 @@ function scoreSuggestion(suggestion: PlaceSuggestion, query: string) {
   return score;
 }
 
-async function ensurePlacesLibrary(google: any) {
-  if (google?.maps?.places) {
-    return google.maps.places;
-  }
-
-  if (typeof google?.maps?.importLibrary === "function") {
-    const importedLibrary = await google.maps.importLibrary("places");
-    return importedLibrary ?? google?.maps?.places ?? null;
-  }
-
-  return null;
-}
-
-async function createPlacesService(google: any) {
-  const placesLibrary = await ensurePlacesLibrary(google);
-
-  if (!placesLibrary?.PlacesService) {
-    throw new Error(translate("map.google.placesLib"));
-  }
-
-  return new placesLibrary.PlacesService(document.createElement("div"));
-}
-
-async function fetchLegacyAutocompleteSuggestions(
-  google: any,
-  region: TravelRegion | undefined,
-  input: string,
-  options: SuggestionSearchOptions,
-) {
-  const placesLibrary = await ensurePlacesLibrary(google);
-
-  if (!placesLibrary?.AutocompleteService) {
-    return [] as PlaceSuggestion[];
-  }
-
-  const service = new placesLibrary.AutocompleteService();
-  const { includedRegionCodes } = getGoogleRegionHints(region);
-  const request: Record<string, unknown> = {
-    input,
-    types: ["establishment", "geocode"],
-  };
-
-  if (includedRegionCodes?.length === 1) {
-    request.componentRestrictions = {
-      country: includedRegionCodes[0],
-    };
-  }
-
-  if (
-    options.center &&
-    typeof options.center.lat === "number" &&
-    typeof options.center.lng === "number" &&
-    !Number.isNaN(options.center.lat) &&
-    !Number.isNaN(options.center.lng)
-  ) {
-    request.location = new google.maps.LatLng(options.center.lat, options.center.lng);
-    request.radius = Math.min(Math.max(options.radius ?? 15000, 0), 50000);
-  }
-
-  const predictions = await new Promise<any[]>((resolve, reject) => {
-    service.getPlacePredictions(request, (data: any[], status: string) => {
-      if (status === "OK") {
-        resolve(data ?? []);
-        return;
-      }
-
-      if (status === "ZERO_RESULTS") {
-        resolve([]);
-        return;
-      }
-
-      reject(new Error(translate("map.google.autocomplete", { status })));
-    });
-  });
-
-  return predictions.map((prediction: any) => ({
-    placeId: String(prediction?.place_id ?? ""),
-    title:
-      prediction?.structured_formatting?.main_text ??
-      prediction?.description ??
-      "",
-    subtitle:
-      prediction?.structured_formatting?.secondary_text ??
-      "",
-    description: prediction?.description ?? "",
-    categoryKey: inferPlaceCategory({ provider: 'google', title: prediction?.description, description: prediction?.description }),
-    distanceMeters:
-      typeof prediction?.distance_meters === "number"
-        ? prediction.distance_meters
-        : undefined,
-  })) as PlaceSuggestion[];
-}
-
+/** A `Place` of the Places API (New), kept for the details lookup and shaped as a suggestion. */
 function normalizePlaceResult(place: any) {
-  const geometryLocation = place?.geometry?.location;
-  const lat =
-    typeof geometryLocation?.lat === "function"
-      ? Number(geometryLocation.lat())
-      : Number(geometryLocation?.lat);
-  const lng =
-    typeof geometryLocation?.lng === "function"
-      ? Number(geometryLocation.lng())
-      : Number(geometryLocation?.lng);
-  const placeId = String(place?.place_id ?? `${place?.name}:${lat}:${lng}`);
-  const address = place?.formatted_address ?? place?.vicinity ?? "";
+  const lat = Number(place?.location?.lat());
+  const lng = Number(place?.location?.lng());
+  const placeId = String(place?.id ?? "");
+  const name = place?.displayName ?? "";
+  const address = place?.formattedAddress ?? "";
   const categoryKey = inferPlaceCategory({
     provider: "google",
     types: place?.types,
-    title: place?.name,
+    title: name,
     description: [place?.types?.join(" "), address].filter(Boolean).join(" "),
   });
 
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    placeDetailsCache.set(placeId, {
+    placeDetailsCache.set(detailsKey(placeId), {
       placeId,
       provider: "google",
-      providerPlaceId: String(place?.place_id ?? placeId),
-      name: place?.name ?? "",
+      providerPlaceId: placeId,
+      name,
       address,
       lat,
       lng,
-      phone: place?.formatted_phone_number ?? place?.international_phone_number ?? undefined,
-      websiteUrl: place?.website ?? undefined,
-      providerUrl:
-        Number.isFinite(lat) && Number.isFinite(lng)
-          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place?.name ?? address)}&query_place_id=${encodeURIComponent(String(place?.place_id ?? placeId))}`
-          : undefined,
-      openingHours: Array.isArray(place?.opening_hours?.weekday_text)
-        ? place.opening_hours.weekday_text
-        : undefined,
+      phone: place.nationalPhoneNumber ?? place.internationalPhoneNumber ?? undefined,
+      websiteUrl: place.websiteURI ?? undefined,
+      providerUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name || address)}&query_place_id=${encodeURIComponent(placeId)}`,
+      openingHours: place.regularOpeningHours?.weekdayDescriptions ?? undefined,
       categoryKey,
-      rawPayload: place ?? null,
+      rawPayload: place.toJSON(),
     });
   }
 
   return {
     placeId,
-    title: place?.name ?? "",
+    title: name,
     subtitle: address,
     description: [place?.types?.join(", "), address].filter(Boolean).join(" · "),
     categoryKey,
@@ -254,7 +164,7 @@ function hasGooglePlacesReady(places: any) {
     return false;
   }
 
-  return typeof places.PlacesService === "function";
+  return typeof places.Place === "function";
 }
 
 function isGoogleMapsReady(googleObj: any = window.google) {
@@ -306,7 +216,6 @@ export function loadGoogleMaps() {
           window.clearTimeout(timeoutId);
           timeoutId = null;
         }
-        script.removeEventListener("load", onReady);
         script.removeEventListener("error", onError);
       };
 
@@ -418,24 +327,24 @@ export function loadGoogleMaps() {
         fail(translate("map.google.timeout"));
       }, MAP_LOAD_TIMEOUT_MS);
 
+      window[READY_CALLBACK] = () => void onReady();
+
       if (existingScript) {
-        if (window.google?.maps) {
+        if (window.google?.maps?.importLibrary) {
           void onReady();
           return;
         }
 
-        existingScript.addEventListener("load", onReady, { once: true });
         existingScript.addEventListener("error", onError, { once: true });
         return;
       }
 
       script.src =
         `https://maps.googleapis.com/maps/api/js?key=${apiKey}` +
-        `&libraries=places&loading=async&v=weekly`;
+        `&libraries=places&loading=async&v=weekly&callback=${READY_CALLBACK}`;
       script.async = true;
       script.defer = true;
       script.dataset.googleMapsLoader = "true";
-      script.addEventListener("load", onReady, { once: true });
       script.addEventListener("error", onError, { once: true });
       document.head.appendChild(script);
     };
@@ -452,23 +361,9 @@ async function fetchAutocompleteSuggestions(
   options: SuggestionSearchOptions,
 ) {
   const google = await loadGoogleMaps();
-  if (typeof google.maps.importLibrary !== "function") {
-    const legacySuggestions = await fetchLegacyAutocompleteSuggestions(
-      google,
-      region,
-      input,
-      options,
-    );
-
-    if (legacySuggestions.length > 0) {
-      return legacySuggestions;
-    }
-
-    return fetchTextSearchFallback(region, input, options);
-  }
   const { AutocompleteSuggestion, AutocompleteSessionToken } =
     await google.maps.importLibrary("places");
-  const { language, region: regionCode, includedRegionCodes } =
+  const { region: regionCode, includedRegionCodes } =
     getGoogleRegionHints(region);
 
   if (!autocompleteSessionToken) {
@@ -478,7 +373,7 @@ async function fetchAutocompleteSuggestions(
   const request: Record<string, unknown> = {
     input,
     inputOffset: Math.max(0, input.length - 1),
-    language,
+    language: getLanguage(),
     region: regionCode,
     sessionToken: autocompleteSessionToken,
   };
@@ -534,42 +429,28 @@ async function fetchTextSearchFallback(
   options: SuggestionSearchOptions,
 ) {
   const google = await loadGoogleMaps();
-  const service = await createPlacesService(google);
-  const { language, region: regionCode } = getGoogleRegionHints(region);
+  const { region: regionCode } = getGoogleRegionHints(region);
   const request: Record<string, unknown> = {
-    query: input,
-    language,
+    textQuery: input,
+    fields: PLACE_FIELDS,
+    language: getLanguage(),
     region: regionCode,
+    maxResultCount: 8,
   };
 
-  if (
-    options.center &&
-    typeof options.center.lat === "number" &&
-    typeof options.center.lng === "number" &&
-    !Number.isNaN(options.center.lat) &&
-    !Number.isNaN(options.center.lng)
-  ) {
-    request.location = new google.maps.LatLng(options.center.lat, options.center.lng);
-    request.radius = Math.min(Math.max(options.radius ?? 15000, 0), 50000);
+  if (typeof options.center?.lat === "number" && typeof options.center.lng === "number") {
+    request.locationBias = {
+      center: { lat: options.center.lat, lng: options.center.lng },
+      radius: Math.min(Math.max(options.radius ?? 15000, 0), 50000),
+    };
   }
 
-  const results = await new Promise<any[]>((resolve, reject) => {
-    service.textSearch(request, (data: any[], status: string) => {
-      if (status === google.maps.places.PlacesServiceStatus.OK) {
-        resolve(data);
-        return;
-      }
-
-      if (status === google.maps.places.PlacesServiceStatus.ZERO_RESULTS) {
-        resolve([]);
-        return;
-      }
-
-      reject(new Error(translate("map.google.search", { status })));
-    });
-  });
-
-  return results.map(normalizePlaceResult);
+  try {
+    const { places } = await google.maps.places.Place.searchByText(request);
+    return (places as any[]).map(normalizePlaceResult);
+  } catch (error) {
+    throw new Error(translate("map.google.search", { status: errorStatus(error) }));
+  }
 }
 
 export async function fetchPlaceSuggestions(
@@ -595,7 +476,7 @@ export async function fetchPlaceSuggestions(
 }
 
 export async function fetchPlaceDetails(placeId: string) {
-  const cached = placeDetailsCache.get(placeId);
+  const cached = placeDetailsCache.get(detailsKey(placeId));
 
   if (cached) {
     autocompleteSessionToken = null;
@@ -603,44 +484,20 @@ export async function fetchPlaceDetails(placeId: string) {
   }
 
   const google = await loadGoogleMaps();
-  const service = await createPlacesService(google);
+  const place = new google.maps.places.Place({ id: placeId, requestedLanguage: getLanguage() });
+  try {
+    await place.fetchFields({ fields: [...PLACE_FIELDS, ...PLACE_DETAIL_FIELDS] });
+  } catch (error) {
+    throw new Error(translate("map.google.detail", { status: errorStatus(error) }));
+  }
 
-  const result = await new Promise<PlaceDetails>((resolve, reject) => {
-    service.getDetails(
-      {
-        placeId,
-        fields: [
-          "place_id",
-          "name",
-          "formatted_address",
-          "geometry",
-          "formatted_phone_number",
-          "international_phone_number",
-          "website",
-          "opening_hours",
-        ],
-      },
-      (place: any, status: string) => {
-        if (status !== google.maps.places.PlacesServiceStatus.OK || !place) {
-          reject(new Error(translate("map.google.detail", { status })));
-          return;
-        }
-
-        const normalized = normalizePlaceResult(place);
-        const details = placeDetailsCache.get(normalized.placeId);
-
-        if (!details) {
-          reject(new Error(translate("map.google.coords")));
-          return;
-        }
-
-        resolve(details);
-      },
-    );
-  });
+  const details = placeDetailsCache.get(detailsKey(normalizePlaceResult(place).placeId));
+  if (!details) {
+    throw new Error(translate("map.google.coords"));
+  }
 
   autocompleteSessionToken = null;
-  return result;
+  return details;
 }
 
 export type { PlaceDetails, PlaceSuggestion, SuggestionSearchOptions };
