@@ -24,7 +24,7 @@ export function mealWindow(minute, standard) {
     : { start: minute - CUSTOM_MEAL_WINDOW_MINUTES, end: minute + CUSTOM_MEAL_WINDOW_MINUTES };
 }
 
-function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute, standard, canTakeBreak) {
+function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute, standard, canTakeBreak, atWindowStart) {
   if (mealMinute === null) return Infinity;
   const window = mealWindow(mealMinute, standard);
   const maxWait = canTakeBreak && standard === DINNER_WINDOW
@@ -35,6 +35,7 @@ function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute, st
     const { start, closed } = earliestVisitStart(intervals, earliest, stay, maxWait - wait);
     return closed || start > window.end || start + stay > endMinute ? Infinity : start;
   };
+  if (atWindowStart) return startFrom(window.start);
   // Wait until shortly before the chosen time, or as late as the wait cap and the day allow.
   const preferred = startFrom(Math.max(
     window.start,
@@ -47,6 +48,7 @@ function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute, st
 // Use the raw arrival after travel and the visit day's opening intervals (null if unknown).
 // Pass null for a meal the place does not fit.
 // A final dinner can follow a longer afternoon break. Other visits use the normal wait cap.
+// `atWindowStart` waits only until the meal window opens, not for the chosen time.
 // Return the earliest eligible start and its meal, or null to use the ordinary opening rule.
 export function findMealWait(
   reached,
@@ -56,10 +58,13 @@ export function findMealWait(
   lunchMinute,
   dinnerMinute,
   canTakeDinnerBreak = false,
+  atWindowStart = false,
 ) {
-  const lunch = eligibleWindowStart(reached, stay, intervals, endMinute, lunchMinute, LUNCH_WINDOW);
+  const lunch = eligibleWindowStart(
+    reached, stay, intervals, endMinute, lunchMinute, LUNCH_WINDOW, false, atWindowStart,
+  );
   const dinner = eligibleWindowStart(
-    reached, stay, intervals, endMinute, dinnerMinute, DINNER_WINDOW, canTakeDinnerBreak,
+    reached, stay, intervals, endMinute, dinnerMinute, DINNER_WINDOW, canTakeDinnerBreak, atWindowStart,
   );
   if (lunch === Infinity && dinner === Infinity) return null;
   return lunch <= dinner ? { start: lunch, meal: "lunch" } : { start: dinner, meal: "dinner" };

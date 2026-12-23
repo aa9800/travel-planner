@@ -55,17 +55,22 @@ export function SetupPage() {
   const [selectedPlaceDetail, setSelectedPlaceDetail] = useState<PlaceDetail | null>(null);
   const [error, setError] = useState("");
   const [optimizeError, setOptimizeError] = useState("");
+  // The bar shows one message: a new one replaces an older optimize error.
+  function showError(message: string) {
+    setError(message);
+    if (message) setOptimizeError("");
+  }
 
   const journey = useJourneyPointSearch(
     tripForm.travelRegion,
     (startPoint) => setTripForm((current) => ({ ...current, startPoint })),
-    setError,
+    showError,
   );
   const search = usePlaceSuggestions(
     stopForm.placeId || stopForm.address ? "" : stopForm.name,
     tripForm.travelRegion,
     tripForm.startPoint,
-    setError,
+    showError,
   );
   const { savedSegments, unscheduledIds, loadingTrip, loadedTripId } = useSetupTripLoader({
     editingTripId,
@@ -88,7 +93,7 @@ export function SetupPage() {
       setOwnDestination(trip.ownDestination);
       journey.showPoint(trip.startPointName);
     },
-    setError,
+    setError: showError,
   });
   useCommunityPlaceInjection({
     editingTripId,
@@ -131,11 +136,11 @@ export function SetupPage() {
 
   function handleAddOrUpdateStop() {
     if (!stopForm.name.trim()) {
-      setError(t("setup.nameRequired"));
+      showError(t("setup.nameRequired"));
       return;
     }
     if (findStopMissingReservationTime([stopForm])) {
-      setError(t("setup.reservationTimeRequired", { name: stopForm.name.trim() }));
+      showError(t("setup.reservationTimeRequired", { name: stopForm.name.trim() }));
       return;
     }
 
@@ -186,7 +191,7 @@ export function SetupPage() {
       setError("");
     } catch (selectError) {
       if (selection !== placeSelection.current) return;
-      setError(selectError instanceof Error ? selectError.message : t("setup.selectError"));
+      showError(selectError instanceof Error ? selectError.message : t("setup.selectError"));
     }
   }
 

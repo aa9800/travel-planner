@@ -14,12 +14,14 @@ function shouldShowBroadRegionHint(region: TravelRegion, query: string) {
 /**
  * Debounced place suggestions for the setup search box (Kakao in Korea, Google elsewhere). `name`
  * is the typed query; pass "" once a place is picked, so its name is not searched again.
+ * `hintBroadRegions` answers a bare city name with a hint instead of a search.
  */
 export function usePlaceSuggestions(
   name: string,
   region: TravelRegion,
   center: TripLocationPoint | null,
   setError: (message: string) => void,
+  { hintBroadRegions = true } = {},
 ) {
   const t = useT();
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
@@ -28,6 +30,7 @@ export function usePlaceSuggestions(
 
   useEffect(() => {
     let isMounted = true;
+    setEmptyQuery("");
     const query = name.trim();
 
     if (query.length < 2) {
@@ -36,7 +39,7 @@ export function usePlaceSuggestions(
       return;
     }
 
-    if (shouldShowBroadRegionHint(region, query)) {
+    if (hintBroadRegions && shouldShowBroadRegionHint(region, query)) {
       setSuggestions([]);
       setSearching(false);
       return;
@@ -75,7 +78,7 @@ export function usePlaceSuggestions(
     suggestions,
     searching,
     noResults: Boolean(emptyQuery) && emptyQuery === name.trim(),
-    showBroadHint: shouldShowBroadRegionHint(region, name),
+    showBroadHint: hintBroadRegions && shouldShowBroadRegionHint(region, name),
     clearSuggestions: () => setSuggestions([]),
   };
 }

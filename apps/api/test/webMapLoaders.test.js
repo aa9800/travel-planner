@@ -468,8 +468,11 @@ test("Google places: suggestions and details use the page language and map the n
       ["센소지", "도쿄도 다이토구", 35.71, 139.79, undefined, "https://example.test/", ["월요일: 24시간"]],
     );
     await fetchPlaceDetails("p1");
+    // Switching the page language during a lookup must not file the Korean answer as English.
+    const pending = fetchPlaceDetails("p2");
     globalThis.__TEST_LANG__ = "en";
-    await fetchPlaceDetails("p1");
-    assert.deepEqual(requests, [["suggest", "ko", ["jp"]], ["details", "ko"], ["details", "en"]]);
+    await pending;
+    await fetchPlaceDetails("p2");
+    assert.deepEqual(requests, [["suggest", "ko", ["jp"]], ["details", "ko"], ["details", "ko"], ["details", "en"]]);
   });
 });

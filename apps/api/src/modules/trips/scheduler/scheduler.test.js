@@ -527,6 +527,29 @@ test("a meal waits until half an hour before the chosen time inside the standard
   assert.equal(mealWaitStart(690, 30, null, 1260, 810, null), 780);
 });
 
+test("a meal is served earlier when waiting for the chosen time would break a later visit", () => {
+  const cases = [
+    { dinnerMinute: 1110, last: { fixedDay: 1, fixedStartMinute: 1140, stayMinutes: 90 } },
+    { dinnerMinute: 1170, last: { fixedDay: 1, fixedStartMinute: 1150, stayMinutes: 90 } },
+    { dinnerMinute: 1110, last: { stayMinutes: 60, profile: profile([{ weekday: 0, open: 1110, close: 1185 }]) } },
+  ];
+  for (const { dinnerMinute, last } of cases) {
+    const input = inputFor(
+      [
+        { id: "park", stayMinutes: 400 },
+        { id: "dinner", categoryKey: "restaurant", stayMinutes: 60, profile: { mealFit: ["dinner"] } },
+        { id: "last", ...last },
+      ],
+      { days: [day(0, 600, 1260)], leg: () => 10, prefs: { dinnerMinute } },
+    );
+    for (const result of [scheduleTrip(input), scheduleOrderedTrip(input, [["park", "dinner", "last"]])]) {
+      assert.deepEqual(result.unscheduled, []);
+      assert.deepEqual(result.days[0].stops.map(({ id }) => id), ["park", "dinner", "last"]);
+      assert.equal(result.days[0].stops[1].arrive, 1050);
+    }
+  }
+});
+
 test("charges the daytime bar penalty up to but excluding 17:00", () => {
   const stops = [{ id: "bar", profile: { mealFit: ["bar"] } }];
   const before = scheduleTrip(inputFor(stops, { days: [day(0, 1019)] }));

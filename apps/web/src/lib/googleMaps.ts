@@ -31,8 +31,8 @@ let autocompleteSessionToken: any | null = null;
 const placeDetailsCache = new Map<string, PlaceDetails>();
 
 /** Names and addresses come in the page's language, so a lookup is kept per language. */
-function detailsKey(placeId: string) {
-  return `${getLanguage()}:${placeId}`;
+function detailsKey(placeId: string, language: string) {
+  return `${language}:${placeId}`;
 }
 
 function errorStatus(error: any) {
@@ -119,7 +119,7 @@ function scoreSuggestion(suggestion: PlaceSuggestion, query: string) {
 }
 
 /** A `Place` of the Places API (New), kept for the details lookup and shaped as a suggestion. */
-function normalizePlaceResult(place: any) {
+function normalizePlaceResult(place: any, language: string) {
   const lat = Number(place?.location?.lat());
   const lng = Number(place?.location?.lng());
   const placeId = String(place?.id ?? "");
@@ -133,7 +133,7 @@ function normalizePlaceResult(place: any) {
   });
 
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    placeDetailsCache.set(detailsKey(placeId), {
+    placeDetailsCache.set(detailsKey(placeId, language), {
       placeId,
       provider: "google",
       providerPlaceId: placeId,
@@ -428,17 +428,24 @@ async function fetchTextSearchFallback(
   input: string,
   options: SuggestionSearchOptions,
 ) {
+  const language = getLanguage();
   const google = await loadGoogleMaps();
   const { region: regionCode } = getGoogleRegionHints(region);
   const request: Record<string, unknown> = {
     textQuery: input,
     fields: PLACE_FIELDS,
-    language: getLanguage(),
+    language,
     region: regionCode,
     maxResultCount: 8,
   };
 
-  if (typeof options.center?.lat === "number" && typeof options.center.lng === "number") {
+  if (
+    options.center &&
+    typeof options.center.lat === "number" &&
+    typeof options.center.lng === "number" &&
+    !Number.isNaN(options.center.lat) &&
+    !Number.isNaN(options.center.lng)
+  ) {
     request.locationBias = {
       center: { lat: options.center.lat, lng: options.center.lng },
       radius: Math.min(Math.max(options.radius ?? 15000, 0), 50000),
@@ -447,7 +454,7 @@ async function fetchTextSearchFallback(
 
   try {
     const { places } = await google.maps.places.Place.searchByText(request);
-    return (places as any[]).map(normalizePlaceResult);
+    return (places as any[]).map((place) => normalizePlaceResult(place, language));
   } catch (error) {
     throw new Error(translate("map.google.search", { status: errorStatus(error) }));
   }
@@ -476,7 +483,9 @@ export async function fetchPlaceSuggestions(
 }
 
 export async function fetchPlaceDetails(placeId: string) {
-  const cached = placeDetailsCache.get(detailsKey(placeId));
+  // Fixed for the whole lookup: the page language can change while Google answers.
+  const language = getLanguage();
+  const cached = placeDetailsCache.get(detailsKey(placeId, language));
 
   if (cached) {
     autocompleteSessionToken = null;
@@ -484,14 +493,14 @@ export async function fetchPlaceDetails(placeId: string) {
   }
 
   const google = await loadGoogleMaps();
-  const place = new google.maps.places.Place({ id: placeId, requestedLanguage: getLanguage() });
+  const place = new google.maps.places.Place({ id: placeId, requestedLanguage: language });
   try {
     await place.fetchFields({ fields: [...PLACE_FIELDS, ...PLACE_DETAIL_FIELDS] });
   } catch (error) {
     throw new Error(translate("map.google.detail", { status: errorStatus(error) }));
   }
 
-  const details = placeDetailsCache.get(detailsKey(normalizePlaceResult(place).placeId));
+  const details = placeDetailsCache.get(detailsKey(normalizePlaceResult(place, language).placeId, language));
   if (!details) {
     throw new Error(translate("map.google.coords"));
   }

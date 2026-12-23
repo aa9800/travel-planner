@@ -397,6 +397,8 @@ export function PlannerPage() {
     () => savedTrips.find((item) => item.id === tripId) ?? null,
     [savedTrips, tripId],
   );
+  // After a failed load the list is unknown, not empty.
+  const hasNoSavedTrip = !error && savedTrips.length === 0;
   // Without a trip or a list to pick one from, every panel below would be empty.
   const showWorkspace = !signedOut && (loading || Boolean(tripId) || savedTrips.length > 0);
   const isSaved = Boolean(tripDetail?.trip.isSaved);
@@ -442,8 +444,8 @@ export function PlannerPage() {
       ) : !tripId && !loading ? (
         <section className="planner-editor-card">
           <div className="planner-empty">
-            <strong>{t(savedTrips.length > 0 ? "planner.noTrip" : "planner.vault.none")}</strong>
-            <p>{t(savedTrips.length > 0 ? "planner.noTripHint" : "planner.noSavedHint")}</p>
+            <strong>{t(hasNoSavedTrip ? "planner.vault.none" : "planner.noTrip")}</strong>
+            <p>{t(hasNoSavedTrip ? "planner.noSavedHint" : "planner.noTripHint")}</p>
             <div className="planner-empty__actions">
               <Link to="/setup" className="button button--primary">
                 {t("planner.newTrip")}
