@@ -247,8 +247,6 @@ export function SetupPage() {
         }
       />
 
-      {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
-
       <div className="setup-builder">
         <SetupTripBasics
           tripForm={tripForm}
@@ -316,7 +314,10 @@ export function SetupPage() {
           />
         </div>
         <div className="setup-builder__footer">
-          {optimizeError ? <p className="form-feedback form-feedback--error" role="alert">{optimizeError}</p> : null}
+          {/* The bar is always on screen, unlike the top of this long page. */}
+          {optimizeError || error ? (
+            <p className="form-feedback form-feedback--error" role="alert">{optimizeError || error}</p>
+          ) : null}
           {optimizeError && needsLogin ? (
             // A saved trip's edits live only in this tab, so signing in happens in another one.
             <Link

@@ -1,4 +1,5 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
+import { buildLoginPath } from "@/lib/returnPath";
 import { getLocale, translate, useLanguage, useT } from "@/i18n/LanguageProvider";
 import { getTransportModeKey } from "@/lib/transportModes";
 import type { CSSProperties } from "react";
@@ -136,6 +137,7 @@ export function PlannerPage() {
   const [myTrips, setMyTrips] = useState<TripListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isVaultOpen, setIsVaultOpen] = useState(false);
@@ -169,10 +171,11 @@ export function PlannerPage() {
         if (!session.authenticated) {
           setMyTrips([]);
           setTripDetail(null);
-          setError(localizeServerMessage("로그인이 필요합니다.", "planner.loadError"));
+          setSignedOut(true);
           return;
         }
 
+        setSignedOut(false);
         const tripList = await fetchTrips();
 
         if (!isMounted) {
@@ -394,6 +397,8 @@ export function PlannerPage() {
     () => savedTrips.find((item) => item.id === tripId) ?? null,
     [savedTrips, tripId],
   );
+  // Without a trip or a list to pick one from, every panel below would be empty.
+  const showWorkspace = !signedOut && (loading || Boolean(tripId) || savedTrips.length > 0);
   const isSaved = Boolean(tripDetail?.trip.isSaved);
   const selectedDayAccent = getDayAccent(tripDetail?.selectedDayNumber ?? 1);
   const startKind = getStartKind(tripDetail?.selectedDayNumber ?? 1, startPoint);
@@ -416,18 +421,39 @@ export function PlannerPage() {
       {error ? <p className="form-feedback form-feedback--error">{error}</p> : null}
       {saveMessage ? <p className="form-feedback form-feedback--success">{saveMessage}</p> : null}
 
-      {!tripId && !loading ? (
+      {signedOut ? (
         <section className="planner-editor-card">
           <div className="planner-empty">
-            <strong>{t("planner.noTrip")}</strong>
-            <p>{t("planner.noTripHint")}</p>
-            <Link to="/setup" className="button button--primary">
-              {t("planner.newTrip")}
-            </Link>
+            <strong>{t("planner.signedOut")}</strong>
+            <p>{t("planner.signedOutHint")}</p>
+            <div className="planner-empty__actions">
+              <Link
+                to={buildLoginPath(`/planner${tripId ? `?${searchParams.toString()}` : ""}`)}
+                className="button button--primary"
+              >
+                {t("nav.login")}
+              </Link>
+              <Link to="/setup" className="button button--secondary">
+                {t("planner.newTrip")}
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : !tripId && !loading ? (
+        <section className="planner-editor-card">
+          <div className="planner-empty">
+            <strong>{t(savedTrips.length > 0 ? "planner.noTrip" : "planner.vault.none")}</strong>
+            <p>{t(savedTrips.length > 0 ? "planner.noTripHint" : "planner.noSavedHint")}</p>
+            <div className="planner-empty__actions">
+              <Link to="/setup" className="button button--primary">
+                {t("planner.newTrip")}
+              </Link>
+            </div>
           </div>
         </section>
       ) : null}
 
+      {showWorkspace ? (
       <div className="planner-layout">
         <section className="planner-sidebar">
           <div className="planner-sidebar__top planner-sidebar__top--stack">
@@ -668,6 +694,7 @@ export function PlannerPage() {
           />
         </div>
       </div>
+      ) : null}
 
       <PlaceDetailSheet
         placeId={selectedPlaceId}
