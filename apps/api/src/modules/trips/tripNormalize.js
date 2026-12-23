@@ -16,14 +16,6 @@ export const CATEGORY_LABELS = {
 
 export const CATEGORY_KEYS = new Set(Object.keys(CATEGORY_LABELS));
 
-export function createId() {
-  const suffix = Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, "0");
-
-  return Number(`${Date.now()}${suffix}`);
-}
-
 export function addDays(baseDate, offset) {
   return addDaysToDate(baseDate, offset);
 }
@@ -62,7 +54,8 @@ export function normalizeDate(value, fallback = todayLocal()) {
     return fallback;
   }
 
-  return value;
+  // "2026-02-31" has the right shape but is no date: it rolls over to another one.
+  return addDaysToDate(value, 0) === value ? value : fallback;
 }
 
 export function normalizeTime(value, fallback) {
@@ -184,8 +177,24 @@ export function buildThemeJson({
   });
 }
 
+// Scheduling runs in the API process and its time grows steeply with the number of stops.
+export const MAX_TRIP_STOPS = 100;
+
+export function assertStopCount(count) {
+  if (count <= MAX_TRIP_STOPS) return;
+  const error = new Error("한 여행에는 장소를 100곳까지 담을 수 있습니다.");
+  error.status = 400;
+  throw error;
+}
+
+// Cut to what the columns hold, so a long name is shortened instead of failing the save.
+export const normalizeTripTitle = (value) => String(value ?? "").trim().slice(0, 120);
+export const normalizeDestination = (value) => String(value ?? "").trim().slice(0, 100);
+export const normalizePlaceName = (value) => String(value ?? "").trim().slice(0, 120);
+
 export function getStopList(stops) {
   if (stops === undefined) return null;
+  if (Array.isArray(stops)) assertStopCount(stops.length);
   if (Array.isArray(stops) && stops.every((stop) => stop && typeof stop === "object" && !Array.isArray(stop))) {
     return stops;
   }
@@ -198,7 +207,7 @@ export function getStopList(stops) {
 export function normalizeTripStopPlace(payload) {
   const openingHours = parseJsonValue(payload.openingHours, []);
   return {
-    name: String(payload.name ?? "").trim(),
+    name: normalizePlaceName(payload.name),
     categoryKey: normalizeCategoryKey(payload.categoryKey),
     address: typeof payload.address === "string" ? payload.address.trim().slice(0, 255) || null : null,
     lat: normalizeDecimal(payload.lat ?? 0, { min: -90, max: 90, precision: 7 }),

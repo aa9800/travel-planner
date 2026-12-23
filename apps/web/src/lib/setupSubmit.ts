@@ -8,18 +8,24 @@ import { resolveManualStopTime, toStopTimePayload } from "./stopTimeLock.ts";
 export type SetupSubmitIssue = {
   key: MessageKey;
   params?: TranslateParams;
-  missingStartDate?: boolean;
+  /** The field is in the trip basics card, which may be collapsed. */
+  field?: "startDate" | "startPoint";
 };
 
 /** Why [optimize] cannot run yet, checked in the order the user sees them; null when it can. */
 export function findSetupSubmitIssue(input: {
   startDate: string;
+  startPointQuery: string;
+  hasStartPoint: boolean;
   editingStop: boolean;
   pendingStopName: string;
   stops: readonly SetupPlannerStop[];
   days: number;
 }): SetupSubmitIssue | null {
-  if (!input.startDate) return { key: "setup.needStartDate", missingStartDate: true };
+  if (!input.startDate) return { key: "setup.needStartDate", field: "startDate" };
+  if (input.startPointQuery.trim() && !input.hasStartPoint) {
+    return { key: "setup.pendingStartPoint", field: "startPoint" };
+  }
   if (input.editingStop || input.pendingStopName.trim()) {
     return { key: input.editingStop ? "setup.pendingStopEdit" : "setup.pendingNewStop" };
   }

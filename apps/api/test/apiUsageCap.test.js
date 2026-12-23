@@ -649,21 +649,18 @@ test("apiUsageCap integration: rejected fetch calls still count as 1 usage towar
     return [[]];
   });
 
-  // 1st run: Gemini fetch rejects and throws out of analyzeYoutubeVideo,
-  // while still consuming 1 Gemini quota.
-  await assert.rejects(
-    () =>
-      analyzeYoutubeVideo({
-        userId: 42,
-        youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        travelRegion: "japan",
-      }),
-    /network reset \(gemini\)/,
-  );
+  // 1st run: Gemini fetch rejects, which still consumes 1 Gemini quota, and the extraction goes on
+  // with the rule-based candidates.
+  const firstRun = await analyzeYoutubeVideo({
+    userId: 42,
+    youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    travelRegion: "japan",
+  });
+  assert.equal(firstRun.extraction.status, "completed");
   assert.equal(calls.gemini, 1);
 
-  // 2nd run: Gemini cap (1) is exhausted so Gemini is skipped; Places fetch rejects once
-  // (caught per-candidate) and consumes 1 Places quota.
+  // 2nd run: Gemini cap (1) is exhausted so Gemini is skipped; the Places and
+  // Geocoding caps were used up by the rejected calls of the 1st run.
   const secondRun = await analyzeYoutubeVideo({
     userId: 42,
     youtubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",

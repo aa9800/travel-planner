@@ -24,7 +24,9 @@ import {
   type CommunityRouteSummary,
   type SavedAiPlace,
 } from "@/lib/contentApi";
+import { buildLoginPath } from "@/lib/returnPath";
 import { deleteTrip } from "@/lib/tripsApi";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 
 type ProfileState = {
   userId: number;
@@ -50,6 +52,9 @@ export function MyPage() {
   const [importingRouteId, setImportingRouteId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [summaryError, setSummaryError] = useState("");
+  const loadError = profileError || summaryError;
   const [savedPlans, setSavedPlans] = useState<SavedPlan[]>([]);
   const [savedPlaces, setSavedPlaces] = useState<SavedAiPlace[]>([]);
   const [savedRoutes, setSavedRoutes] = useState<CommunityRouteSummary[]>([]);
@@ -75,8 +80,8 @@ export function MyPage() {
         }
         setProfile(me.user);
         setNickname(me.user.nickname);
-      } catch {
-        // Leave profile null if auth lookup fails.
+      } catch (error) {
+        if (isMounted) setProfileError(error instanceof Error ? error.message : translate("my.loadError"));
       }
     }
 
@@ -98,14 +103,16 @@ export function MyPage() {
           return;
         }
 
+        setSummaryError("");
         setSavedPlans(summary.savedPlans);
         setSavedPlaces(summary.savedAiPlaces);
         setSavedRoutes(summary.savedCommunityRoutes);
-      } catch {
+      } catch (error) {
         if (!isMounted) {
           return;
         }
 
+        setSummaryError(error instanceof Error ? error.message : translate("my.loadError"));
         setSavedPlans([]);
         setSavedPlaces([]);
         setSavedRoutes([]);
@@ -331,6 +338,14 @@ export function MyPage() {
     setAccountDialog(dialog);
   }
 
+  function closeAccountDialog() {
+    setErrorMessage("");
+    setAccountDialog(null);
+  }
+
+  const accountPanel = useDialogFocus<HTMLElement>(accountDialog !== null, closeAccountDialog);
+  const pickerPanel = useDialogFocus<HTMLElement>(plannerPickerPlace !== null, closePlannerPicker);
+
   return (
     <div className="single-column-page my-page">
       <section className="my-hero panel">
@@ -340,7 +355,7 @@ export function MyPage() {
           </div>
           <div>
             <h1>{profile?.nickname ?? t("my.defaultName")}</h1>
-            <p>{profile?.email ?? t("my.profileLoading")}</p>
+            <p>{profile?.email ?? (profileError || t("my.profileLoading"))}</p>
           </div>
         </div>
 
@@ -373,7 +388,14 @@ export function MyPage() {
         </div>
       </section>
 
-      {errorMessage ? <p className="form-feedback form-feedback--error">{errorMessage}</p> : null}
+      {loadError ? (
+        <p className="form-feedback form-feedback--error" role="alert">
+          {loadError} <Link to={buildLoginPath("/my")}>{t("nav.login")}</Link>
+        </p>
+      ) : null}
+      {errorMessage && !accountDialog ? (
+        <p className="form-feedback form-feedback--error">{errorMessage}</p>
+      ) : null}
       {successMessage ? (
         <p className="form-feedback form-feedback--success">{successMessage}</p>
       ) : null}
@@ -466,7 +488,7 @@ export function MyPage() {
             </div>
           ) : (
             <div className="empty-state">
-              <p>{t("my.emptyVault")}</p>
+              <p>{summaryError || t("my.emptyVault")}</p>
             </div>
           )}
         </article>
@@ -519,7 +541,7 @@ export function MyPage() {
             </div>
           ) : (
             <div className="empty-state">
-              <p>{t("my.emptyPlaces")}</p>
+              <p>{summaryError || t("my.emptyPlaces")}</p>
             </div>
           )}
         </article>
@@ -537,6 +559,9 @@ export function MyPage() {
           }}
         >
           <section
+            ref={pickerPanel}
+            tabIndex={-1}
+            aria-label={t("my.pickerTitle")}
             className="account-modal__panel planner-picker-modal"
             role="dialog"
             aria-modal="true"
@@ -633,19 +658,30 @@ export function MyPage() {
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              setAccountDialog(null);
+              closeAccountDialog();
             }
           }}
         >
-          <section className="account-modal__panel" role="dialog" aria-modal="true">
+          <section
+            ref={accountPanel}
+            tabIndex={-1}
+            aria-label={t(accountDialog === "password" ? "my.changePassword" : "my.editProfile")}
+            className="account-modal__panel"
+            role="dialog"
+            aria-modal="true"
+          >
             <button
               type="button"
               className="account-modal__close"
-              onClick={() => setAccountDialog(null)}
+              onClick={closeAccountDialog}
               aria-label={t("common.close")}
             >
               <X size={18} />
             </button>
+
+            {errorMessage ? (
+              <p className="form-feedback form-feedback--error" role="alert">{errorMessage}</p>
+            ) : null}
 
             {accountDialog === "profile" ? (
               <>

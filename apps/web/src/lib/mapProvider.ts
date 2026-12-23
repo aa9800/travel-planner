@@ -2,19 +2,13 @@ import type { TravelRegion } from "@travel/shared";
 import {
   fetchPlaceDetails as fetchGooglePlaceDetails,
   fetchPlaceSuggestions as fetchGooglePlaceSuggestions,
-  loadGoogleMaps,
 } from "./googleMaps";
 import {
   fetchPlaceDetails as fetchKakaoPlaceDetails,
   fetchPlaceSuggestions as fetchKakaoPlaceSuggestions,
-  loadKakaoMaps,
 } from "./kakaoMaps";
 import type { PlaceDetails, PlaceSuggestion, SuggestionSearchOptions } from "./mapTypes";
 import { getMapProvider } from "./travelRegion";
-
-export async function loadMapSdkByRegion(region: TravelRegion | undefined) {
-  return getMapProvider(region) === "kakao" ? loadKakaoMaps() : loadGoogleMaps();
-}
 
 export async function fetchPlaceSuggestionsByRegion(
   region: TravelRegion | undefined,

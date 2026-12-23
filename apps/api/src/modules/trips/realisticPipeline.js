@@ -23,6 +23,8 @@ import {
 } from "./tripRouteInputs.js";
 import { buildRouteSegments } from "./tripRouteSegments.js";
 
+const DINNER_STAY_MINUTES = 60;
+
 export function toMatrixMode(transportType = "walk") {
   if (transportType === "walk") return "walk";
   if (transportType === "car" || transportType === "taxi") return "car";
@@ -45,10 +47,16 @@ function schedulerCategory(categoryKey) {
 async function buildRealisticPlan(
   connection,
   { dayRows, stopRows, theme, startPoint, travelRegion },
+  deferCacheWrite,
   manualOrder,
 ) {
   const startMinute = parseTimeToMinutes(theme.startTime, DEFAULT_DAY_START_MINUTE);
-  const endMinute = parseTimeToMinutes(theme.endTime, DEFAULT_DAY_END_MINUTE);
+  const dinnerMinute = parseTimeToMinutes(theme.dinnerTime, 18 * 60 + 30);
+  // A late dinner keeps the day open until it is eaten.
+  const endMinute = parseTimeToMinutes(
+    theme.endTime,
+    Math.max(DEFAULT_DAY_END_MINUTE, Math.min(dinnerMinute + DINNER_STAY_MINUTES, 24 * 60)),
+  );
   const days = dayRows.map((day) => toSchedulerDay(day.date, startMinute, endMinute));
   const dayIndexById = new Map(dayRows.map((day, index) => [String(day.id), index]));
   // A manual order decides which of a day's lodgings comes last, so the stops follow it.
@@ -78,7 +86,9 @@ async function buildRealisticPlan(
   // Reuse the checked-out connection for cache queries. Estimate mode skips those queries too.
   const matrix = await getTravelMatrix(points, mode, {
     db: connection,
-    estimateOnly: process.env.TRIPFLOW_MATRIX === "estimate",
+    // The road data covers Korea only.
+    estimateOnly: process.env.TRIPFLOW_MATRIX === "estimate" || travelRegion !== "korea",
+    deferCacheWrite,
   });
   const schedulerInput = {
     days,
@@ -88,7 +98,7 @@ async function buildRealisticPlan(
     matrix: { ids, ...matrix },
     prefs: {
       lunchMinute: parseTimeToMinutes(theme.lunchTime, 12 * 60),
-      dinnerMinute: parseTimeToMinutes(theme.dinnerTime, 18 * 60 + 30),
+      dinnerMinute,
     },
   };
   const validIds = new Set(stops.map(({ id }) => id));
@@ -115,6 +125,21 @@ async function buildRealisticPlan(
     if (unscheduledIds.has(stopId)) {
       result[dayIndexById.get(String(stop.trip_day_id))].unroutedStops.push(stop);
       unscheduledNamesById.set(stopId, stop.name);
+    }
+  }
+
+  if (!manualOrder) {
+    for (const [index, day] of result.entries()) {
+      // The next optimize takes a day's last lodging as its night, so one left out goes before it.
+      const visited = scheduled.days[index].stops.map(({ id }) => stopsById.get(id));
+      const night = isLodgingStop(visited.at(-1)) ? [visited.pop()] : [];
+      const isLeftLodging = (stop) => night.length > 0 && isLodgingStop(stop);
+      day.orderedStops = [
+        ...visited,
+        ...day.unroutedStops.filter(isLeftLodging),
+        ...night,
+        ...day.unroutedStops.filter((stop) => !isLeftLodging(stop)),
+      ];
     }
   }
 
@@ -187,6 +212,7 @@ async function buildRealisticPlan(
 
 async function optimizeWithPlan(userId, tripId, buildPlan) {
   const connection = await getDbPool().getConnection();
+  const cacheWrites = [];
 
   try {
     await connection.beginTransaction();
@@ -196,9 +222,11 @@ async function optimizeWithPlan(userId, tripId, buildPlan) {
       return false;
     }
 
-    const plan = await buildPlan(connection, input);
+    const plan = await buildPlan(connection, input, (write) => cacheWrites.push(write));
     await saveTripOptimization(connection, userId, tripId, plan);
     await connection.commit();
+    // Outside the transaction: a deadlock between two trips' cache rows would roll the trip back too.
+    for (const write of cacheWrites) await write();
     return true;
   } catch (error) {
     try {
@@ -213,7 +241,7 @@ async function optimizeWithPlan(userId, tripId, buildPlan) {
 }
 
 export function reorderTripRoute(userId, tripId, dayNumber, stopIds) {
-  return optimizeWithPlan(userId, Number(tripId), async (connection, input) => {
+  return optimizeWithPlan(userId, Number(tripId), async (connection, input, deferCacheWrite) => {
     const { dayRows, stopRows, status } = input;
     const selectedIndex = dayRows.findIndex((day) => Number(day.day_number) === dayNumber);
     const dayIndexById = new Map(dayRows.map((day, index) => [String(day.id), index]));
@@ -237,7 +265,7 @@ export function reorderTripRoute(userId, tripId, dayNumber, stopIds) {
     const routedIdsByDay = stopsByDay.map((stops, index) =>
       stops.map(({ id }) => String(id)).filter((id) => index === selectedIndex || !previouslyUnscheduled.has(id)),
     );
-    return buildRealisticPlan(connection, input, { stopsByDay, routedIdsByDay });
+    return buildRealisticPlan(connection, input, deferCacheWrite, { stopsByDay, routedIdsByDay });
   });
 }
 

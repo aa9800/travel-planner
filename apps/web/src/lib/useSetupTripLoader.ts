@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import type { SetupPlannerStop } from "./setupStopForm.ts";
-import { createSetupTripForm, type TripFormState } from "./setupTripForm.ts";
+import { createSetupTripForm, getOwnDestination, type TripFormState } from "./setupTripForm.ts";
 import { fetchTripDetail, type PlannerRouteSegment } from "./tripsApi";
 
 export type LoadedSetupTrip = {
   tripForm: TripFormState;
   stops: SetupPlannerStop[];
   startPointName: string;
+  ownDestination: string | null;
 };
 
 /**
@@ -64,6 +65,7 @@ export function useSetupTripLoader({
           ),
           stops: allStops.map((stop) => ({ ...stop, visitTimeMode: stop.timeLocked === 1 ? "manual" : "auto" })),
           startPointName: firstDay.tripConfig.startPoint?.name ?? "",
+          ownDestination: getOwnDestination(firstDay.tripConfig, allStops),
         });
         setSavedSegments(allDetails.flatMap(({ routeSegments }) => routeSegments));
         setUnscheduledIds(firstDay.unscheduled?.stopIds ?? []);

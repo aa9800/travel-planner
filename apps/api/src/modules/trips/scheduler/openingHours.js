@@ -18,10 +18,16 @@ export function buildWeekdayIntervals(profile) {
       byWeekday[(weekday + 1) % 7].push({ open: 0, close: close - 1440 });
     }
   }
-  for (const list of byWeekday) {
-    list.sort((a, b) => a.open - b.open);
-  }
-  return byWeekday;
+  // Open until midnight and again from midnight is one stretch: a 24-hour place does not close at 24:00.
+  const afterMidnight = byWeekday.map((list) => list.find(({ open }) => open === 0));
+  return byWeekday.map((list, weekday) =>
+    list
+      .map(({ open, close }) => {
+        const next = close === 1440 ? afterMidnight[(weekday + 1) % 7] : null;
+        return { open, close: next ? 1440 + next.close : close };
+      })
+      .sort((a, b) => a.open - b.open),
+  );
 }
 
 // Earliest minute >= arrive at which a visit of `stay` minutes fits inside one interval,

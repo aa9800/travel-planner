@@ -17,16 +17,24 @@ const stop: SetupPlannerStop = {
   position: { x: 0, y: 0 },
   visitTimeMode: "auto",
 };
-const ready = { startDate: "2027-01-04", editingStop: false, pendingStopName: "", stops: [stop], days: 3 };
+const ready = { startDate: "2027-01-04", startPointQuery: "", hasStartPoint: false, editingStop: false, pendingStopName: "", stops: [stop], days: 3 };
 
 test("optimize needs a start date first, then no unfinished stop edit", () => {
   assert.deepEqual(findSetupSubmitIssue({ ...ready, startDate: "", editingStop: true }), {
     key: "setup.needStartDate",
-    missingStartDate: true,
+    field: "startDate",
   });
   assert.deepEqual(findSetupSubmitIssue({ ...ready, editingStop: true }), { key: "setup.pendingStopEdit" });
   assert.deepEqual(findSetupSubmitIssue({ ...ready, pendingStopName: " Cafe " }), { key: "setup.pendingNewStop" });
   assert.equal(findSetupSubmitIssue({ ...ready, pendingStopName: "  " }), null);
+});
+
+test("a typed start point that was not picked stops optimize instead of being dropped", () => {
+  assert.deepEqual(findSetupSubmitIssue({ ...ready, startPointQuery: "Seoul St" }), {
+    key: "setup.pendingStartPoint",
+    field: "startPoint",
+  });
+  assert.equal(findSetupSubmitIssue({ ...ready, startPointQuery: "Seoul Station", hasStartPoint: true }), null);
 });
 
 test("optimize needs a stop, every fixed day inside the trip and every reservation timed", () => {

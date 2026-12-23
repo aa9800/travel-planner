@@ -35,8 +35,8 @@ export const serverMessagesEn: Record<string, string> = {
   "프로필 정보를 업데이트했습니다.": "Profile updated.",
   "회원 탈퇴가 완료되었습니다.": "Your account has been deleted.",
   "회원가입이 완료되었습니다.": "Account created.",
-  "영상에서 장소를 추출해 마이페이지에 저장했습니다.":
-    "Extracted places from the video and saved them to My Page.",
+  "영상에서 장소를 찾았습니다. 저장할 장소를 골라 주세요.":
+    "Found places in the video. Choose the ones to save.",
   "영상에서 장소 후보를 찾았지만 위치 확인에 실패했습니다.":
     "Found place candidates in the video, but couldn't verify their locations.",
   "자막은 찾았지만 영상에서 위치를 확인할 수 있는 장소를 찾지 못했습니다.":
@@ -59,6 +59,7 @@ export const serverMessagesEn: Record<string, string> = {
   "장소 정보를 찾을 수 없습니다.": "Couldn't find that place.",
   "장소를 추가할 일정을 찾을 수 없습니다.": "Couldn't find the trip to add the place to.",
   "재정렬할 일정을 찾을 수 없습니다.": "Couldn't find the trip to reorder.",
+  "한 여행에는 장소를 100곳까지 담을 수 있습니다.": "A trip can hold up to 100 places.",
   "장소 목록이 변경되었습니다. 일정을 새로고침해주세요.": "The list of places changed. Reload the trip and try again.",
   "장소 목록 형식이 올바르지 않습니다.": "The list of places is invalid.",
   "저장할 AI 장소를 찾지 못했습니다.": "Couldn't find the extracted places to save.",
@@ -71,7 +72,6 @@ export const serverMessagesEn: Record<string, string> = {
   "사용자 정보를 찾지 못했습니다.": "Couldn't find your account.",
 
   // Validation and access
-  "공유할 일정을 선택해 주세요.": "Choose a trip to share.",
   "관리자 권한이 필요합니다.": "Admin access is required.",
   "닉네임은 최소 2자 이상이어야 합니다.": "Nicknames need at least 2 characters.",
   "닉네임을 입력해주세요.": "Enter a nickname.",
@@ -91,8 +91,9 @@ export const serverMessagesEn: Record<string, string> = {
   "이메일과 비밀번호를 입력해주세요.": "Enter your email and password.",
   "이미 가입한 이메일입니다.": "That email is already registered.",
   "장소 이름을 입력해주세요.": "Enter a place name.",
-  "장소가 없는 일정은 커뮤니티에 공유할 수 없습니다.":
-    "A trip with no places can't be shared with the community.",
+  "관리자가 숨긴 게시글은 다시 공유할 수 없습니다.": "An admin hid this post, so it can't be shared again.",
+  "이메일 형식이 올바르지 않습니다.": "Enter a valid email address.",
+  "로그인 시도가 너무 많습니다. 15분 뒤에 다시 시도해 주세요.": "Too many sign-in attempts. Try again in 15 minutes.",
   "지원하지 않는 게시글 상태입니다.": "That post status isn't supported.",
   "지원하지 않는 사용자 상태입니다.": "That user status isn't supported.",
   "허용되지 않은 출처입니다.": "This request came from an origin that isn't allowed.",

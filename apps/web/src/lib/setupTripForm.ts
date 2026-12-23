@@ -28,6 +28,25 @@ export function createSetupTripForm(
   };
 }
 
+// The API keeps this many characters.
+const cutDestination = (name?: string) => (name ?? "").trim().slice(0, 100).trim();
+
+/** The destination the setup page fills in: the start point's name, else the first stop's. */
+export function deriveTripDestination(
+  startPoint: { name?: string } | null,
+  stops: readonly { name: string }[],
+) {
+  return cutDestination(startPoint?.name) || cutDestination(stops[0]?.name);
+}
+
+/** A loaded trip's own destination (a city, say), or null when it was only derived and may follow edits. */
+export function getOwnDestination(trip: PlannerTripConfig, stops: readonly { name: string }[]) {
+  const destination = trip.destination.trim();
+  // Optimizing reorders the stops, so the name may have come from any of them.
+  const derived = [trip.startPoint, ...stops].some((place) => cutDestination(place?.name) === destination);
+  return destination && !derived ? destination : null;
+}
+
 export function buildSetupTripPayload(form: TripFormState, destination: string): TripPayload {
   return {
     title: form.title.trim(),

@@ -11,7 +11,10 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
   }
 
   try {
-    return await fetch(input, { ...init, headers });
+    const response = await fetch(input, { ...init, headers });
+    // The session ended: let the header check it again instead of still showing the account.
+    if (response.status === 401) window.dispatchEvent(new Event("auth-changed"));
+    return response;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw error;

@@ -79,6 +79,7 @@ type BriefingNoteDetails = {
   walk: { km: number };
   overtime: { endTime: string; minutes: number };
   walk_over: { km: number; capKm: number; suggestTransit: boolean };
+  start_too_far: { placeName: string; minutes: number };
   fixed_time_ignored: { placeName: string; time: string };
 };
 
@@ -284,53 +285,4 @@ export async function deleteTrip(tripId: string) {
   });
 
   return parseJson<{ message: string }>(response);
-}
-
-export async function createTripStop(tripId: string, payload: TripStopPayload) {
-  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/stops`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify(payload),
-  });
-
-  return parseJson<{
-    message: string;
-    stopId: string;
-    trip: PlannerTripDetail;
-  }>(response);
-}
-
-export async function updateTripStop(
-  tripId: string,
-  stopId: string,
-  payload: TripStopPayload,
-) {
-  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/stops/${stopId}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify(payload),
-  });
-
-  return parseJson<{
-    message: string;
-    trip: PlannerTripDetail;
-  }>(response);
-}
-
-export async function deleteTripStop(tripId: string, stopId: string, dayNumber: number) {
-  const response = await apiFetch(`${API_BASE_URL}/trips/${tripId}/stops/${stopId}?day=${dayNumber}`, {
-    method: "DELETE",
-    credentials: "include",
-  });
-
-  return parseJson<{
-    message: string;
-    trip: PlannerTripDetail | null;
-  }>(response);
 }

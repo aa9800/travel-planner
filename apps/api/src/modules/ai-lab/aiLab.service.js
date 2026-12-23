@@ -18,6 +18,13 @@ export const aiLabRuntime = {
   execFile: promisify(execFile),
 };
 const YT_DLP_TIMEOUT_MS = 30_000;
+const EXTERNAL_TIMEOUT_MS = 10_000;
+const GEMINI_TIMEOUT_MS = 60_000;
+
+function fetchExternal(url, init = {}, timeoutMs = EXTERNAL_TIMEOUT_MS) {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -650,7 +657,7 @@ export function parseVttTranscript(vtt) {
 }
 
 async function fetchTranscriptFromSubtitleEntry(entry) {
-  const response = await fetch(entry.url);
+  const response = await fetchExternal(entry.url);
 
   if (!response.ok) {
     return "";
@@ -764,7 +771,7 @@ function buildTimedTextTrackUrl(videoId, track) {
 }
 
 async function fetchYouTubeTranscriptFromTimedText(videoId) {
-  const trackListResponse = await fetch(
+  const trackListResponse = await fetchExternal(
     `https://www.youtube.com/api/timedtext?type=list&v=${encodeURIComponent(videoId)}`,
   );
 
@@ -780,7 +787,7 @@ async function fetchYouTubeTranscriptFromTimedText(videoId) {
     return "";
   }
 
-  const transcriptResponse = await fetch(buildTimedTextTrackUrl(videoId, selectedTrack));
+  const transcriptResponse = await fetchExternal(buildTimedTextTrackUrl(videoId, selectedTrack));
 
   if (!transcriptResponse.ok) {
     return "";
@@ -791,7 +798,7 @@ async function fetchYouTubeTranscriptFromTimedText(videoId) {
 }
 
 async function fetchYouTubeMetadata(videoId) {
-  const response = await fetch(
+  const response = await fetchExternal(
     `https://www.youtube.com/oembed?url=${encodeURIComponent(
       `https://www.youtube.com/watch?v=${videoId}`,
     )}&format=json`,
@@ -811,7 +818,7 @@ async function fetchYouTubeMetadata(videoId) {
 }
 
 async function fetchYouTubeTranscript(videoId) {
-  const response = await fetch(`https://www.youtube.com/watch?v=${videoId}&hl=ko`);
+  const response = await fetchExternal(`https://www.youtube.com/watch?v=${videoId}&hl=ko`);
 
   if (!response.ok) {
     throw new Error("유튜브 페이지를 불러오지 못했습니다.");
@@ -835,7 +842,7 @@ async function fetchYouTubeTranscript(videoId) {
     return fetchYouTubeTranscriptFromTimedText(videoId);
   }
 
-  const transcriptResponse = await fetch(selectedTrack.baseUrl);
+  const transcriptResponse = await fetchExternal(selectedTrack.baseUrl);
 
   if (!transcriptResponse.ok) {
     return fetchYouTubeTranscriptFromTimedText(videoId);
@@ -1123,7 +1130,7 @@ async function resolveKakaoPlace(query) {
     return null;
   }
 
-  const response = await fetch(
+  const response = await fetchExternal(
     `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(
       query,
     )}&size=3`,
@@ -1269,7 +1276,7 @@ async function extractPlaceCandidatesWithLlm({ transcript, title, chapters, trav
     ].join("\n"),
   );
 
-  const response = await fetch(
+  const response = await fetchExternal(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       env.gemini.model,
     )}:generateContent?key=${encodeURIComponent(env.gemini.apiKey)}`,
@@ -1321,6 +1328,7 @@ async function extractPlaceCandidatesWithLlm({ transcript, title, chapters, trav
         },
       }),
     },
+    GEMINI_TIMEOUT_MS,
   );
 
   if (!response.ok) {
@@ -1434,7 +1442,7 @@ async function resolveGooglePlace(query, travelRegion) {
   }
 
   if ((await consumeApiDailyQuota("places")).allowed) {
-    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    const response = await fetchExternal("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1472,7 +1480,7 @@ async function resolveGooglePlace(query, travelRegion) {
     return null;
   }
 
-  const geocodeResponse = await fetch(
+  const geocodeResponse = await fetchExternal(
     `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
       `${query} ${getTravelRegionKeyword(travelRegion)}`.trim(),
     )}&key=${encodeURIComponent(env.googleMaps.serverApiKey)}`,
@@ -1612,6 +1620,10 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
       title: metadata.title,
       chapters,
       travelRegion,
+    }).catch((error) => {
+      // The rule-based candidates still work without the model.
+      console.warn("[ai-lab] LLM extraction failed:", error instanceof Error ? error.message : error);
+      return [];
     });
     const candidates = dedupeCandidates([...llmCandidates, ...heuristicCandidates]).slice(0, 24);
     const validationRegions = getValidationRegions(
@@ -1665,7 +1677,7 @@ export async function analyzeYoutubeVideo({ userId, youtubeUrl, travelRegion = "
     return {
       message:
         savedPlaces.length > 0
-          ? "영상에서 장소를 추출해 마이페이지에 저장했습니다."
+          ? "영상에서 장소를 찾았습니다. 저장할 장소를 골라 주세요."
           : unverifiedPlaces.length > 0
             ? "영상에서 장소 후보를 찾았지만 위치 확인에 실패했습니다."
             : "자막은 찾았지만 영상에서 위치를 확인할 수 있는 장소를 찾지 못했습니다.",

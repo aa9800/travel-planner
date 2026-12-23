@@ -3,6 +3,17 @@ export const CAR_PARKING_PENALTY_MINUTES = 10;
 export const CAR_WALK_MAX_KM = 0.45;
 export const TRANSIT_WALK_MAX_KM = 0.8;
 
+// Beyond this road distance public transport is an intercity train or express bus, not metro and city
+// bus. Planning values, not measured.
+export const INTERCITY_FROM_KM = 30;
+export const INTERCITY_SPEED_KMH = 90;
+
+// The city-transit distance that takes as long as this one with its intercity part at intercity speed.
+export function cityTransitKm(km, citySpeedKmh) {
+  if (km <= INTERCITY_FROM_KM) return km;
+  return INTERCITY_FROM_KM + ((km - INTERCITY_FROM_KM) * citySpeedKmh) / INTERCITY_SPEED_KMH;
+}
+
 export function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
@@ -103,7 +114,7 @@ function buildTransitLeg(from, to, transportType) {
 
   const fixedPenalty = transportType === "subway" ? 7 : 8;
   const speedFactor = transportType === "subway" ? 2.3 : 3.8;
-  const rawTransitMinutes = fixedPenalty + distanceKm * speedFactor;
+  const rawTransitMinutes = fixedPenalty + cityTransitKm(distanceKm, 60 / speedFactor) * speedFactor;
   const transitMinutes = Math.max(5, Math.round(rawTransitMinutes));
 
   if (distanceKm <= TRANSIT_WALK_MAX_KM && walkLeg.minutes <= transitMinutes + 2) {

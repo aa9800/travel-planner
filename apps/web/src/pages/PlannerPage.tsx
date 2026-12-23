@@ -1,5 +1,5 @@
 import { localizeServerMessage } from "@/i18n/serverMessages";
-import { getLocale, translate, useT } from "@/i18n/LanguageProvider";
+import { getLocale, translate, useLanguage, useT } from "@/i18n/LanguageProvider";
 import { getTransportModeKey } from "@/lib/transportModes";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -25,6 +25,7 @@ import { reorderStops } from "@/lib/plannerPreview";
 import { buildTimelineLegs, getVisitStops } from "@/lib/plannerTimeline";
 import { buildRouteBriefing, getStartKind, narrowUnscheduledToStops } from "@/lib/routeBriefing";
 import { fetchSession } from "@/lib/authApi";
+import { hasPoint } from "@/lib/geoPoint";
 import {
   fetchTripDetail,
   fetchTrips,
@@ -82,7 +83,7 @@ function addDaysToDate(dateValue: string | undefined, offset: number) {
 
 function getWeatherPoint(detail: PlannerTripDetail | null) {
   const firstStopWithCoordinates = detail?.stops.find(
-    (stop) => typeof stop.lat === "number" && typeof stop.lng === "number",
+    (stop) => hasPoint(stop),
   );
 
   if (firstStopWithCoordinates) {
@@ -95,7 +96,7 @@ function getWeatherPoint(detail: PlannerTripDetail | null) {
 
   const startPoint = detail?.tripConfig.startPoint;
 
-  if (typeof startPoint?.lat === "number" && typeof startPoint?.lng === "number") {
+  if (hasPoint(startPoint)) {
     return {
       lat: startPoint.lat,
       lng: startPoint.lng,
@@ -129,6 +130,7 @@ function createPlaceDetailFromStop(stop: PlannerStop): PlaceDetail {
 
 export function PlannerPage() {
   const t = useT();
+  const [lang] = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tripDetail, setTripDetail] = useState<PlannerTripDetail | null>(null);
   const [myTrips, setMyTrips] = useState<TripListItem[]>([]);
@@ -271,7 +273,7 @@ export function PlannerPage() {
     return () => {
       isMounted = false;
     };
-  }, [tripDetail]);
+  }, [tripDetail, lang]);
 
   function handleDayChange(nextDayNumber: number) {
     if (!tripId) {
@@ -309,7 +311,10 @@ export function PlannerPage() {
       }
 
       const result = await saveTrip(tripId, tripDetail.selectedDayNumber);
-      setTripDetail(result.trip);
+      // The user may have opened another day or trip while this was saving.
+      setTripDetail((current) =>
+        current?.trip.id === tripId ? { ...current, trip: { ...current.trip, isSaved: true } } : current,
+      );
       setSaveMessage(localizeServerMessage(result.message, "common.done"));
       setMyTrips((currentTrips) =>
         currentTrips.map((item) =>
@@ -332,18 +337,19 @@ export function PlannerPage() {
     }
   }
 
-  async function handleDropReorder(targetStop: PlannerStop) {
-    if (!tripId || !tripDetail || isReordering || !draggingStopId || draggingStopId === targetStop.id) {
-      setDraggingStopId(null);
-      setDropTargetStopId(null);
-      return;
-    }
-
-    const previousDetail = tripDetail;
-    const reorderedStops = reorderStops(previousDetail.stops, draggingStopId, targetStop.id);
-
+  function handleDropReorder(targetStop: PlannerStop) {
+    const draggedStopId = draggingStopId;
     setDraggingStopId(null);
     setDropTargetStopId(null);
+    if (draggedStopId) void moveStop(draggedStopId, targetStop.id);
+  }
+
+  async function moveStop(stopId: string, targetStopId: string) {
+    if (!tripId || !tripDetail || isReordering || stopId === targetStopId) return;
+
+    const previousDetail = tripDetail;
+    const reorderedStops = reorderStops(previousDetail.stops, stopId, targetStopId);
+
     setIsReordering(true);
     setError("");
 
@@ -526,6 +532,9 @@ export function PlannerPage() {
                         setSelectedPlaceId(stop.placeId ?? stop.providerPlaceId ?? stop.id);
                         setSelectedPlaceDetail(createPlaceDetailFromStop(stop));
                       }}
+                      moveDisabled={isReordering}
+                      onMoveUp={index > 0 ? () => void moveStop(stop.id, currentStops[index - 1].id) : undefined}
+                      onMoveDown={isLastStop ? undefined : () => void moveStop(stop.id, currentStops[index + 1].id)}
                       draggable={currentStops.length > 1 && !isReordering}
                       dragging={draggingStopId === stop.id}
                       dropTarget={dropTargetStopId === stop.id}

@@ -1,22 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useT } from "@/i18n/LanguageProvider";
 import type { SetupPlannerStop } from "./setupStopForm.ts";
-import { buildSetupStopsPayload, findSetupSubmitIssue } from "./setupSubmit.ts";
-import { buildSetupTripPayload, type TripFormState } from "./setupTripForm.ts";
+import { clearSetupDraft } from "./setupDraft.ts";
+import { buildSetupStopsPayload, findSetupSubmitIssue, type SetupSubmitIssue } from "./setupSubmit.ts";
+import { fetchSession } from "./authApi";
+import { buildSetupTripPayload, deriveTripDestination, type TripFormState } from "./setupTripForm.ts";
 import { getTravelRegionLabel } from "./travelRegion";
 import { createTrip, optimizeTrip, updateTrip } from "./tripsApi";
-
-function deriveTripDestination(
-  tripForm: Pick<TripFormState, "startPoint" | "travelRegion">,
-  stops: readonly SetupPlannerStop[],
-) {
-  return (
-    tripForm.startPoint?.name?.trim() ||
-    stops[0]?.name?.trim() ||
-    getTravelRegionLabel(tripForm.travelRegion)
-  );
-}
 
 /**
  * [Optimize]: checks the form, saves the trip (a new trip is created once, then updated) and
@@ -30,8 +21,10 @@ export function useSetupSubmit({
   stops,
   editingStop,
   pendingStopName,
+  startPointQuery,
+  ownDestination,
   setOptimizeError,
-  onMissingStartDate,
+  onBasicsIssue,
 }: {
   editingTripId: string | null;
   loadedTripId: string | null;
@@ -40,30 +33,38 @@ export function useSetupSubmit({
   stops: readonly SetupPlannerStop[];
   editingStop: boolean;
   pendingStopName: string;
+  startPointQuery: string;
+  ownDestination: string | null;
   setOptimizeError: (message: string) => void;
-  onMissingStartDate: () => void;
+  onBasicsIssue: (field: NonNullable<SetupSubmitIssue["field"]>) => void;
 }) {
   const t = useT();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
-  const createdDraftId = useRef<string | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  // The trip a new form was saved as, when it is still open because optimizing failed.
+  const [createdTripId, setCreatedTripId] = useState<string | null>(null);
+  const savedTripId = editingTripId ?? createdTripId;
   const blocked = submitting || loadingTrip || Boolean(editingTripId && editingTripId !== loadedTripId);
 
   useEffect(() => {
-    createdDraftId.current = null;
+    setCreatedTripId(null);
   }, [editingTripId]);
 
   async function handleOptimize() {
     if (blocked) return;
+    setNeedsLogin(false);
     const issue = findSetupSubmitIssue({
       startDate: tripForm.startDate,
+      startPointQuery,
+      hasStartPoint: Boolean(tripForm.startPoint),
       editingStop,
       pendingStopName,
       stops,
       days: tripForm.days,
     });
     if (issue) {
-      if (issue.missingStartDate) onMissingStartDate();
+      if (issue.field) onBasicsIssue(issue.field);
       setOptimizeError(t(issue.key, issue.params));
       return;
     }
@@ -72,26 +73,35 @@ export function useSetupSubmit({
     setOptimizeError("");
 
     try {
-      const destination = deriveTripDestination(tripForm, stops);
+      const destination =
+        ownDestination ||
+        deriveTripDestination(tripForm.startPoint, stops) ||
+        getTravelRegionLabel(tripForm.travelRegion);
       const payload = {
         ...buildSetupTripPayload(tripForm, destination),
         stops: buildSetupStopsPayload(stops, tripForm.days, tripForm.transportType),
       };
-      const existingTripId = editingTripId ?? createdDraftId.current;
-      const saved = existingTripId
-        ? await updateTrip(existingTripId, payload)
+      const saved = savedTripId
+        ? await updateTrip(savedTripId, payload)
         : await createTrip(payload);
       const tripId = saved.trip.trip.id;
-      if (!editingTripId) createdDraftId.current = tripId;
+      if (!editingTripId) {
+        setCreatedTripId(tripId);
+        clearSetupDraft();
+        // Browser Back from the planner must reopen this trip, not an empty form that makes another.
+        window.history.replaceState(window.history.state, "", `/setup?tripId=${tripId}`);
+      }
 
       await optimizeTrip(tripId, 1);
       navigate(`/planner?tripId=${tripId}&day=1`);
     } catch (saveError) {
       setOptimizeError(saveError instanceof Error ? saveError.message : t("setup.saveError"));
+      const session = await fetchSession().catch(() => null);
+      setNeedsLogin(session?.authenticated === false);
     } finally {
       setSubmitting(false);
     }
   }
 
-  return { submitting, blocked, handleOptimize };
+  return { submitting, blocked, needsLogin, savedTripId, handleOptimize };
 }

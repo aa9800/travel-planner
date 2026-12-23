@@ -1,6 +1,6 @@
 import { useLanguage, useT } from "@/i18n/LanguageProvider";
 import type { CSSProperties, ReactNode } from "react";
-import { Clock3, Info, Lock, Navigation, PencilLine, Pin, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock3, Info, Lock, Navigation, PencilLine, Pin, Trash2 } from "lucide-react";
 import type { PlannerStop } from "@travel/shared";
 import type { DayAccent } from "@/lib/dayAccent";
 import { formatDuration } from "@/lib/duration";
@@ -22,6 +22,10 @@ type TimelineStopCardProps = {
   onEdit?: (stop: PlannerStop) => void;
   onDelete?: (stop: PlannerStop) => void;
   onOpenDetail?: (stop: PlannerStop) => void;
+  /** Keyboard and touch way to reorder; dragging needs a mouse. */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  moveDisabled?: boolean;
   editing?: boolean;
   draggable?: boolean;
   dragging?: boolean;
@@ -46,6 +50,9 @@ export function TimelineStopCard({
   onEdit,
   onDelete,
   onOpenDetail,
+  onMoveUp,
+  onMoveDown,
+  moveDisabled = false,
   editing = false,
   draggable = false,
   dragging = false,
@@ -62,6 +69,8 @@ export function TimelineStopCard({
   const hasMetadata = Boolean(stop.address || stop.distanceKm || stop.forked || parkingHint);
   const editLabel = t("setup.editStopLabel", { name: stop.name });
   const deleteLabel = t("setup.deleteStopLabel", { name: stop.name });
+  const moveUpLabel = t("planner.stop.moveUp", { name: stop.name });
+  const moveDownLabel = t("planner.stop.moveDown", { name: stop.name });
   const detailLabel = t("planner.stop.detailLabel", { name: stop.name });
   const timeLabel = (
     <span className="timeline-stop__time">
@@ -139,8 +148,18 @@ export function TimelineStopCard({
           </div>
         ) : null}
 
-        {onOpenDetail || onEdit || onDelete ? (
+        {onOpenDetail || onEdit || onDelete || onMoveUp || onMoveDown ? (
           <div className="timeline-stop__controls">
+            {onMoveUp ? (
+              <button type="button" className="timeline-stop__icon-button" aria-label={moveUpLabel} title={moveUpLabel} disabled={moveDisabled} onClick={onMoveUp}>
+                <ChevronUp size={15} aria-hidden="true" />
+              </button>
+            ) : null}
+            {onMoveDown ? (
+              <button type="button" className="timeline-stop__icon-button" aria-label={moveDownLabel} title={moveDownLabel} disabled={moveDisabled} onClick={onMoveDown}>
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+            ) : null}
             {onOpenDetail ? (
               <button type="button" className="timeline-stop__icon-button" aria-label={detailLabel} title={detailLabel} onClick={() => onOpenDetail(stop)}>
                 <Info size={15} aria-hidden="true" />

@@ -9,7 +9,8 @@ import {
   updateUserPassword,
   updateUserProfile,
 } from "./auth.repository.js";
-import { createUserSession, updateUserSession } from "./session.store.js";
+import { loginThrottle } from "./loginThrottle.js";
+import { createPasswordMark, createUserSession, updateUserSession } from "./session.store.js";
 
 function normalizeEmail(email) {
   return email.trim().toLowerCase();
@@ -35,8 +36,35 @@ function assertActiveUser(user) {
   }
 }
 
+function createHttpError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function normalizeNickname(value) {
+  const nickname = String(value ?? "").trim();
+
+  if (!nickname) {
+    throw createHttpError(400, "닉네임을 입력해주세요.");
+  }
+
+  if (nickname.length < 2) {
+    throw createHttpError(400, "닉네임은 최소 2자 이상이어야 합니다.");
+  }
+
+  return nickname.slice(0, 30);
+}
+
 export async function registerUser({ email, password, nickname }) {
   const normalizedEmail = normalizeEmail(email);
+  const normalizedNickname = normalizeNickname(nickname);
+
+  // users.email is VARCHAR(191).
+  if (!/^[^\s@]+@[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 191) {
+    throw createHttpError(400, "이메일 형식이 올바르지 않습니다.");
+  }
+
   const existingUser = await findUserByEmail(normalizedEmail);
 
   if (existingUser) {
@@ -48,11 +76,14 @@ export async function registerUser({ email, password, nickname }) {
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await createLocalUser({
     email: normalizedEmail,
-    nickname,
+    nickname: normalizedNickname,
     passwordHash,
+  }).catch((error) => {
+    // Two sign-ups with one email at the same time: the unique key stops the second.
+    throw error?.code === "ER_DUP_ENTRY" ? createHttpError(409, "이미 가입한 이메일입니다.") : error;
   });
 
-  const session = await createUserSession(user, {
+  const session = await createUserSession({ ...user, passwordHash }, {
     rememberMe: false,
   });
 
@@ -63,8 +94,14 @@ export async function registerUser({ email, password, nickname }) {
   };
 }
 
-export async function loginUser({ email, password, rememberMe = false }) {
+export async function loginUser({ email, password, rememberMe = false, clientAddress = "" }) {
   const normalizedEmail = normalizeEmail(email);
+  const throttleKey = `${clientAddress}|${normalizedEmail}`;
+
+  if (!loginThrottle.consume(throttleKey)) {
+    throw createHttpError(429, "로그인 시도가 너무 많습니다. 15분 뒤에 다시 시도해 주세요.");
+  }
+
   const user = await findUserByEmail(normalizedEmail);
 
   if (!user) {
@@ -73,8 +110,6 @@ export async function loginUser({ email, password, rememberMe = false }) {
     throw error;
   }
 
-  assertActiveUser(user);
-
   const passwordMatches = await bcrypt.compare(password, user.passwordHash);
 
   if (!passwordMatches) {
@@ -82,6 +117,10 @@ export async function loginUser({ email, password, rememberMe = false }) {
     error.status = 401;
     throw error;
   }
+
+  // After the password check, so only the account's owner learns that it is blocked.
+  assertActiveUser(user);
+  loginThrottle.clear(throttleKey);
 
   await touchLastLoginAt(user.id);
   const session = await createUserSession(user, {
@@ -112,25 +151,13 @@ export async function getCurrentUser(userId) {
 }
 
 export async function updateCurrentUserProfile({ userId, sessionId, nickname }) {
-  const normalizedNickname = String(nickname ?? "").trim();
-
-  if (!normalizedNickname) {
-    const error = new Error("닉네임을 입력해주세요.");
-    error.status = 400;
-    throw error;
-  }
-
-  if (normalizedNickname.length < 2) {
-    const error = new Error("닉네임은 최소 2자 이상이어야 합니다.");
-    error.status = 400;
-    throw error;
-  }
+  const normalizedNickname = normalizeNickname(nickname);
 
   const currentUser = await findUserById(userId);
   assertActiveUser(currentUser);
 
   const user = await updateUserProfile(userId, {
-    nickname: normalizedNickname.slice(0, 30),
+    nickname: normalizedNickname,
   });
 
   await updateUserSession(sessionId, {
@@ -140,7 +167,7 @@ export async function updateCurrentUserProfile({ userId, sessionId, nickname }) 
   return sanitizeUser(user);
 }
 
-export async function changeCurrentUserPassword({ userId, currentPassword, nextPassword }) {
+export async function changeCurrentUserPassword({ userId, sessionId, currentPassword, nextPassword }) {
   const current = String(currentPassword ?? "");
   const next = String(nextPassword ?? "");
 
@@ -175,6 +202,8 @@ export async function changeCurrentUserPassword({ userId, currentPassword, nextP
 
   const passwordHash = await bcrypt.hash(next, 12);
   await updateUserPassword(userId, passwordHash);
+  // Every other session still carries the old mark and stops working (auth.middleware.js).
+  await updateUserSession(sessionId, { passwordMark: createPasswordMark(passwordHash) });
 }
 
 export async function deleteCurrentUserAccount({ userId, password }) {

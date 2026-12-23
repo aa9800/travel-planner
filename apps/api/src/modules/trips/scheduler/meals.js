@@ -29,7 +29,7 @@ function eligibleWindowStart(reached, stay, intervals, endMinute, mealMinute, st
   const window = mealWindow(mealMinute, standard);
   const earliest = window === standard ? window.start : mealMinute - MEAL_WAIT_WINDOW_LEAD_MINUTES;
   const wait = earliest - reached;
-  const maxWait = canTakeBreak && window === DINNER_WINDOW
+  const maxWait = canTakeBreak && standard === DINNER_WINDOW
     ? window.end - reached : MAX_WAIT_FOR_MEAL_MINUTES;
   if (wait <= 0 || wait > maxWait || earliest + stay > endMinute) return Infinity;
   const { start, closed } = earliestVisitStart(

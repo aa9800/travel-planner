@@ -4,6 +4,11 @@ import { connectRedis } from "../../database/redis.js";
 
 const memorySessions = new Map();
 
+// Ties a session to the password it was opened with, without storing the hash itself.
+export function createPasswordMark(passwordHash) {
+  return crypto.createHash("sha256").update(String(passwordHash)).digest("hex").slice(0, 32);
+}
+
 function createSessionId() {
   return crypto.randomUUID();
 }
@@ -114,6 +119,7 @@ export async function createUserSession(user, options = {}) {
     provider: user.provider,
     status: user.status,
     role: user.role ?? "user",
+    passwordMark: user.passwordHash ? createPasswordMark(user.passwordHash) : undefined,
     createdAt: new Date().toISOString(),
     ttlSeconds,
     rememberMe: Boolean(options.rememberMe),

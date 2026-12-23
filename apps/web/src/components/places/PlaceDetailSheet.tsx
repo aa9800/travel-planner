@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { translate, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 import {
@@ -9,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { fetchPlaceDetail, type PlaceDetail } from "@/lib/placesApi";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 
 type PlaceDetailSheetProps = {
   placeId: string | null;
@@ -135,7 +137,10 @@ export function PlaceDetailSheet({
     };
   }, [open, placeId, providedPlace]);
 
-  return (
+  const container = useDialogFocus<HTMLElement>(open, onClose);
+
+  // Outside the page frame, whose stacking context would put the sheet under the site header.
+  return createPortal(
     <>
       <div
         className={`place-detail-sheet__backdrop${open ? " is-open" : ""}`}
@@ -143,7 +148,14 @@ export function PlaceDetailSheet({
         aria-hidden={!open}
       />
 
-      <aside className={`place-detail-sheet${open ? " is-open" : ""}`} aria-hidden={!open}>
+      <aside
+        ref={container}
+        className={`place-detail-sheet${open ? " is-open" : ""}`}
+        role="dialog"
+        aria-label={place?.name ?? t("place.fallbackName")}
+        aria-hidden={!open}
+        tabIndex={-1}
+      >
         <div className="place-detail-sheet__header">
           <div>
             <span className="place-detail-sheet__eyebrow">{t("place.eyebrow")}</span>
@@ -240,6 +252,7 @@ export function PlaceDetailSheet({
           <div className="place-detail-sheet__state">{t("place.empty")}</div>
         )}
       </aside>
-    </>
+    </>,
+    document.body,
   );
 }

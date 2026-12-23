@@ -1,4 +1,5 @@
 import { getDbPool } from "../../database/mysql.js";
+import { createId } from "../../lib/id.js";
 import { toStorableHttpUrl } from "../../lib/safeUrl.js";
 import { PUBLIC_PLACE_SOURCE_TYPES } from "../places/places.access.js";
 
@@ -37,14 +38,6 @@ function mapTravelRegionLabel(region) {
   }
 }
 
-async function getNextId(connection, tableName) {
-  const [rows] = await connection.execute(
-    `SELECT COALESCE(MAX(id), 0) + 1 AS nextId FROM ${tableName}`,
-  );
-
-  return Number(rows[0]?.nextId ?? 1);
-}
-
 // Only public rows are reused, so an extraction never links another user's private place.
 async function findExistingPlace(connection, name, address) {
   const [rows] = await connection.execute(
@@ -76,7 +69,7 @@ async function findExistingPlace(connection, name, address) {
 }
 
 async function createPlace(connection, place) {
-  const nextId = await getNextId(connection, "places");
+  const nextId = createId();
 
   await connection.execute(
     `
@@ -144,7 +137,7 @@ export async function createVideoExtraction({
   status = "processing",
 }) {
   const db = getDbPool();
-  const extractionId = await getNextId(db, "video_extractions");
+  const extractionId = createId();
 
   await db.execute(
     `
@@ -216,7 +209,7 @@ export async function saveExtractedPlaces(extractionId, places) {
         rawPayload: place.rawPayload,
       });
 
-      const extractionPlaceId = await getNextId(connection, "video_extracted_places");
+      const extractionPlaceId = createId();
 
       await connection.execute(
         `

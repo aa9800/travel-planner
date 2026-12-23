@@ -21,6 +21,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { PlannerCanvas } from "@/components/planner/PlannerCanvas";
 import { PlaceDetailSheet } from "@/components/places/PlaceDetailSheet";
 import { getDayAccent } from "@/lib/dayAccent";
+import { hasPoint } from "@/lib/geoPoint";
 import { formatDuration } from "@/lib/duration";
 import { placeCategoryLabels } from "@/lib/placeCategories";
 import {
@@ -126,7 +127,7 @@ function buildCommunityRouteSegments(route: CommunityRouteDetail): PlannerRouteS
     day.stops.flatMap((stop, index, stops) => {
       const nextStop = stops[index + 1];
 
-      if (!nextStop) {
+      if (!nextStop || !hasPoint(stop) || !hasPoint(nextStop)) {
         return [];
       }
 
@@ -689,6 +690,7 @@ export function CommunityRoutePage() {
                         <button
                           type="button"
                           className="community-route-comment__delete"
+                          aria-label={t("route.deleteComment")}
                           onClick={() => void handleDeleteComment(comment.id)}
                           disabled={deletingCommentId === comment.id}
                         >

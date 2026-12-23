@@ -150,3 +150,36 @@ test("walkKm and per-leg sources", async () => {
   assert.equal(down.sources[0][1], "estimate");
   assert.equal(down.walkKm[0][1], CAR_WALK_TO_CAR_KM);
 });
+
+test("a point OSRM moved far away is estimated and never cached", async () => {
+  const db = fakeDb();
+  const fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      code: "Ok",
+      durations: [[0, 60], [60, 0]],
+      distances: [[0, 100], [100, 0]],
+      sources: [{ distance: 3 }, { distance: 729000 }],
+      destinations: [{ distance: 3 }, { distance: 729000 }],
+    }),
+  });
+  const m = await getTravelMatrix([A, FAR], "walk", { fetch, db });
+  assert.equal(m.source, "estimate");
+  assert.equal(db.store.size, 0);
+});
+
+test("transit switches to intercity speed beyond the city and stays continuous", async () => {
+  const at = (km) => ({ id: `p${km}`, lat: 37.5, lng: 127 + km / 88.7 });
+  const m = await getTravelMatrix([at(0), at(29.9), at(30.1), at(400)], "transit", { fetch: fakeFetch([]), db: fakeDb() });
+  assert.ok(m.minutes[0][2] - m.minutes[0][1] <= 1);
+  assert.ok(m.minutes[0][3] > 300 && m.minutes[0][3] < 360, `got ${m.minutes[0][3]}`);
+});
+
+test("deferCacheWrite receives the cache writes instead of running them", async () => {
+  const db = fakeDb();
+  const writes = [];
+  await getTravelMatrix([A, FAR], "walk", { fetch: fakeFetch([]), db, deferCacheWrite: (write) => writes.push(write) });
+  assert.equal(db.store.size, 0);
+  for (const write of writes) await write();
+  assert.equal(db.store.size, 2);
+});

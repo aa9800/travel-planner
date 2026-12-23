@@ -264,17 +264,21 @@ export async function fetchPlaceSuggestions(input: string, options: SuggestionSe
       ? options.center
       : null;
 
-  const baseSearchOptions = {
-    size: 8,
+  const baseSearchOptions = { size: 8 };
+  // Kakao drops everything outside the radius, so a nearby search alone cannot find a famous place
+  // in another part of the country: search everywhere too and let the scores decide.
+  const searches: Array<Record<string, unknown>> = [
     ...(center
-      ? {
+      ? [{
+          ...baseSearchOptions,
           x: String(center.lng),
           y: String(center.lat),
           radius: Math.min(Math.max(options.radius ?? 5000, 0), 20000),
           sort: "accuracy",
-        }
-      : {}),
-  };
+        }]
+      : []),
+    baseSearchOptions,
+  ];
 
   async function runKeywordSearch(searchOptions: Record<string, unknown>) {
     return new Promise<any[]>((resolve, reject) => {
@@ -298,7 +302,7 @@ export async function fetchPlaceSuggestions(input: string, options: SuggestionSe
     });
   }
 
-  const groupedResults = await Promise.all([runKeywordSearch(baseSearchOptions)]);
+  const groupedResults = await Promise.all(searches.map(runKeywordSearch));
 
   const merged = new Map<string, PlaceSuggestion>();
 

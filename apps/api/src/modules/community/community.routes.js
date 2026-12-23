@@ -1,8 +1,6 @@
 import { Router } from "express";
-import { env } from "../../config/env.js";
 import { resolveRequestLang } from "../../lib/requestLang.js";
-import { getUserSession } from "../auth/session.store.js";
-import { requireAuth } from "../auth/auth.middleware.js";
+import { requireAuth, resolveOptionalAuth } from "../auth/auth.middleware.js";
 import {
   createCommunityRouteComment,
   deleteCommunityRouteComment,
@@ -19,9 +17,8 @@ export const communityRouter = Router();
 
 communityRouter.get("/routes", async (req, res, next) => {
   try {
-    const sessionId = req.cookies?.[env.session.cookieName];
-    const session = await getUserSession(sessionId);
-    const routes = await listCommunityRoutes(session?.userId ?? null, resolveRequestLang(req));
+    const viewer = await resolveOptionalAuth(req);
+    const routes = await listCommunityRoutes(viewer?.user.id ?? null, resolveRequestLang(req));
     res.status(200).json({ routes });
   } catch (error) {
     next(error);
@@ -52,11 +49,10 @@ communityRouter.post("/routes", requireAuth, async (req, res, next) => {
 
 communityRouter.get("/routes/:routeId", async (req, res, next) => {
   try {
-    const sessionId = req.cookies?.[env.session.cookieName];
-    const session = await getUserSession(sessionId);
+    const viewer = await resolveOptionalAuth(req);
     const route = await getCommunityRouteDetail(
       req.params.routeId,
-      session?.userId ?? null,
+      viewer?.user.id ?? null,
       resolveRequestLang(req),
     );
 
@@ -96,6 +92,13 @@ communityRouter.post("/routes/:routeId/import", requireAuth, async (req, res, ne
 communityRouter.post("/routes/:routeId/like", requireAuth, async (req, res, next) => {
   try {
     const result = await toggleCommunityRouteLike(req.auth.userId, req.params.routeId);
+
+    if (!result) {
+      res.status(404).json({
+        message: "커뮤니티 경로를 찾을 수 없습니다.",
+      });
+      return;
+    }
 
     res.status(200).json({
       message: result.liked ? "좋아요에 추가했습니다." : "좋아요를 취소했습니다.",

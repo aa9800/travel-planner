@@ -80,7 +80,7 @@ authRouter.post("/register", async (req, res, next) => {
 authRouter.post("/login", async (req, res, next) => {
   try {
     const payload = validateLoginBody(req.body);
-    const result = await loginUser(payload);
+    const result = await loginUser({ ...payload, clientAddress: req.ip });
 
     setSessionCookie(res, result.sessionId, result.ttlSeconds);
 
@@ -150,6 +150,7 @@ authRouter.patch("/password", requireAuth, async (req, res, next) => {
   try {
     await changeCurrentUserPassword({
       userId: req.auth.userId,
+      sessionId: req.cookies?.[env.session.cookieName],
       currentPassword: req.body?.currentPassword,
       nextPassword: req.body?.nextPassword,
     });

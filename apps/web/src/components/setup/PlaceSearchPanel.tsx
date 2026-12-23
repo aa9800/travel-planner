@@ -75,6 +75,8 @@ export function PlaceSearchPanel({
           <div className="place-suggestion-row__empty">
             {t("setup.broadHint")}
           </div>
+        ) : search.noResults ? (
+          <div className="place-suggestion-row__empty" role="status">{t("setup.noPlaceResults")}</div>
         ) : null}
       </div>
 

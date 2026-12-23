@@ -10,7 +10,8 @@ const webSrc = join(here, "..", "..", "web", "src");
 
 async function loadWeatherRangeHelper() {
   const source = readFileSync(join(webSrc, "lib", "weatherApi.ts"), "utf8")
-    .replace(/import\s+\{[^}]*\}\s+from\s+"@\/i18n\/LanguageProvider";?\n?/, "const translate = (k) => k;\n");
+    .replace(/import\s+\{[^}]*\}\s+from\s+"@\/i18n\/LanguageProvider";?\n?/, "const translate = (k) => k;\n")
+    .replace(/import\s+\{[^}]*\}\s+from\s+"\.\/http";?\n?/, "const apiFetch = fetch;\n");
   const transpiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText;

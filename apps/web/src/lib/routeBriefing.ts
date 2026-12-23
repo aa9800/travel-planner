@@ -173,6 +173,11 @@ export function buildServerBriefingLines(
           key: details.suggestTransit ? "planner.briefing.walkOverTransit" : "planner.briefing.walkOver",
           params: { km: formatBriefingKm(details.km), cap: formatBriefingKm(details.capKm) },
         };
+      case "start_too_far":
+        return {
+          key: "planner.briefing.startTooFar",
+          params: { name: details.placeName, duration: formatDuration(details.minutes, lang) },
+        };
       case "fixed_time_ignored":
         return { key: "planner.briefing.fixedTimeIgnored", params: { name: details.placeName, time: details.time } };
       default:

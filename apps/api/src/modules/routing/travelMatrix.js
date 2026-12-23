@@ -3,6 +3,7 @@ import { getDbPool } from "../../database/mysql.js";
 import {
   CAR_PARKING_PENALTY_MINUTES,
   CAR_WALK_MAX_KM,
+  cityTransitKm,
   getTravelLeg,
   TRANSIT_WALK_MAX_KM,
 } from "./travelEstimate.js";
@@ -32,6 +33,8 @@ export const CAR_WALK_TO_CAR_KM = 0.2;
 
 const DEFAULT_URLS = { car: "http://127.0.0.1:5001", walk: "http://127.0.0.1:5002" };
 const OSRM_TIMEOUT_MS = 8000;
+// OSRM holds South Korea only and moves any other point to the nearest Korean road.
+const OSRM_MAX_SNAP_METERS = 5000;
 
 export function pointKey(point) {
   return `${Number(point.lat).toFixed(5)},${Number(point.lng).toFixed(5)}`;
@@ -132,11 +135,13 @@ async function rawMatrix(points, profile, options, ctx) {
     table = null;
   }
 
+  const offMap = (point) => Number(point?.distance) > OSRM_MAX_SNAP_METERS;
   const fresh = [];
   for (const [i, j] of missing) {
     const seconds = table?.durations?.[i]?.[j];
     const meters = table?.distances?.[i]?.[j];
-    if (Number.isFinite(seconds) && Number.isFinite(meters)) {
+    const snappedAway = offMap(table?.sources?.[i]) || offMap(table?.destinations?.[j]);
+    if (!snappedAway && Number.isFinite(seconds) && Number.isFinite(meters)) {
       minutes[i][j] = seconds / 60;
       km[i][j] = meters / 1000;
       sources[i][j] = "osrm";
@@ -149,7 +154,9 @@ async function rawMatrix(points, profile, options, ctx) {
       sources[i][j] = "estimate";
     }
   }
-  await writeCache(ctx.db, profile, fresh);
+  const write = () => writeCache(ctx.db, profile, fresh);
+  if (options.deferCacheWrite) options.deferCacheWrite(write);
+  else await write();
   return { minutes, km, sources };
 }
 
@@ -168,7 +175,8 @@ function overallSource(sources) {
 /**
  * points: [{ id, lat, lng }], mode: "walk" | "transit" | "car"  (transit = the app's "subway" type)
  * returns { minutes, km, walkKm, source, sources }; walkKm is the walked part of each leg.
- * options: { fetch, db, carUrl, footUrl, carOverheadMinutes, estimateOnly } (all optional)
+ * options: { fetch, db, carUrl, footUrl, carOverheadMinutes, estimateOnly, deferCacheWrite } (all optional)
+ * deferCacheWrite(write) receives the cache writes instead of running them, for a caller in a transaction.
  * estimateOnly bypasses both OSRM and its cache.
  * Never throws; falls back to straight-line estimates when OSRM is unreachable.
  */
@@ -202,7 +210,7 @@ export async function getTravelMatrix(points, mode, options = {}) {
         } else if (mode === "transit") {
           // Road distance from the car profile; ride time estimated on top of access, egress and waiting.
           const roadKm = car.km[i][j];
-          const ride = TRANSIT_ACCESS_EGRESS_MINUTES + TRANSIT_WAIT_MINUTES + (roadKm / TRANSIT_SPEED_KMH) * 60;
+          const ride = TRANSIT_ACCESS_EGRESS_MINUTES + TRANSIT_WAIT_MINUTES + (cityTransitKm(roadKm, TRANSIT_SPEED_KMH) / TRANSIT_SPEED_KMH) * 60;
           const useWalk = roadKm <= TRANSIT_WALK_MAX_KM || walk.minutes[i][j] <= ride;
           leg = useWalk
             ? [walk.minutes[i][j], walk.km[i][j], walk.km[i][j], legSource(walk.sources[i][j], car.sources[i][j])]

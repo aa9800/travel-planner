@@ -1,4 +1,9 @@
 import { translate } from "@/i18n/LanguageProvider";
+import { apiFetch } from "./http";
+
+// Open-Meteo reports km/h; 36 km/h is 10 m/s, a strong breeze.
+const WINDY_KMH = 36;
+
 export type TripWeather = {
   date: string;
   basisLabel: string;
@@ -60,7 +65,7 @@ function buildWeatherAdvice(code?: number, precipitationProbability = 0, windSpe
     return translate("weather.advice.snow");
   }
 
-  if (windSpeed >= 10) {
+  if (windSpeed >= WINDY_KMH) {
     return translate("weather.advice.wind");
   }
 
@@ -175,7 +180,7 @@ export async function fetchTripWeather({
     end_date: date,
   });
 
-  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
+  const response = await apiFetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`);
 
   if (!response.ok) {
     throw new Error(translate("weather.fetchError"));
